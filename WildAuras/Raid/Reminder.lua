@@ -1,0 +1,436 @@
+-- WildAuras - Raid Reminder: missing class buffs, stances and tracked buffs.
+local _, WA = ...
+local U = WA.Util
+local M = WA.Media
+
+local reminders = {}
+WA.Reminders = reminders
+
+local SCOPES = {
+    { key = "always", label = "Anywhere", desc = "Icons show all the time, in and out of combat, anywhere." },
+    { key = "combat", label = "In combat", desc = "Icons show only while you are in combat, anywhere." },
+    { key = "instance", label = "Dungeons & raids", desc = "Icons show inside dungeons and raids, in and out of combat." },
+    { key = "boss", label = "Combat or boss", desc = "Icons show in combat anywhere, and during boss encounters. This is the old behaviour." },
+}
+reminders.SCOPES = SCOPES
+
+local function Prof()
+    local prof = WA.profile
+    if not prof then return nil end
+    prof.raidTools = prof.raidTools or {}
+    local p = prof.raidTools
+    if p.reminderScope == nil then p.reminderScope = "boss" end
+    if type(p.trackedBuffs) ~= "table" then p.trackedBuffs = {} end
+    return p
+end
+
+local function Def(name, ids, extra, specs)
+    local lookup = { name }
+    for _, n in ipairs(extra or {}) do lookup[#lookup + 1] = n end
+    return { name = name, spells = ids, lookup = lookup, specs = specs }
+end
+
+local HUNTER_ASPECTS = {
+    Def("Aspect of the Hawk", { 13165 }),
+    Def("Aspect of the Monkey", { 13163 }),
+    Def("Aspect of the Cheetah", { 5118 }),
+    Def("Aspect of the Pack", { 13159 }),
+    Def("Aspect of the Beast", { 13161 }),
+    Def("Aspect of the Wild", { 20043 }),
+}
+local PALADIN_AURAS = {
+    Def("Devotion Aura", { 465, 10290, 643, 10291, 1032, 10292, 10293 }),
+    Def("Retribution Aura", { 7294, 10298, 10299, 10300, 10301 }),
+    Def("Concentration Aura", { 19746 }),
+    Def("Shadow Resistance Aura", { 19876, 19895, 19896 }),
+    Def("Frost Resistance Aura", { 19888, 19897, 19898 }),
+    Def("Fire Resistance Aura", { 19891, 19899, 19900 }),
+    Def("Sanctity Aura", { 20218 }),
+}
+local WARRIOR_STANCES = {
+    Def("Battle Stance", { 2457 }),
+    Def("Defensive Stance", { 71 }),
+    Def("Berserker Stance", { 2458 }),
+}
+local ROGUE_POISONS = {
+    Def("Deadly Poison", { 2818 }),
+    Def("Instant Poison", { 8679 }),
+    Def("Wound Poison", { 13218 }),
+    Def("Crippling Poison", { 3408 }),
+    Def("Mind-numbing Poison", { 5760 }),
+}
+local SHAMAN_SHIELDS = {
+    Def("Lightning Shield", { 324 }),
+    Def("Water Shield", { 408510, 408511, 409941 }),
+}
+local SHAMAN_IMBUES = {
+    Def("Rockbiter Weapon", { 8017 }),
+    Def("Flametongue Weapon", { 8024 }),
+    Def("Frostbrand Weapon", { 8033 }),
+    Def("Windfury Weapon", { 8232 }),
+}
+local MAGE_ARMORS = {
+    Def("Frost Armor", { 168, 7300, 7301 }),
+    Def("Ice Armor", { 7302, 7320, 10219, 10220 }),
+    Def("Mage Armor", { 6117, 22782, 22783 }),
+}
+local WARLOCK_ARMORS = {
+    Def("Demon Armor", { 706, 1086, 11733, 11734, 11735 }),
+    Def("Demon Skin", { 687, 696 }),
+}
+
+-- Rule kinds:
+--   any:     show the pick icon when none of the defs is active on you
+--   stance:  show the pick icon when the spec pick is not active on you
+--   all:     show one icon per missing def (spec gated)
+--   mark:    Hunter's Mark missing on the current target
+local RULES = {
+    HUNTER = {
+        { kind = "any", label = "Any Hunter aspect", defs = HUNTER_ASPECTS, pick = { [1] = 13165, [2] = 13165, [3] = 13165 } },
+        { kind = "mark", label = "Hunter's Mark on your target" },
+    },
+    PALADIN = {
+        { kind = "any", label = "Any Paladin aura", defs = PALADIN_AURAS, pick = { [1] = 465, [2] = 465, [3] = 465 } },
+        { kind = "all", specs = { [2] = true }, defs = { Def("Righteous Fury", { 25780 }) } },
+    },
+    WARRIOR = {
+        { kind = "stance", label = "Your spec stance (Battle for Arms, Berserker for Fury, Defensive for Protection)", defs = WARRIOR_STANCES, pick = { [1] = 2457, [2] = 2458, [3] = 71 }, fallback = 2457 },
+    },
+    ROGUE = {
+        { kind = "any", label = "Any weapon poison", defs = ROGUE_POISONS, pick = { [1] = 2818, [2] = 2818, [3] = 2818 }, fallback = 8679 },
+    },
+    PRIEST = {
+        { kind = "all", defs = {
+            Def("Inner Fire", { 588 }),
+            Def("Power Word: Fortitude", { 1243, 21562 }, { "Prayer of Fortitude" }),
+            Def("Shadow Protection", { 976, 27683 }, { "Prayer of Shadow Protection" }),
+            Def("Shadowform", { 15473 }, nil, { [3] = true }),
+        } },
+    },
+    SHAMAN = {
+        { kind = "any", label = "Any shield (Lightning or Water Shield)", defs = SHAMAN_SHIELDS, pick = { [1] = 324, [2] = 324, [3] = 408510 }, fallback = 324 },
+        { kind = "any", label = "Any weapon imbue", defs = SHAMAN_IMBUES, pick = { [1] = 8024, [2] = 8232, [3] = 8024 }, fallback = 8017 },
+    },
+    MAGE = {
+        { kind = "any", label = "Any armor spell (Mage, Ice or Frost Armor)", defs = MAGE_ARMORS, pick = { [1] = 6117, [2] = 6117, [3] = 7302 }, fallback = 168 },
+        { kind = "all", defs = { Def("Arcane Intellect", { 1459, 23028 }, { "Arcane Brilliance" }) } },
+    },
+    WARLOCK = {
+        { kind = "any", label = "Any armor spell (Demon Armor or Demon Skin)", defs = WARLOCK_ARMORS, pick = { [1] = 706, [2] = 706, [3] = 706 }, fallback = 687 },
+        { kind = "all", specs = { [2] = true }, defs = { Def("Soul Link", { 25228 }) } },
+    },
+    DRUID = {
+        { kind = "all", defs = { Def("Mark of the Wild", { 1126, 21849 }, { "Gift of the Wild" }) } },
+    },
+}
+
+local function DefKnown(def)
+    if not def or not def.spells then return false end
+    if not U.IsSpellKnown then return true end
+    for _, id in ipairs(def.spells) do
+        if U.IsSpellKnown(id, def.lookup) then return true end
+    end
+    return false
+end
+
+-- Some clients hide aura spell IDs in combat. The raw aura list still carries the name, so
+-- match names there too. This is the same fallback the buffs bar uses.
+local function RawAuraActive(unit, filter, names)
+    if not names or next(names) == nil or not U.GetRawAuras then return false end
+    local raw = U.GetRawAuras(unit, filter)
+    if type(raw) ~= "table" then return false end
+    for _, aura in ipairs(raw) do
+        if type(aura) == "table" then
+            local nm = U.Str(aura.name)
+            if nm and names[nm:lower()] then return true end
+        end
+    end
+    return false
+end
+
+local function DefActive(def)
+    local map = U.GetAuraMap("player", "HELPFUL")
+    local ids = {}
+    for _, id in ipairs(def.spells or {}) do ids[#ids + 1] = id end
+    for _, id in ipairs(U.ExpandSpellIds(ids)) do
+        if map[id] then return true end
+    end
+    local names = {}
+    for _, n in ipairs(def.lookup or {}) do names[tostring(n):lower()] = true end
+    if def.name then names[def.name:lower()] = true end
+    for _, entries in pairs(map) do
+        for _, aura in ipairs(entries) do
+            local nm = U.Str(aura.name)
+            if nm and names[nm:lower()] then return true end
+        end
+    end
+    return RawAuraActive("player", "HELPFUL", names)
+end
+
+local function FindDef(defs, id)
+    if not id then return nil end
+    for _, def in ipairs(defs or {}) do
+        for _, sid in ipairs(def.spells or {}) do
+            if sid == id then return def end
+        end
+    end
+    return nil
+end
+
+local function PickDef(rule, spec)
+    local defs = rule.defs or {}
+    local wanted = rule.pick and spec and rule.pick[spec]
+    local def = FindDef(defs, wanted)
+    if def and DefKnown(def) then return def end
+    def = FindDef(defs, rule.fallback)
+    if def and DefKnown(def) then return def end
+    for _, d in ipairs(defs) do
+        if DefKnown(d) then return d end
+    end
+    return nil
+end
+
+local function IconFor(def)
+    local id = def and def.spells and def.spells[1]
+    return (id and U.SpellTexture(id)) or M.hunter
+end
+
+local function HasAuraName(unit, filter, lowerName)
+    local map = U.GetAuraMap(unit, filter)
+    for _, entries in pairs(map) do
+        for _, aura in ipairs(entries) do
+            local nm = U.Str(aura.name)
+            if nm and nm:lower() == lowerName then return true end
+        end
+    end
+    return RawAuraActive(unit, filter, { [lowerName] = true })
+end
+
+function reminders:ScopeInfo(key)
+    for _, s in ipairs(SCOPES) do
+        if s.key == key then return s end
+    end
+    return SCOPES[#SCOPES]
+end
+
+function reminders:Scope()
+    local p = Prof()
+    return (p and p.reminderScope) or "boss"
+end
+
+function reminders:SetScope(key)
+    local valid = false
+    for _, s in ipairs(SCOPES) do
+        if s.key == key then valid = true; break end
+    end
+    if not valid then return false end
+    local p = Prof()
+    if not p then return false end
+    p.reminderScope = key
+    return true
+end
+
+function reminders:InInstance()
+    if not GetInstanceInfo then return false end
+    local ok, _, itype = pcall(GetInstanceInfo)
+    return ok and (itype == "party" or itype == "raid")
+end
+
+function reminders:IsTesting()
+    local raid = WA.Raid
+    if WA.IsEditMode and WA:IsEditMode() then return true end
+    if raid and (raid.testing or raid.testOn) then return true end
+    if WA.profile and WA.profile.hud and WA.profile.hud.test == true then return true end
+    return false
+end
+
+function reminders:InCombat()
+    if InCombatLockdown and InCombatLockdown() then return true end
+    if UnitAffectingCombat then
+        local ok, v = pcall(UnitAffectingCombat, "player")
+        return ok and U.Bool(v) == true
+    end
+    return false
+end
+
+function reminders:ShouldShow()
+    local p = Prof()
+    if not p then return false end
+    local tools = WA.RaidTools
+    if (tools and tools.enabled == false) or p.enabled == false or p.packReminder == false then return false end
+    if self:IsTesting() then return true end
+    local scope = p.reminderScope or "boss"
+    local raid = WA.Raid
+    local boss = raid and raid.enabled and raid.current ~= nil
+    if scope == "always" then return true end
+    if scope == "combat" then return self:InCombat() end
+    if scope == "instance" then return self:InInstance() or boss == true end
+    return self:InCombat() or boss == true
+end
+
+function reminders:TrackedActive(entry)
+    if type(entry) ~= "table" then return false end
+    local map = U.GetAuraMap("player", "HELPFUL")
+    local ids = {}
+    if type(entry.id) == "number" then ids[#ids + 1] = entry.id end
+    for _, id in ipairs(U.ExpandSpellIds(ids)) do
+        if map[id] then return true end
+    end
+    local name = type(entry.name) == "string" and entry.name ~= "" and entry.name:lower() or nil
+    if not name and type(entry.id) == "number" then
+        local n = U.SpellName(entry.id)
+        name = n and n:lower() or nil
+    end
+    local names = {}
+    if name then names[name] = true end
+    if type(entry.id) == "number" then
+        local n = U.SpellName(entry.id)
+        if n then names[n:lower()] = true end
+    end
+    if name then
+        for _, entries in pairs(map) do
+            for _, aura in ipairs(entries) do
+                local nm = U.Str(aura.name)
+                if nm and names[nm:lower()] then return true end
+            end
+        end
+    end
+    return RawAuraActive("player", "HELPFUL", names)
+end
+
+function reminders:SampleIcon(classToken, spec)
+    for _, rule in ipairs(RULES[classToken] or {}) do
+        if rule.kind == "any" or rule.kind == "stance" then
+            local def = PickDef(rule, spec)
+            if def then return IconFor(def) end
+        elseif rule.kind == "all" then
+            for _, def in ipairs(rule.defs or {}) do
+                if (rule.specs == nil or rule.specs[spec]) and (def.specs == nil or def.specs[spec]) then
+                    return IconFor(def)
+                end
+            end
+        end
+    end
+    if WA.module and WA.module.StanceDefs then
+        local ok, defs = pcall(WA.module.StanceDefs, WA.module)
+        if ok and type(defs) == "table" and defs[1] and defs[1].spells and defs[1].spells[1] then
+            return U.SpellTexture(defs[1].spells[1]) or M.hunter
+        end
+    end
+    return M.hunter
+end
+
+function reminders:Missing(now)
+    local out, seen = {}, {}
+    if not self:ShouldShow() then return out end
+    local p = Prof()
+    local classToken = WA.module and WA.module.classToken
+    local spec = 1
+    if WA.module and WA.module.SpecIndex then
+        local ok, v = pcall(WA.module.SpecIndex, WA.module)
+        if ok and type(v) == "number" and v >= 1 then spec = v end
+    end
+    local function Add(icon, key)
+        if not icon then return end
+        key = key or icon
+        if seen[key] then return end
+        seen[key] = true
+        out[#out + 1] = icon
+    end
+    for _, rule in ipairs((classToken and RULES[classToken]) or {}) do
+        if rule.kind == "any" then
+            local active = false
+            for _, def in ipairs(rule.defs or {}) do
+                if def.specs == nil or def.specs[spec] then
+                    if DefActive(def) then active = true; break end
+                end
+            end
+            if not active then
+                local def = PickDef(rule, spec)
+                if def then Add(IconFor(def), def.name) end
+            end
+        elseif rule.kind == "stance" then
+            local def = PickDef(rule, spec)
+            if def and not DefActive(def) then Add(IconFor(def), def.name) end
+        elseif rule.kind == "all" then
+            if rule.specs == nil or rule.specs[spec] then
+                for _, def in ipairs(rule.defs or {}) do
+                    if (def.specs == nil or def.specs[spec]) and DefKnown(def) and not DefActive(def) then
+                        Add(IconFor(def), def.name)
+                    end
+                end
+            end
+        elseif rule.kind == "mark" then
+            if U.HasTarget() and U.IsSpellKnown(14325, { "Hunter's Mark" }) and not HasAuraName("target", "HARMFUL", "hunter's mark") then
+                Add(U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, "hunter's mark")
+            end
+        end
+    end
+    for _, e in ipairs((p and p.trackedBuffs) or {}) do
+        if not self:TrackedActive(e) then
+            local icon = (e.id and U.SpellTexture(e.id)) or M.hunter
+            Add(icon, "track:" .. tostring(e.id or e.name))
+        end
+    end
+    if #out == 0 and self:IsTesting() then
+        Add(self:SampleIcon(classToken, spec), "sample")
+    end
+    return out
+end
+
+function reminders:ClassSummary(classToken, spec)
+    local parts = {}
+    for _, rule in ipairs(RULES[classToken] or {}) do
+        if rule.specs == nil or (spec and rule.specs[spec]) then
+            if rule.kind == "all" then
+                for _, def in ipairs(rule.defs or {}) do
+                    if def.specs == nil or (spec and def.specs[spec]) then parts[#parts + 1] = def.name end
+                end
+            elseif rule.label then
+                parts[#parts + 1] = rule.label
+            end
+        end
+    end
+    if #parts == 0 then return "No built-in reminders for this class. Add tracked self buffs below." end
+    return "Built-in reminders: " .. table.concat(parts, "; ") .. "."
+end
+
+function reminders:AddTracked(raw)
+    local p = Prof()
+    if not p then return false, "No character profile is loaded." end
+    raw = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if raw == "" then return false, "Type a buff name or spell ID first." end
+    local id, name
+    local num = tonumber(raw)
+    if num then
+        id = math.floor(num)
+        if id <= 0 then return false, "Spell ID must be a positive number." end
+        name = U.SpellName(id)
+        if not name and not U.SpellTexture(id) then return false, "No spell found for ID " .. tostring(id) .. "." end
+    else
+        local foundId, foundName = U.FindSpellIdByName(raw)
+        if not foundId then
+            return false, "Spell not found in your spellbook. Type the spell name or its spell ID."
+        end
+        id, name = foundId, foundName or U.SpellName(foundId)
+    end
+    name = name or ("Spell " .. tostring(id))
+    for _, e in ipairs(p.trackedBuffs) do
+        if (e.id and e.id == id) or (type(e.name) == "string" and e.name:lower() == name:lower()) then
+            return false, name .. " is already tracked."
+        end
+    end
+    p.trackedBuffs[#p.trackedBuffs + 1] = { id = id, name = name }
+    return true, "Tracking " .. name .. " in Raid Reminder."
+end
+
+function reminders:RemoveTracked(index)
+    local p = Prof()
+    if not p or type(index) ~= "number" then return false, "Nothing to remove." end
+    local e = p.trackedBuffs[index]
+    if not e then return false, "Nothing to remove." end
+    table.remove(p.trackedBuffs, index)
+    return true, "Removed " .. tostring(e.name or e.id) .. " from Raid Reminder."
+end
+
+return reminders

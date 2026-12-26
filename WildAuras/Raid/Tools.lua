@@ -30,6 +30,7 @@ local WORLD = { 5, 6, 3, 2, 7, 1, 4, 8 }
 local MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 local ASSIGN_KINDS = { "Kick", "Soak", "CC", "Cooldown", "Other" }
 local BREAK_PRESETS = { 3, 5, 10, 15 }
+local REMINDER_POOL = 8
 local REQUEST_KINDS = {
     innervate = { label = "Innervate" },
     pi = { label = "Power Infusion" },
@@ -66,6 +67,8 @@ local function Prof()
     if p.packBerserk == nil then p.packBerserk = true end
     if p.packBerserkBar == nil then p.packBerserkBar = true end
     if p.packReminder == nil then p.packReminder = true end
+    if p.reminderScope == nil then p.reminderScope = "boss" end
+    if type(p.trackedBuffs) ~= "table" then p.trackedBuffs = {} end
     if p.packWarn == nil then p.packWarn = true end
     if p.packCircle == nil then p.packCircle = true end
     if p.packIcons == nil then p.packIcons = true end
@@ -1157,7 +1160,7 @@ function tools:CreateRaidReminderFrame()
     WA.Anchors:RegisterGroup("raidReminder", f, "RAID REMINDER")
     f:SetSize(44, 44)
     local slots = {}
-    for i = 1, 2 do
+    for i = 1, REMINDER_POOL do
         local sf = CreateFrame("Frame", nil, f)
         sf:SetSize(44, 44)
         sf:SetPoint("TOPLEFT", (i - 1) * 48, 0)
@@ -2427,45 +2430,10 @@ end
 
 function tools:UpdateRaidReminder(now)
     if not self.reminderFrame or not self.reminderSlots then return end
-    local p, raid = Prof(), WA.Raid
-    local enabled = p.enabled ~= false and p.packReminder ~= false
-    local testing = (raid and raid.testing) or (WA.IsEditMode and WA:IsEditMode()) or (WA.profile and WA.profile.hud and WA.profile.hud.test == true)
-    local inCombat = false
-    if InCombatLockdown and InCombatLockdown() then
-        inCombat = true
-    elseif UnitAffectingCombat then
-        local ok, v = pcall(UnitAffectingCombat, "player")
-        inCombat = ok and U.Bool(v) == true
-    end
-    local show = enabled and (inCombat or testing or (raid and raid.enabled and raid.current ~= nil))
-    local icons = {}
-    if show and WA.module and WA.module.StanceDefs then
-        local def = WA.module.MissingStance and WA.module:MissingStance() or nil
-        if not def and testing then
-            local defs = WA.module:StanceDefs()
-            def = defs and defs[1]
-        end
-        if def then
-            icons[#icons + 1] = (def.spells and U.SpellTexture(def.spells[1])) or M.hunter
-        end
-        if WA.module.classToken == "HUNTER" and U.HasTarget() then
-            local marked = false
-            local map = U.GetAuraMap("target", "HARMFUL")
-            for _, entries in pairs(map) do
-                for _, aura in ipairs(entries) do
-                    local nm = U.Str(aura.name)
-                    if nm and nm:lower() == "hunter's mark" then marked = true; break end
-                end
-                if marked then break end
-            end
-            if not marked then
-                icons[#icons + 1] = U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter
-            end
-        end
-    end
+    local icons = (WA.Reminders and WA.Reminders:Missing(now)) or {}
     local slots = self.reminderSlots
     local n = math.min(#icons, #slots)
-    local pulse = 0.55 + 0.45 * math.abs(math.sin(now * 4))
+    local pulse = 0.55 + 0.45 * math.abs(math.sin((now or GetTime()) * 4))
     for i = 1, #slots do
         local s = slots[i]
         if i <= n then
@@ -3210,7 +3178,7 @@ local function RenderExtras(page, width)
         { title = "Boss shield bar", desc = "Shows a boss damage absorb bar and how much shield is left.", field = "packShield", on = p.packShield ~= false },
         { title = "Berserk countdown warnings", desc = "Adds Berserk in 30 s and Berserk in 10 s callouts when a boss has a Berserk or Enrage timer.", field = "packBerserk", on = p.packBerserk ~= false },
         { title = "Berserk bar", desc = "Dedicated Berserk or Enrage bar with time left when the boss has a Berserk timer.", field = "packBerserkBar", on = p.packBerserkBar ~= false },
-        { title = "Raid reminder icons", desc = "Big red reminder icons in combat and during boss encounters: missing class stance or self-buff, and Hunter's Mark missing on your target.", field = "packReminder", on = p.packReminder ~= false },
+        { title = "Raid reminder icons", desc = "Big red reminder icons for missing class buffs, stances and your tracked buffs. The Raid Reminder page sets when they show and adds extra buffs.", field = "packReminder", on = p.packReminder ~= false },
         { title = "Special warning text", desc = "Big center warning text when a danger ability is casting or about to land.", field = "packWarn", on = p.packWarn ~= false },
         { title = "On-player circle warning", desc = "Red circle glow on your character when a danger ability is about to hit. Raid test mode shows a sample.", field = "packCircle", on = p.packCircle ~= false },
         { title = "Debuff icons", desc = "Shows your current harmful effects during a boss encounter.", field = "packIcons", on = p.packIcons ~= false },
@@ -3238,9 +3206,104 @@ local function RenderExtras(page, width)
     return Info(page, y, "The extra bars can be moved with edit mode anchors: BOSS CAST, ENCOUNTER POWER, BOSS SHIELD, BERSERK, RAID REMINDER, SPECIAL WARNING, CIRCLES, DEBUFF ICONS, LARGE ICONS and CO-TANK ICONS. Raid test mode shows samples so you can place them before a boss pull. The encounter power bar shows only when the game gives you an encounter power bar in a raid.", width)
 end
 
+local function RenderReminderPage(page, width)
+    width = width or 800
+    local y = 2
+    local p = Prof()
+    local rem = WA.Reminders
+    local scope = rem and rem:Scope() or "boss"
+    local scopeInfo = rem and rem:ScopeInfo(scope) or { label = scope, desc = "" }
+    y = Heading(page, y, "Raid Reminder", "Missing self buffs, stances and tracked buffs", "Raid Reminder shows a red icon for each missing class buff, stance or tracked buff on you. It works for all 9 classes and your current specialization.", width)
+    local swCard = Card(page, y, 70, M.card, width)
+    local swRow = W.ToggleRow(swCard, { width = width - 28, height = 58, title = "Raid reminder icons", desc = "Master switch for the RAID REMINDER icons. The same switch is on the Raid Extras page.", on = p.packReminder ~= false, onChange = function(on)
+        p.packReminder = on == true
+        tools:UpdateRaidReminder(GetTime())
+    end })
+    swRow:SetPoint("TOPLEFT", 8, -8)
+    y = y + 70 + 14
+
+    y = Heading(page, y, "When to show", "Reminder scope", "Pick when the reminder icons can show: everywhere, only in combat, only inside dungeons and raids, or in combat and during boss fights.", width)
+    local scopeCard = Card(page, y, 122, M.card, width)
+    local bx = 18
+    for _, s in ipairs((rem and rem.SCOPES) or {}) do
+        local btn = W.Button(scopeCard, s.label, { height = 32, width = 152, primary = scope == s.key, fontSize = 12, onClick = function()
+            if WA.Reminders then WA.Reminders:SetScope(s.key) end
+            tools:UpdateRaidReminder(GetTime())
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end, tip = s.label, tipDesc = s.desc })
+        btn:SetPoint("TOPLEFT", bx, -16)
+        bx = bx + 160
+    end
+    local cur = W.FS(scopeCard, "body", 11.5, C.dim, "Now: " .. tostring(scopeInfo.label) .. ". " .. tostring(scopeInfo.desc))
+    cur:SetPoint("TOPLEFT", 18, -62)
+    cur:SetWidth(width - 36)
+    cur:SetWordWrap(true)
+    local testNote = W.FS(scopeCard, "body", 11, C.faint, "Test mode and edit mode always show sample icons, even when the scope would hide them.")
+    testNote:SetPoint("TOPLEFT", 18, -96)
+    y = y + 122 + 14
+
+    local classToken = WA.module and WA.module.classToken or ""
+    local className, specName, specIndex = classToken, "", 1
+    if WA.module then
+        if WA.module.ClassName then local ok, n = pcall(WA.module.ClassName, WA.module); if ok and type(n) == "string" then className = n end end
+        if WA.module.SpecIndex then local ok, v = pcall(WA.module.SpecIndex, WA.module); if ok and type(v) == "number" then specIndex = v end end
+        if WA.module.SpecName then local ok, n = pcall(WA.module.SpecName, WA.module); if ok and type(n) == "string" then specName = n end end
+    end
+    local who = tostring(className) .. (specName ~= "" and (" (" .. specName .. ")") or "")
+    local summary = rem and rem:ClassSummary(classToken, specIndex) or ""
+    y = Heading(page, y, "Built in", "Reminders for " .. who, "These reminders come from your class and current specialization. Low-level characters skip spells they have not learned yet.", width)
+    y = Info(page, y, summary, width)
+
+    y = Heading(page, y, "Tracked self buffs", "Remind me about my own buffs", "Add any buff you want to keep on yourself. Type the spell name or the spell ID. A red icon shows while the buff is missing. Saved for this character.", width)
+    local tracked = p.trackedBuffs or {}
+    local listH = 132 + math.max(1, #tracked) * 30
+    local trCard = Card(page, y, listH, M.card, width)
+    local buffBox = MakeEditBox(trCard, 18, 16, 280, 30, "")
+    local addBuff = W.Button(trCard, "Add buff", { height = 30, width = 96, fontSize = 12, primary = true, onClick = function()
+        local ok, msg = WA.Reminders:AddTracked(buffBox:GetText())
+        WA:Print(msg)
+        if ok then
+            tools:UpdateRaidReminder(GetTime())
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end
+    end })
+    addBuff:SetPoint("TOPLEFT", 306, -16)
+    local hint = W.FS(trCard, "body", 11, C.dim, "Examples: Thorns (druid), Mark of the Wild (druid), Arcane Intellect (mage), Power Word: Fortitude (priest). You can also type a spell ID such as 467.")
+    hint:SetPoint("TOPLEFT", 20, -56)
+    hint:SetWidth(width - 40)
+    hint:SetWordWrap(true)
+    local ty = 90
+    if #tracked == 0 then
+        local none = W.FS(trCard, "body", 11.5, C.faint, "No tracked self buffs yet.")
+        none:SetPoint("TOPLEFT", 20, -ty)
+        ty = ty + 30
+    end
+    for i, e in ipairs(tracked) do
+        local disp = tostring(e.name or "Spell") .. (e.id and ("  (" .. tostring(e.id) .. ")") or "")
+        local active = rem and rem:TrackedActive(e)
+        local status = active and "  |cff66de9eon you now|r" or "  |cff94a6bdnot on you|r"
+        local line = W.FS(trCard, "bodySemi", 12, C.text, disp .. status)
+        line:SetPoint("TOPLEFT", 20, -ty)
+        local idx = i
+        local rm = W.Button(trCard, "Remove", { height = 24, width = 70, fontSize = 11, onClick = function()
+            local ok, msg = WA.Reminders:RemoveTracked(idx)
+            if msg then WA:Print(msg) end
+            tools:UpdateRaidReminder(GetTime())
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end })
+        rm:SetPoint("TOPRIGHT", -16, -(ty - 1))
+        ty = ty + 30
+    end
+    y = y + listH + 14
+
+    y = Info(page, y, "Raid Reminder uses the RAID REMINDER anchor group. Test mode and edit mode show sample icons so you can place the group. The reminder scope and tracked self buffs are saved for this character only.", width)
+    return y
+end
+
 tools.pages = {
     { key = "raid-tools", label = "Raid Tools", title = "Raid Tools", subtitle = "Markers, ready check, break timer, notes, assignments and invites.", icon = WA.Icons.check, render = RenderTools },
     { key = "raid-extras", label = "Raid Extras", title = "Raid Extras", subtitle = "Boss bars, reminders, warnings, circles and debuff icons.", icon = WA.Icons.bolt, render = RenderExtras },
+    { key = "raid-reminder", label = "Raid Reminder", title = "Raid Reminder", subtitle = "Class self-buff reminders, scope and tracked buffs.", icon = WA.Icons.info, render = RenderReminderPage },
 }
 
 function tools:GetSummary()

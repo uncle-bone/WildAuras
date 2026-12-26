@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.1.0"
+WA.version = "0.4.0"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -96,7 +96,7 @@ local function DefaultProfile()
         hud = { scale = 1.0, test = false, previewMax = false },
         vertical = false,
         verticalBars = {},
-        swingOpts = { off = true, slam = true, queue = true, shield = true, twist = true, slice = true },
+        swingOpts = { off = true, slam = true, queue = true, shield = true, slice = true },
         anchors = {
             main = { x = 0, y = 126 },
             buffs = { x = 0, y = 190 },
@@ -139,7 +139,7 @@ local function DefaultProfile()
         groups = { main = true, buffs = true, cooldown = true, aspects = true, totems = true, consumables = true, ranged = true, melee = true, resource = true, cast = true, targetcast = true, pet = true, procglow = true },
         click = { enabled = false, main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true },
         bars = {},
-        raid = { enabled = true, timers = true, alerts = true, prewarns = true, sounds = true, audioSet = 1, test = false, bosses = {} },
+        raid = { enabled = true, timers = true, alerts = true, prewarns = true, sounds = true, audioSet = 1, bosses = {} },
         bossInfo = { enabled = true, frames = true, tip = true, spellTooltips = true, unitTips = true },
         pull = { enabled = true, sounds = true },
         raidTools = {
@@ -155,6 +155,7 @@ local function DefaultProfile()
             autoCooldowns = true, autoKick = true, targetSwap = true, requestSound = true,
             kickOrder = {}, kickIndex = 1,
             announceRole = false,
+            reminderScope = "boss", trackedBuffs = {},
         },
         buffs = { hidden = {}, hiddenAuras = {}, watched = {} },
         barText = {
@@ -182,15 +183,48 @@ function WA:Print(msg)
     DEFAULT_CHAT_FRAME:AddMessage("|cff4fb4ffWild|r|cffffffffAuras|r: " .. tostring(msg))
 end
 
-local function CharKey()
+local function ResolveCharKey()
     local name = UnitName and UnitName("player")
     local realm = GetRealmName and GetRealmName()
-    if type(name) ~= "string" or name == "" then return "Default" end
-    return name .. " - " .. (type(realm) == "string" and realm or "Unknown")
+    if type(name) ~= "string" or name == "" then return nil end
+    return name .. " - " .. (type(realm) == "string" and realm ~= "" and realm or "Unknown")
+end
+
+local function FillProfileDefaults(profile)
+    local def = DefaultProfile()
+    for section, values in pairs(def) do
+        if type(values) == "table" then
+            profile[section] = type(profile[section]) == "table" and profile[section] or {}
+            for k, v in pairs(values) do
+                if profile[section][k] == nil then
+                    profile[section][k] = CopyDefaults(v)
+                end
+            end
+        elseif profile[section] == nil then
+            profile[section] = values
+        end
+    end
+    return profile
+end
+
+local function EnsureProfile(DB, key, pendingProfile)
+    local profile = DB.profiles[key]
+    if type(profile) == "table" then return profile end
+    if type(DB.profiles["Default"]) == "table" then
+        -- Adopt the old shared Default profile once for the first character that logs in.
+        profile = DB.profiles["Default"]
+        DB.profiles["Default"] = nil
+    elseif type(pendingProfile) == "table" then
+        profile = pendingProfile
+    else
+        profile = DefaultProfile()
+    end
+    DB.profiles[key] = profile
+    return profile
 end
 
 function WA:CurrentProfileKey()
-    return self.charKey or CharKey()
+    return ResolveCharKey() or self.charKey or "Unknown"
 end
 
 function WA:LoadDB()
@@ -203,39 +237,71 @@ function WA:LoadDB()
     if type(WildAurasDB.global.minimap) ~= "table" then WildAurasDB.global.minimap = defaults.global.minimap end
     if type(WildAurasDB.profiles) ~= "table" then WildAurasDB.profiles = {} end
     self.db = WildAurasDB
-    self.charKey = CharKey()
-    local profile = WildAurasDB.profiles[self.charKey]
-    if type(profile) ~= "table" then
-        profile = DefaultProfile()
-        WildAurasDB.profiles[self.charKey] = profile
+    local key = ResolveCharKey()
+    self.charKey = key
+    if key then
+        local profile = EnsureProfile(WildAurasDB, key, nil)
+        self.profile = FillProfileDefaults(profile)
+        self.profileBound = true
+        self.pendingProfile = nil
     else
-        local def = DefaultProfile()
-        for section, values in pairs(def) do
-            if type(values) == "table" then
-                profile[section] = type(profile[section]) == "table" and profile[section] or {}
-                for k, v in pairs(values) do
-                    if profile[section][k] == nil then
-                        profile[section][k] = CopyDefaults(v)
-                    end
-                end
-            elseif profile[section] == nil then
-                profile[section] = values
-            end
-        end
+        -- The player name is not ready yet. Keep a temporary profile in memory.
+        -- It is bound to the real character key on PLAYER_LOGIN.
+        self.profile = DefaultProfile()
+        self.profileBound = false
+        self.pendingProfile = self.profile
     end
+end
+
+-- Bind the profile to the real character key. Safe to call more than once.
+function WA:RefreshProfileKey()
+    local key = ResolveCharKey()
+    if not key then return false end
+    local DB = self.db or WildAurasDB
+    if not DB or type(DB.profiles) ~= "table" then return false end
+    if self.charKey == key and self.profileBound and DB.profiles[key] == self.profile then return false end
+    local profile = EnsureProfile(DB, key, (not self.profileBound) and self.pendingProfile or nil)
+    FillProfileDefaults(profile)
+    local changed = self.profile ~= profile or self.charKey ~= key or not self.profileBound
+    self.charKey = key
     self.profile = profile
+    self.profileBound = true
+    self.pendingProfile = nil
+    if changed then self:OnProfileChanged() end
+    return changed
 end
 
 function WA:Profile()
     return self.profile
 end
 
+function WA:OnProfileChanged()
+    if self.Anchors and self.Anchors.ApplyAll then self.Anchors:ApplyAll() end
+    if self.SAO and self.SAO.ApplyState then self.SAO:ApplyState() end
+    if self.RaidTools then
+        self.RaidTools.barShown = nil
+        if self.RaidTools.RefreshBar then self.RaidTools:RefreshBar() end
+        if self.RaidTools.RefreshAssign then self.RaidTools:RefreshAssign() end
+        if self.RaidTools.ShowNote then self.RaidTools:ShowNote() end
+    end
+    if self.Raid and self.Raid.OnProfileChanged then self.Raid:OnProfileChanged() end
+    if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
+    if self.Runtime then self.Runtime:RequestFullRefresh() end
+    if self.Click then self.Click:RequestRebuild() end
+    if self.Options and self.Options.RefreshPage and self.Options:IsOpen() then self.Options:RefreshPage() end
+end
+
 function WA:ResetProfile()
+    self:RefreshProfileKey()
     if self.db and self.charKey then
         self.db.profiles[self.charKey] = DefaultProfile()
     end
-    self.profile = self.db.profiles[self.charKey]
+    self.profile = self.db and self.charKey and self.db.profiles[self.charKey] or DefaultProfile()
+    self.profileBound = self.charKey ~= nil
     if self.OnProfileReset then self:OnProfileReset() end
+    if self.Anchors and self.Anchors.ApplyAll then self.Anchors:ApplyAll() end
+    if self.Runtime then self.Runtime:RequestFullRefresh() end
+    if self.Click then self.Click:RequestRebuild() end
 end
 
 function WA:ClickEnabled()
@@ -392,6 +458,7 @@ function WA:ToggleEditMode()
 end
 
 function WA:OnProfileReset()
+    if self.Anchors and self.Anchors.ApplyAll then self.Anchors:ApplyAll() end
     if self.module and self.module.OnProfileReset then self.module:OnProfileReset() end
     if self.SAO and self.SAO.ApplyState then self.SAO:ApplyState() end
     if self.RaidTools then
@@ -440,7 +507,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         end
     elseif event == "PLAYER_LOGIN" then
         if not WA.initialized then WA:Init() end
+        WA:RefreshProfileKey()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        WA:RefreshProfileKey()
         if WA.Minimap and WA.Minimap.OnEnteringWorld then WA.Minimap:OnEnteringWorld() end
     end
 end)

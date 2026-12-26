@@ -20,6 +20,7 @@ local raid = {
     prewarnCurrent = nil,
     testKey = nil,
     testIndex = 0,
+    testOn = false,
 }
 WA.Raid = raid
 WA.Host:RegisterModule(raid)
@@ -72,7 +73,7 @@ end
 
 local function Prof()
     local prof = WA.profile
-    if not prof then return { enabled = false, timers = false, alerts = false, prewarns = false, sounds = false, test = false, bosses = {} } end
+    if not prof then return { enabled = false, timers = false, alerts = false, prewarns = false, sounds = false, bosses = {} } end
     prof.raid = prof.raid or {}
     local r = prof.raid
     if r.enabled == nil then r.enabled = true end
@@ -81,7 +82,8 @@ local function Prof()
     if r.prewarns == nil then r.prewarns = true end
     if r.sounds == nil then r.sounds = true end
     if r.audioSet == nil then r.audioSet = 1 end
-    if r.test == nil then r.test = false end
+    -- Test mode is session-only. Clear the old saved test flag if present.
+    r.test = nil
     if type(r.bosses) ~= "table" then r.bosses = {} end
     return r
 end
@@ -981,7 +983,7 @@ function raid:Update()
         return
     end
     local preview = WA:IsEditMode() == true
-    if prof.test or preview then
+    if self.testOn or preview then
         if not self.current or not self.testing then
             local enc = self:GetTestEncounter()
             if enc then self:StartEncounter(enc, now, true) end
@@ -1024,7 +1026,7 @@ function raid:Update()
     self:OnTickSpecial(now)
     self:UpdateAlerts(now, prof)
     self:UpdatePrewarns(now, prof)
-    if prof.test and self.testCycleAt and now >= self.testCycleAt then
+    if self.testOn and self.testCycleAt and now >= self.testCycleAt then
         local enc = self:GetTestEncounter(true)
         if enc then self:StartEncounter(enc, now, true) end
         self:UpdateAlerts(now, prof)
@@ -1036,7 +1038,7 @@ end
 function raid:OnEvent(event, a1, a2, a3)
     local prof = Prof()
     if event == "ENCOUNTER_START" then
-        if prof.test then return end
+        if self.testOn then return end
         local enc = self:FindEncounterByID(U.Number(a1), a2)
         if enc and self.current ~= enc then self:StartEncounter(enc, GetTime(), false) end
         self.inCombat = true
@@ -1044,7 +1046,7 @@ function raid:OnEvent(event, a1, a2, a3)
         local enc = self:FindEncounterByID(U.Number(a1), a2)
         if enc and enc == self.current then self:StopEncounter() end
     elseif event == "PLAYER_REGEN_DISABLED" then
-        if prof.test then return end
+        if self.testOn then return end
         self.inCombat = true
         if not self.current then
             local enc = self:DetectEncounter()
@@ -1052,19 +1054,19 @@ function raid:OnEvent(event, a1, a2, a3)
         end
     elseif event == "PLAYER_REGEN_ENABLED" then
         self.inCombat = false
-        if not prof.test then self:StopEncounter() end
+        if not self.testOn then self:StopEncounter() end
     elseif event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" then
-        if not prof.test then
+        if not self.testOn then
             self:StopEncounter()
             self.inCombat = false
         end
     elseif event == "PLAYER_TARGET_CHANGED" then
-        if self.inCombat and not self.current and not prof.test then
+        if self.inCombat and not self.current and not self.testOn then
             local enc = self:DetectEncounter()
             if enc then self:StartEncounter(enc, GetTime(), false) end
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if self.current and not prof.test then
+        if self.current and not self.testOn then
             local now = GetTime()
             local id = U.Number(a3) or U.Number(a2)
             if id then
@@ -1073,7 +1075,7 @@ function raid:OnEvent(event, a1, a2, a3)
             end
         end
     elseif event == "UNIT_SPELLCAST_START" then
-        if self.current and not prof.test then
+        if self.current and not self.testOn then
             local id = U.Number(a3) or U.Number(a2)
             if id then self:OnSpecialSpell(event, id, GetTime()) end
         end
@@ -1103,13 +1105,23 @@ function raid:TryEnable()
 end
 
 function raid:IsTest()
-    return Prof().test == true
+    return self.testOn == true
 end
 
+function raid:OnProfileChanged()
+    if self.testOn then
+        self.testOn = false
+        self.testing = false
+        self:StopEncounter()
+    end
+    self.testKey = nil
+    self.testIndex = 0
+end
+
+-- Test mode lasts for this session only. It is never saved to the profile.
 function raid:SetTest(on, packKey)
     on = on == true
-    local prof = Prof()
-    prof.test = on
+    self.testOn = on
     self.testing = false
     self:StopEncounter()
     if packKey then
@@ -1131,6 +1143,7 @@ function raid:SetEnabled(on)
     on = on == true
     Prof().enabled = on
     if not on then
+        self.testOn = false
         self.testing = false
         self:StopEncounter()
     end
@@ -1181,7 +1194,7 @@ end
 
 function raid:ZoneStatusText()
     local pack = self:CurrentPack()
-    if Prof().test then return "Test mode: showing " .. ((self.current and self.current.name) or "raid pack") .. "." end
+    if self:IsTest() then return "Test mode: showing " .. ((self.current and self.current.name) or "raid pack") .. "." end
     if pack then
         if self.current then return "In " .. pack.name .. " - tracking " .. self.current.name .. "." end
         return "In " .. pack.name .. ". Timers start when a boss pull starts."
@@ -1191,7 +1204,7 @@ end
 
 function raid:PrintStatus()
     local prof = Prof()
-    WA:Print("Raid packs: " .. (prof.enabled and "on" or "off") .. ", timers " .. (prof.timers and "on" or "off") .. ", alerts " .. (prof.alerts and "on" or "off") .. ", prewarns " .. (prof.prewarns and "on" or "off") .. ", audio " .. (prof.sounds and "on" or "off") .. ", audio set " .. tostring(self:AudioSet()) .. ", test " .. (prof.test and "on" or "off") .. ". " .. self:ZoneStatusText())
+    WA:Print("Raid packs: " .. (prof.enabled and "on" or "off") .. ", timers " .. (prof.timers and "on" or "off") .. ", alerts " .. (prof.alerts and "on" or "off") .. ", prewarns " .. (prof.prewarns and "on" or "off") .. ", audio " .. (prof.sounds and "on" or "off") .. ", audio set " .. tostring(self:AudioSet()) .. ", test " .. (self:IsTest() and "on" or "off") .. ". " .. self:ZoneStatusText())
 end
 
 -- Options pages --------------------------------------------------------------
@@ -1388,5 +1401,5 @@ end
 function raid:DebugInfo()
     local prof = Prof()
     local pack = self:CurrentPack()
-    WA:Print("Raid debug: pack=" .. tostring(pack and pack.key) .. " current=" .. tostring(self.current and self.current.key) .. " timers=" .. tostring(#(self.timers or {})) .. " test=" .. tostring(prof.test))
+    WA:Print("Raid debug: pack=" .. tostring(pack and pack.key) .. " current=" .. tostring(self.current and self.current.key) .. " timers=" .. tostring(#(self.timers or {})) .. " test=" .. tostring(self:IsTest()))
 end

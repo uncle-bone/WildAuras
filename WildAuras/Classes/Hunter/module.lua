@@ -204,13 +204,13 @@ local TOTEM_DEFS = {
 local STANCE_DEFS = {
     HUNTER = { label = "Aspects Bar", desc = "Hunter aspects. The active aspect glows gold.", defs = ASPECT_DEFS },
     PALADIN = { label = "Auras, Seals & Blessings Bar", desc = "Paladin auras, seals, self blessings and Righteous Fury. The active aura, seal or blessing glows gold.", defs = {
-        { name = "Devotion Aura", spells = { 465 }, lookup = { "Devotion Aura" } },
-        { name = "Retribution Aura", spells = { 7294 }, lookup = { "Retribution Aura" } },
+        { name = "Devotion Aura", spells = { 465, 10290, 643, 10291, 1032, 10292, 10293 }, lookup = { "Devotion Aura" } },
+        { name = "Retribution Aura", spells = { 7294, 10298, 10299, 10300, 10301 }, lookup = { "Retribution Aura" } },
         { name = "Concentration Aura", spells = { 19746 }, lookup = { "Concentration Aura" } },
-        { name = "Shadow Resistance Aura", spells = { 19876 }, lookup = { "Shadow Resistance Aura" } },
-        { name = "Frost Resistance Aura", spells = { 19888 }, lookup = { "Frost Resistance Aura" } },
-        { name = "Fire Resistance Aura", spells = { 19891 }, lookup = { "Fire Resistance Aura" } },
-        { name = "Crusader Aura", spells = { 32223 }, lookup = { "Crusader Aura" } },
+        { name = "Shadow Resistance Aura", spells = { 19876, 19895, 19896 }, lookup = { "Shadow Resistance Aura" } },
+        { name = "Frost Resistance Aura", spells = { 19888, 19897, 19898 }, lookup = { "Frost Resistance Aura" } },
+        { name = "Fire Resistance Aura", spells = { 19891, 19899, 19900 }, lookup = { "Fire Resistance Aura" } },
+        { name = "Sanctity Aura", spells = { 20218 }, lookup = { "Sanctity Aura" } },
         { name = "Righteous Fury", spells = { 25780 }, lookup = { "Righteous Fury" } },
         { name = "Seal of Righteousness", spells = { 20154 }, lookup = { "Seal of Righteousness" } },
         { name = "Seal of the Crusader", spells = { 20162 }, lookup = { "Seal of the Crusader" } },
@@ -257,10 +257,9 @@ local STANCE_DEFS = {
         { name = "Windfury Weapon", spells = { 8232 }, lookup = { "Windfury Weapon" } },
     } },
     MAGE = { label = "Armor Bar", desc = "Mage armor spells. The active armor glows gold.", defs = {
-        { name = "Frost Armor", spells = { 122 }, lookup = { "Frost Armor" } },
-        { name = "Ice Armor", spells = { 168 }, lookup = { "Ice Armor" } },
-        { name = "Mage Armor", spells = { 6117 }, lookup = { "Mage Armor" } },
-        { name = "Molten Armor", spells = { 30482 }, lookup = { "Molten Armor" }, specs = { [2] = true } },
+        { name = "Frost Armor", spells = { 168, 7300, 7301 }, lookup = { "Frost Armor" } },
+        { name = "Ice Armor", spells = { 7302, 7320, 10219, 10220 }, lookup = { "Ice Armor" } },
+        { name = "Mage Armor", spells = { 6117, 22782, 22783 }, lookup = { "Mage Armor" } },
     } },
     ROGUE = { label = "Poisons & Buffs Bar", desc = "Rogue poisons and abilities to keep active. Active poisons and buffs glow gold.", defs = {
         { name = "Slice and Dice", spells = { 6774 }, lookup = { "Slice and Dice" } },
@@ -1071,10 +1070,7 @@ local function MakeSwingBar(parent, width, height, iconSize)
     local zone = bar:CreateTexture(nil, "OVERLAY", nil, 2)
     zone:SetTexture(M.white)
     zone:Hide()
-    local mark = bar:CreateTexture(nil, "OVERLAY", nil, 3)
-    mark:SetTexture(M.white)
-    mark:Hide()
-    return { frame = f, bar = bar, icon = icon, time = time, tag = tag, stop = stop, width = width, zone = zone, mark = mark }
+    return { frame = f, bar = bar, icon = icon, time = time, tag = tag, stop = stop, width = width, zone = zone }
 end
 
 function module:BuildSwingBars()
@@ -1295,7 +1291,6 @@ function module:UpdateSwingBars()
         local left = (t and t.ends) and (t.ends - now) or 0
         local active = t and left > 0 and left <= t.dur + 0.5
         if b.zone then b.zone:Hide() end
-        if b.mark then b.mark:Hide() end
         if active then
             local frac = 1 - math.max(0, math.min(1, left / t.dur))
             b.bar:SetValue(frac)
@@ -1327,20 +1322,6 @@ function module:UpdateSwingBars()
                     b.zone:Show()
                     if left <= 0.1 and not sw.queued then
                         tag = "SLAM"; color = { 0.90, 0.15, 0.05, 0.95 }
-                    end
-                end
-            end
-            if kind == "main" and classToken == "PALADIN" and module:SwingOpt("twist") then
-                local sec = 0.4
-                if t.dur > sec then
-                    local x = math.max(0, math.min(b.width, (1 - sec / t.dur) * b.width))
-                    b.mark:ClearAllPoints()
-                    b.mark:SetPoint("TOPLEFT", b.bar, "TOPLEFT", x - 1, 2)
-                    b.mark:SetPoint("BOTTOMRIGHT", b.bar, "BOTTOMRIGHT", x + 1, -2)
-                    b.mark:SetVertexColor(1, 0.996, 0.722, 1)
-                    b.mark:Show()
-                    if left <= sec and not sw.queued then
-                        tag = "TWIST"; color = { 1.0, 0.82, 0.22, 0.95 }
                     end
                 end
             end
@@ -1669,20 +1650,21 @@ local function IsAspectActive(slot)
     end
     local map = U.GetAuraMap("player", "HELPFUL")
     local names = {}
-    for _, n in ipairs(slot.lookup or {}) do names[n] = true end
-    if slot.clickName then names[slot.clickName] = true end
+    for _, n in ipairs(slot.lookup or {}) do names[tostring(n):lower()] = true end
+    if slot.clickName then names[tostring(slot.clickName):lower()] = true end
     local ids = {}
     for _, id in ipairs(slot.spells or {}) do
         ids[#ids + 1] = id
         local nm = U.SpellName(id)
-        if nm then names[nm] = true end
+        if nm then names[nm:lower()] = true end
     end
     for _, id in ipairs(U.ExpandSpellIds(ids)) do
         if map[id] then return true end
     end
     for _, entries in pairs(map) do
         for _, aura in ipairs(entries) do
-            if aura.name and names[aura.name] then return true end
+            local nm = aura.name and tostring(aura.name):lower() or nil
+            if nm and names[nm] then return true end
         end
     end
     return false
@@ -2349,6 +2331,18 @@ end
 
 function module:StanceDefs()
     return StanceInfo().defs or {}
+end
+
+function module:SpecIndex()
+    return CurrentSpecIndex()
+end
+
+function module:SpecName()
+    return CurrentSpecName(CurrentSpecIndex())
+end
+
+function module:ClassName()
+    return (self.data and self.data.name) or self.classToken or "Character"
 end
 
 function module:MissingStance()
@@ -3556,8 +3550,6 @@ local function RenderSwingSection(page, y, width)
     if cls == "WARRIOR" then
         rows[#rows + 1] = { title = "Slam window", desc = "Red window at the end of the main-hand swing for Slam timing, with a SLAM tag.", on = module:SwingOpt("slam"), onChange = function(on) module:SetSwingOpt("slam", on) end }
         rows[#rows + 1] = { title = "Shield Block helper bar", desc = "Blue bar under the melee swing bars with the time left on Shield Block.", on = module:SwingOpt("shield"), onChange = function(on) module:SetSwingOpt("shield", on) end }
-    elseif cls == "PALADIN" then
-        rows[#rows + 1] = { title = "Seal twist marker", desc = "Yellow line 0.4 s before the main-hand swing for seal twisting, with a TWIST tag.", on = module:SwingOpt("twist"), onChange = function(on) module:SetSwingOpt("twist", on) end }
     elseif cls == "ROGUE" then
         rows[#rows + 1] = { title = "Slice & Dice helper bar", desc = "Yellow bar under the melee swing bars with the time left on Slice & Dice.", on = module:SwingOpt("slice"), onChange = function(on) module:SetSwingOpt("slice", on) end }
     end

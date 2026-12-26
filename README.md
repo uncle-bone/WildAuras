@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.3.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.3.0/WildAuras-0.3.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.3.0))
+> **[Download WildAuras 0.4.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.4.0/WildAuras-0.4.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.4.0))
 
-**Latest stable release: 0.3.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.4.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools and Boss & Dungeon Info, plus a bundled Spell Activation Overlay.
 
@@ -10,11 +10,11 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 - **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards. Paladin blessings, seals and hands, Shaman totem bar, weapon imbues and active totem effects, Rogue poisons and spec-specific stance slots are included. Main bars filter by specialization for all 9 classes.
 - **Click-to-cast:** Click the HUD buttons to cast. Main, cooldown, stance, ranged and Shaman totem bars cast spells. Item icons use consumables. Pet Info has Attack, Follow, Stay and Passive pet action buttons. Turn click-to-cast on or off in the window or on the minimap button.
-- **Raid Reminder:** One all-in-one reminder with two icons: your stance or self-buff, and Hunter's Mark. It shows in combat, in encounters, and in test and edit mode.
+- **Raid Reminder:** Red reminder icons for missing class buffs, stances and tracked self buffs, for all 9 classes and your current specialization. It covers Hunter aspects and Hunter's Mark, Paladin auras and Protection Righteous Fury, Warrior stances, Rogue poisons, Priest buffs and Shadowform, Shaman shields and weapon imbues, Mage armors and Arcane Intellect, Warlock armors and Demonology Soul Link, and Druid Mark of the Wild. Pick where icons show: Anywhere, In combat, Dungeons & raids, or Combat or boss (old behaviour). Add your own tracked self buffs by name or spell ID, such as Thorns on a bear druid. New Raid Reminder page in the window.
 - **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker with automatic announce for your long cooldowns, kick rotation with automatic advance on interrupts, buff requests (Innervate, Power Infusion, Mana Tide, Soulstone, Rebirth, Blessing of Protection, Blessing of Freedom) with replies and sounds, taunt alerts and target swap warnings. Open the Raid Tools menu and use the Extras buttons.
 - **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
-- **Boss & Dungeon Info:** Boss frames for up to 5 bosses with health, percent and cast bars. Boss tip panel shows the journal tip for 10 seconds at pull. Spell tooltips on raid timer bars, prewarn bars and the boss cast bar show spell ID, timings, callout and boss tip. Boss creatures add the journal tip to their unit tooltip. The Boss Journal page lists every boss, its tip and its abilities. 270 of 317 bosses have a journal tip. New anchors: BOSS FRAMES and BOSS TIP.
+- **Boss & Dungeon Info:** Boss frames for up to 5 bosses with health, percent and cast bars, with readable text on the dark card and thin fill strips below. Boss tip panel shows the journal tip for 10 seconds at pull. Spell tooltips on raid timer bars, prewarn bars and the boss cast bar show spell ID, timings, callout and boss tip. Boss creatures add the journal tip to their unit tooltip. The Boss Journal page lists every boss, its tip and its abilities. 270 of 317 bosses have a journal tip. New anchors: BOSS FRAMES and BOSS TIP.
 - **Buffs & Procs extras:** Watch any buff on you or debuff on your target by name or spell ID. Hide single auras by name or spell ID without hiding a whole category.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
 - **Edit mode:** Move every group and snap it to a grid. Sounds are muted in edit mode. Test mode shows sample icons for every group.
@@ -24,8 +24,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.3.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.3.0/WildAuras-0.3.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.3.0)
+- [WildAuras 0.4.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.4.0/WildAuras-0.4.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.4.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -56,6 +56,20 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.4.0
+
+- Per-character settings: your profile binds to your character name and realm when the player name is ready at login (including when the name arrives late). Positions, scale, switches, raid tools, reminder scope and tracked buffs no longer transfer between characters. Existing settings saved under the old shared profile move to the first character that logs in.
+- Raid test mode is now session-only. Starting a raid test on one character no longer turns it on for another character. The old saved test flag is cleared on load.
+- Raid Reminder scope: new Raid Reminder page with four scope buttons: Anywhere, In combat, Dungeons & raids, and Combat or boss (the old behaviour and the default). Test mode and edit mode always show sample icons.
+- Boss frames readable layout: the boss name, health percent and cast text now sit on the dark card, and the health and cast fill are thin strips below the text, like the raid timer bars. Boss frames are 56 px tall.
+- Paladin: removed the old yellow seal twist marker and its option from the melee swing timer. Unsealed Wrath echoes show in Buffs & Procs and the bundled Spell Activation Overlay. Raid Reminder now counts every Paladin aura (including Retribution Aura and Sanctity Aura, all ranks) as an aura, so it no longer says Devotion Aura is missing while another aura is on.
+- Raid Reminder covers all 9 classes and specs: Hunter aspects and Hunter's Mark; Paladin auras and Protection Righteous Fury; Warrior spec stances; Rogue poisons; Priest Inner Fire, Fortitude, Shadow Protection and Shadowform for Shadow; Shaman shields and weapon imbues; Mage armors and Arcane Intellect; Warlock armors and Demonology Soul Link; Druid Mark of the Wild.
+- Tracked self buffs: add your own self buffs by spell name or spell ID, such as Thorns (467) on a bear druid or Mark of the Wild. Each row shows if the buff is on you now and has a Remove button. Saved per character.
+- Fixed Forever spell IDs for the reminder and armor bar: Mage armors (Frost Armor 168, Ice Armor 7302, Mage Armor 6117 families), Shaman Water Shield 408510. Removed spells that are not in Forever (Molten Armor, Fel Armor, Earth Shield, Aspect of the Viper, Crusader Aura).
+- Raid Reminder also checks raw aura names when the client hides aura IDs in combat, so active buffs do not show as missing.
+- Raid Reminder icon row now holds up to 8 icons.
+- Package checks passed; live in-game behavior was not tested.
 
 ## What's new in 0.3.0
 
