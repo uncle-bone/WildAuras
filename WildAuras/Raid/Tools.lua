@@ -1282,13 +1282,22 @@ function tools:TauntAlert(srcName, dstName, spellID)
     self:Notify(msg)
 end
 
-function tools:OnCombatLog()
-    if not CombatLogGetCurrentEventInfo then return end
-    local ok, ts, sub, hide, srcGUID, srcName, srcFlags, srcRaidFlags, dstGUID, dstName, dstFlags, dstRaidFlags, spellID = pcall(CombatLogGetCurrentEventInfo)
-    if not ok or sub ~= "SPELL_CAST_SUCCESS" then return end
+local function UnitNameSafe(unit)
+    if not unit or not UnitName then return nil end
+    local ok, n = pcall(UnitName, unit)
+    if ok and type(n) == "string" and n ~= "" then return n end
+    return nil
+end
+
+-- Taunt alerts use UNIT_SPELLCAST_SUCCEEDED. COMBAT_LOG_EVENT_UNFILTERED is
+-- blocked for add-ons on this client.
+function tools:OnUnitCast(unit, spellID)
     spellID = tonumber(spellID)
     if not spellID or not TAUNT_SPELLS[spellID] then return end
-    self:TauntAlert(ShortName(srcName or "?"), ShortName(dstName or ""), spellID)
+    local src = UnitNameSafe(unit)
+    local dstUnit = (unit == "player") and "target" or (tostring(unit or "") .. "target")
+    local dst = UnitNameSafe(dstUnit)
+    self:TauntAlert(ShortName(src or unit or "Someone"), dst and ShortName(dst) or "", spellID)
 end
 
 function tools:Notify(text, duration)
@@ -2496,8 +2505,8 @@ function tools:OnEvent(event, a1, a2, a3, a4)
         self:FinishReadyCheck()
     elseif event == "CHAT_MSG_ADDON" then
         self:OnAddonMessage(a1, a2, a3, a4)
-    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
-        self:OnCombatLog()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        self:OnUnitCast(a1, a3)
     elseif event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
         self:RefreshBar()
     end
@@ -2509,7 +2518,6 @@ function tools:TryEnable()
     self:CreateFrames()
     for _, ev in ipairs({
         "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "CHAT_MSG_ADDON",
-        "COMBAT_LOG_EVENT_UNFILTERED",
         "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
     }) do R:AddEvent(ev) end
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then

@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.1.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.1/WildAuras-0.1.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.1))
+> **[Download WildAuras 0.1.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.2/WildAuras-0.1.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.2))
 
-**Latest stable release: 0.1.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.1.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers and raid tools, plus a bundled Spell Activation Overlay.
 
@@ -22,8 +22,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.1.1](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.1/WildAuras-0.1.1.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.1)
+- [WildAuras 0.1.2](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.2/WildAuras-0.1.2.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.2)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -50,6 +50,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.1.2
+
+- Fixed the Raid Tools error on login: taunt alerts no longer use the blocked combat log event. They now hear group member spell casts.
+- Raid packs track more abilities: 106 new entries for The Barrow Deeps, Hyjal Summit and Onyxia's Lair. 43 have timed or one-shot bars from the guide first and repeat times; 63 alert when the boss casts the ability. New callout lines are short and simple. Existing abilities and timelines are unchanged.
+- Package checks passed; live in-game behavior was not tested.
 
 ## What's new in 0.1.1
 
