@@ -106,6 +106,8 @@ local function DefaultProfile()
             consumables = { x = 0, y = -134 },
             ranged = { x = 0, y = -8 },
             melee = { x = 0, y = 158 },
+            bossFrames = { x = -340, y = -120 },
+            bossTip = { x = 0, y = -210 },
             raidTimers = { x = 300, y = -40 },
             raidAlerts = { x = 0, y = 80 },
             raidPrewarns = { x = 0, y = 42 },
@@ -138,6 +140,7 @@ local function DefaultProfile()
         click = { enabled = false, main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true },
         bars = {},
         raid = { enabled = true, timers = true, alerts = true, prewarns = true, sounds = true, audioSet = 1, test = false, bosses = {} },
+        bossInfo = { enabled = true, frames = true, tip = true, spellTooltips = true, unitTips = true },
         pull = { enabled = true, sounds = true },
         raidTools = {
             enabled = true, showBar = true, hideSolo = false,
@@ -397,6 +400,7 @@ function WA:OnProfileReset()
         if self.RaidTools.RefreshAssign then self.RaidTools:RefreshAssign() end
         if self.RaidTools.ShowNote then self.RaidTools:ShowNote() end
     end
+    if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
     if self.Options and self.Options.RefreshPage and self.Options:IsOpen() then
         self.Options:RefreshPage()
     end
@@ -422,6 +426,7 @@ function WA:Init()
         if WA.PullTimer and WA.PullTimer.TryEnable then WA.PullTimer:TryEnable() end
         if WA.RaidTools and WA.RaidTools.TryEnable then WA.RaidTools:TryEnable() end
         if WA.RaidExtras and WA.RaidExtras.TryEnable then WA.RaidExtras:TryEnable() end
+        if WA.BossInfo and WA.BossInfo.TryEnable then WA.BossInfo:TryEnable() end
     end)
 end
 

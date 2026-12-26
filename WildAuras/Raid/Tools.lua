@@ -1007,6 +1007,11 @@ function tools:CreateCastFrame()
     time:SetPoint("RIGHT", -10, 4)
     time:SetJustifyH("RIGHT")
     f:Hide()
+    f:EnableMouse(true)
+    f:SetScript("OnEnter", function(self)
+        if WA.BossInfo and WA.BossInfo.ShowCastTooltip then WA.BossInfo:ShowCastTooltip(self) end
+    end)
+    f:SetScript("OnLeave", function() U.HideTooltip() end)
     self.castFrame, self.castBar, self.castIcon, self.castName, self.castTime = f, bar, icon, name, time
     self.castShown = false
     WA.Anchors:SetGroupEnabled("raidCast", false)
@@ -2166,7 +2171,7 @@ function tools:UpdateCast(now)
     local p = Prof()
     local raid = WA.Raid
     local show = p.enabled ~= false and p.packCast ~= false and raid and raid.current and not raid.testing and raid.enabled
-    local name, texture, startMs, endMs
+    local name, texture, startMs, endMs, spellId
     if show then
         local units = { "boss1", "boss2", "boss3", "boss4", "boss5", "target", "focus" }
         for _, unit in ipairs(units) do
@@ -2176,21 +2181,21 @@ function tools:UpdateCast(now)
                 if ok then exists = U.Bool(v) == true end
             end
             if exists then
-                local ok, n, _, tex, st, en = pcall(UnitCastingInfo, unit)
+                local ok, n, _, tex, st, en, _, _, _, sid = pcall(UnitCastingInfo, unit)
                 n = ok and U.Str(n) or nil
                 st = ok and U.Number(st) or nil
                 en = ok and U.Number(en) or nil
                 if n and st and en and en > st then
-                    name, texture, startMs, endMs = n, U.TextureValue(tex), st, en
+                    name, texture, startMs, endMs, spellId = n, U.TextureValue(tex), st, en, (ok and U.Number(sid) or nil)
                     break
                 end
                 if UnitChannelInfo then
-                    local ok2, n2, _, tex2, st2, en2 = pcall(UnitChannelInfo, unit)
+                    local ok2, n2, _, tex2, st2, en2, _, _, sid2 = pcall(UnitChannelInfo, unit)
                     n2 = ok2 and U.Str(n2) or nil
                     st2 = ok2 and U.Number(st2) or nil
                     en2 = ok2 and U.Number(en2) or nil
                     if n2 and st2 and en2 and en2 > st2 then
-                        name, texture, startMs, endMs = n2, U.TextureValue(tex2), st2, en2
+                        name, texture, startMs, endMs, spellId = n2, U.TextureValue(tex2), st2, en2, (ok2 and U.Number(sid2) or nil)
                         break
                     end
                 end
@@ -2198,6 +2203,7 @@ function tools:UpdateCast(now)
         end
     end
     if not name then
+        self.lastCastName, self.lastCastSpellID, self.lastCastStartMs, self.lastCastEndMs = nil, nil, nil, nil
         if self.castShown then
             self.castShown = false
             self.castFrame:Hide()
@@ -2208,6 +2214,8 @@ function tools:UpdateCast(now)
     local nowMs = (now or GetTime()) * 1000
     local dur = math.max(1, endMs - startMs)
     local frac = math.max(0, math.min(1, (nowMs - startMs) / dur))
+    self.lastCastName, self.lastCastSpellID = name, spellId
+    self.lastCastStartMs, self.lastCastEndMs = startMs, endMs
     self.castBar:SetValue(frac)
     self.castName:SetText(name)
     self.castTime:SetText(string.format("%.1f", math.max(0, (endMs - nowMs) / 1000)))

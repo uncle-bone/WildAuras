@@ -225,9 +225,29 @@ function Options:BuildSidebar(frame)
     local sub = W.FS(frame, "bodySemi", 9, C.dim, "CLASS HUD  ·  FOREVER")
     sub:SetPoint("TOPLEFT", 75, -44)
 
-    self.navHolder = CreateFrame("Frame", nil, frame)
+    self.navHolder = CreateFrame("ScrollFrame", nil, frame)
     self.navHolder:SetPoint("TOPLEFT", 10, -86)
-    self.navHolder:SetSize(216, 540)
+    self.navHolder:SetSize(212, 540)
+    if self.navHolder.EnableMouseWheel then self.navHolder:EnableMouseWheel(true) end
+    local navContent = CreateFrame("Frame", nil, self.navHolder)
+    navContent:SetSize(212, 10)
+    self.navHolder:SetScrollChild(navContent)
+    self.navContent = navContent
+    self.navHolder:SetScript("OnMouseWheel", function(_, delta) Options:ScrollNav(-delta * 48) end)
+    local navTrack = CreateFrame("Frame", nil, frame)
+    navTrack:SetPoint("TOPLEFT", 224, -92)
+    navTrack:SetSize(3, 528)
+    local navTrackBg = navTrack:CreateTexture(nil, "BACKGROUND")
+    navTrackBg:SetAllPoints(navTrack)
+    navTrackBg:SetTexture(M.white)
+    navTrackBg:SetVertexColor(1, 1, 1, 0.05)
+    local navThumb = navTrack:CreateTexture(nil, "ARTWORK")
+    navThumb:SetTexture(M.white)
+    navThumb:SetWidth(3)
+    navThumb:SetPoint("TOPLEFT", 0, 0)
+    navThumb:SetVertexColor(0.31, 0.71, 1, 0.55)
+    self.navTrack, self.navThumb = navTrack, navThumb
+    navTrack:Hide()
 
     local footLine = W.Divider(frame, 0.5)
     footLine:SetPoint("BOTTOMLEFT", 20, 58)
@@ -246,7 +266,8 @@ function Options:BuildSidebar(frame)
 end
 
 function Options:BuildNav()
-    for _, child in ipairs({ self.navHolder:GetChildren() }) do
+    local content = self.navContent or self.navHolder
+    for _, child in ipairs({ content:GetChildren() }) do
         if child and child.Hide then child:Hide() end
     end
     self.navItems = {}
@@ -255,16 +276,19 @@ function Options:BuildNav()
     local index = 0
     for _, entry in ipairs(entries) do
         if entry.kind == "header" then
-            local lbl = W.FS(self.navHolder, "bodySemi", 10, C.faint, string.upper(entry.label))
+            local lbl = W.FS(content, "bodySemi", 10, C.faint, string.upper(entry.label))
             if index > 0 then y = y + 12 end
             lbl:SetPoint("TOPLEFT", 14, -y - 6)
             y = y + 24
         else
             index = index + 1
-            local btn = CreateFrame("Button", nil, self.navHolder)
-            btn:SetSize(216, 38)
+            local btn = CreateFrame("Button", nil, content)
+            btn:SetSize(212, 38)
             btn:SetPoint("TOPLEFT", 0, -y)
+            btn._top, btn._bottom = y, y + 38
             y = y + 40
+            if btn.EnableMouseWheel then btn:EnableMouseWheel(true) end
+            btn:SetScript("OnMouseWheel", function(_, delta) Options:ScrollNav(-delta * 48) end)
             local bg = btn:CreateTexture(nil, "BACKGROUND")
             bg:SetAllPoints(btn)
             bg:SetTexture(M.pill)
@@ -298,7 +322,53 @@ function Options:BuildNav()
             self.navItems[entry.key] = btn
         end
     end
+    if content.SetSize then content:SetSize(212, math.max(y, 10)) end
+    self.navScrollMax = math.max(0, y - 540)
+    self.navScrollY = 0
+    self:ScrollNav(0)
     self:UpdateNavActive()
+end
+
+function Options:UpdateNavScrollBar(value, maxScroll)
+    local thumb, track = self.navThumb, self.navTrack
+    if not thumb then return end
+    if maxScroll <= 0 then
+        if track then track:Hide() end
+        return
+    end
+    if track then track:Show() end
+    local viewH = 540
+    local contentH = viewH + maxScroll
+    local thumbH = math.max(28, viewH * viewH / contentH)
+    thumb:SetHeight(thumbH)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOPLEFT", 0, -((viewH - thumbH) * (value / maxScroll)))
+end
+
+function Options:ScrollNav(delta)
+    local holder = self.navHolder
+    if not holder or not holder.SetVerticalScroll then return end
+    local maxScroll = self.navScrollMax or 0
+    local value = (holder:GetVerticalScroll() or 0) + (delta or 0)
+    if value < 0 then value = 0 elseif value > maxScroll then value = maxScroll end
+    holder:SetVerticalScroll(value)
+    self:UpdateNavScrollBar(value, maxScroll)
+end
+
+function Options:EnsureNavVisible(btn)
+    local holder = self.navHolder
+    if not holder or not btn or (self.navScrollMax or 0) <= 0 then return end
+    local top = btn._top or 0
+    local bottom = btn._bottom or (top + 38)
+    local viewH = 540
+    local value = holder:GetVerticalScroll() or 0
+    if top - 8 < value then
+        value = math.max(0, top - 8)
+    elseif bottom + 8 > value + viewH then
+        value = math.min(self.navScrollMax, bottom + 8 - viewH)
+    end
+    holder:SetVerticalScroll(value)
+    self:UpdateNavScrollBar(value, self.navScrollMax)
 end
 
 function Options:UpdateNavActive()
@@ -309,6 +379,7 @@ function Options:UpdateNavActive()
         W.SetColor(btn.icon, active and C.accent or C.dim)
         btn.label:SetTextColor(W.Color(active and C.white or C.dim))
     end
+    if self.navItems[self.currentPage] then self:EnsureNavVisible(self.navItems[self.currentPage]) end
     local mod = WA.Host:GetModule()
     local cname = mod and mod.title and string.upper(mod.title) or "HUD"
     if self.footStatus then

@@ -300,9 +300,19 @@ function raid:DetectEncounter()
     return nil, nil
 end
 
+local function PackOfEncounter(enc)
+    for _, pack in ipairs(data.packs or {}) do
+        for _, e in ipairs(pack.encounters or {}) do
+            if e == enc then return pack end
+        end
+    end
+    return nil
+end
+
 function raid:StartEncounter(enc, now, test)
     if not enc then return end
     self.current = enc
+    self.currentPack = PackOfEncounter(enc)
     self.testing = test == true
     self.timers = {}
     self.alertQueue = {}
@@ -356,13 +366,21 @@ function raid:StartEncounter(enc, now, test)
     if not test and SPECIAL[enc.key] and SPECIAL[enc.key].onStart then
         SPECIAL[enc.key].onStart(self, now, test)
     end
-    if not test and enc.tip then
-        self:PushAlert("Tip: " .. tostring(enc.tip), "info", nil)
+    if WA.BossInfo and WA.BossInfo.OnEncounterStart then
+        WA.BossInfo:OnEncounterStart(enc, now, test)
+    end
+    if not test then
+        local tip = (WA.BossInfo and WA.BossInfo.TipFor and WA.BossInfo:TipFor(enc)) or enc.tip
+        local onPanel = WA.BossInfo and WA.BossInfo.ShowsTipPanel and WA.BossInfo:ShowsTipPanel(enc)
+        if tip and not onPanel then
+            self:PushAlert("Tip: " .. tostring(tip), "info", nil)
+        end
     end
 end
 
 function raid:StopEncounter()
     self.current = nil
+    self.currentPack = nil
     self.testing = false
     self.timers = {}
     self.alertQueue = {}
@@ -371,6 +389,9 @@ function raid:StopEncounter()
     self.prewarnCurrent = nil
     self.testRestartAt = nil
     self.resume = nil
+    if WA.BossInfo and WA.BossInfo.OnEncounterStop then
+        WA.BossInfo:OnEncounterStop()
+    end
 end
 
 function raid:ResetTimersFor(spellID, now)
@@ -519,6 +540,7 @@ function raid:PushPrewarn(def, rem)
         icon = def.ids and def.ids[1] or nil,
         sound = "prewarn",
         dur = 2.4,
+        def = def,
     }
 end
 
@@ -659,6 +681,13 @@ function raid:CreateFrames()
         local f = CreateFrame("Frame", nil, tf)
         f:SetSize(BAR_W, BAR_H)
         f:Hide()
+        f:EnableMouse(true)
+        f:SetScript("OnEnter", function(self)
+            if self.bossDef and WA.BossInfo then
+                WA.BossInfo:ShowTimerTooltip(self, self.bossDef, self.bossEnc, self.bossPack)
+            end
+        end)
+        f:SetScript("OnLeave", function() U.HideTooltip() end)
         local bg = f:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(f)
         bg:SetTexture(M.pill)
@@ -765,6 +794,14 @@ function raid:CreateFrames()
     ptime:SetJustifyH("RIGHT")
     pf:SetSize(PREWARN_W, PREWARN_H)
     pf:Hide()
+    pf:EnableMouse(true)
+    pf:SetScript("OnEnter", function()
+        local cur = raid.prewarnCurrent
+        if cur and cur.def and WA.BossInfo then
+            WA.BossInfo:ShowTimerTooltip(pf, cur.def, raid.current, raid.currentPack)
+        end
+    end)
+    pf:SetScript("OnLeave", function() U.HideTooltip() end)
     self.prewarnIcon, self.prewarnText, self.prewarnTime, self.prewarnAccent = picon, ptext, ptime, paccent
 
     self.frames = true
@@ -815,6 +852,7 @@ function raid:LayoutTimers(active, prof)
             slot.accent:SetVertexColor(col[1], col[2], col[3], 1)
             slot.icon:SetTexture(self:TimerIcon(def))
             local label = def.name or (def.spellNameID and self:SpellNameFor(def)) or "Boss ability"
+            slot.frame.bossDef, slot.frame.bossEnc, slot.frame.bossPack = def, self.current, self.currentPack
             slot.name:SetText(label)
             if entry.rem >= 10 then
                 slot.time:SetText(string.format("%d", math.floor(entry.rem + 0.5)))

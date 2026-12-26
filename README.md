@@ -1,10 +1,10 @@
 # WildAuras
 
-> **[Download WildAuras 0.2.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.2.0/WildAuras-0.2.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.2.0))
+> **[Download WildAuras 0.3.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.3.0/WildAuras-0.3.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.3.0))
 
-**Latest stable release: 0.2.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.3.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
-WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers and raid tools, plus a bundled Spell Activation Overlay.
+WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools and Boss & Dungeon Info, plus a bundled Spell Activation Overlay.
 
 ## Features
 
@@ -14,6 +14,7 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 - **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker with automatic announce for your long cooldowns, kick rotation with automatic advance on interrupts, buff requests (Innervate, Power Infusion, Mana Tide, Soulstone, Rebirth, Blessing of Protection, Blessing of Freedom) with replies and sounds, taunt alerts and target swap warnings. Open the Raid Tools menu and use the Extras buttons.
 - **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
+- **Boss & Dungeon Info:** Boss frames for up to 5 bosses with health, percent and cast bars. Boss tip panel shows the journal tip for 10 seconds at pull. Spell tooltips on raid timer bars, prewarn bars and the boss cast bar show spell ID, timings, callout and boss tip. Boss creatures add the journal tip to their unit tooltip. The Boss Journal page lists every boss, its tip and its abilities. 270 of 317 bosses have a journal tip. New anchors: BOSS FRAMES and BOSS TIP.
 - **Buffs & Procs extras:** Watch any buff on you or debuff on your target by name or spell ID. Hide single auras by name or spell ID without hiding a whole category.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
 - **Edit mode:** Move every group and snap it to a grid. Sounds are muted in edit mode. Test mode shows sample icons for every group.
@@ -23,8 +24,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.2.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.2.0/WildAuras-0.2.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.2.0)
+- [WildAuras 0.3.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.3.0/WildAuras-0.3.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.3.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -55,6 +56,20 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.3.0
+
+- New module: Boss & Dungeon Info, with its own Boss Info and Boss Journal pages in the WildAuras window.
+- Boss frames: up to 5 compact frames with a health bar, boss name, health percent and a cast bar with icon, cast name and time left. They scan boss1-boss5, your target, focus and nameplates during an encounter. Left-click a frame to target the boss, hover it for the boss tip. If no unit matches, one frame shows the encounter name.
+- Boss tip panel: shows the boss journal tip on screen for 10 seconds when an encounter starts. The old Tip alert is replaced by this panel and comes back if you turn the panel off.
+- More journal tips: 147 bosses get a journal tip (125 dungeon bosses and 22 raid bosses). 270 of 317 raid and dungeon bosses now have a tip. 47 optional and rare bosses still say "No journal tip yet."
+- Spell tooltips: hover a raid timer bar, a prewarn bar or the BOSS CAST bar to see the ability name, boss and pack, spell ID, timeline, first or repeat time, cast time, prewarn, callout and the boss tip.
+- Journal tips in unit tooltips: hover a boss creature in the world to add its journal tip to the game tooltip.
+- Boss Journal page: lists every pack and boss with tip, ability count and timed ability count. Hover a boss row to see its tracked ability names.
+- Boss Info page: five switches (module, boss frames, boss tip panel, spell tooltips, unit tooltips), test button, edit mode button and reset positions button.
+- New anchors: BOSS FRAMES (default left of the screen) and BOSS TIP (default bottom center). Test mode and edit mode show sample frames and a sample tip.
+- The window sidebar now scrolls when there are more pages, with a small scroll bar.
+- Package checks passed; live in-game behavior was not tested.
 
 ## What's new in 0.2.0
 
