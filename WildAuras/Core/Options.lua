@@ -841,7 +841,7 @@ function Options:ShowPage(key, keepScrollY)
         self:SetHeader("Overview", "Your class HUD packs and quick actions.", nil)
         height = self:RenderHome(page)
     elseif key == "profiles" then
-        self:SetHeader("Profiles", "Saved settings for this character.", nil)
+        self:SetHeader("Profiles", "Saved settings per character, plus import and export.", nil)
         height = self:RenderProfiles(page)
     elseif key == "about" then
         self:SetHeader("About WildAuras", "Native class HUD packs for World of Warcraft: Forever.", nil)
@@ -1071,10 +1071,13 @@ end
 function Options:RenderProfiles(page)
     local y = 2
     local profileKey = WA:CurrentProfileKey()
+    local ps = WA.ProfileShare
+    local charInfo = WA:CurrentCharInfo()
+    local specLine = charInfo.class and ((charInfo.specName or "Spec") .. " " .. (charInfo.className or charInfo.class)) or "Class and spec not ready yet"
     local card = self:MakeCard(page, y, 150)
     local t = W.FS(card, "displaySemi", 18, C.text, "Character profile")
     t:SetPoint("TOPLEFT", 18, -16)
-    local d = W.FS(card, "body", 12.5, C.dim, "WildAuras stores your HUD settings per character. Positions, scale, visibility and click switches are all saved automatically.")
+    local d = W.FS(card, "body", 12.5, C.dim, "WildAuras stores your HUD settings per character. Positions, scale, visibility and click switches are all saved automatically. Use the import and export code below to copy settings to this character, your spec, your class or your whole account.")
     d:SetPoint("TOPLEFT", 18, -46)
     d:SetWidth(CONTENT_W - 40)
     d:SetWordWrap(true)
@@ -1082,27 +1085,146 @@ function Options:RenderProfiles(page)
     name:SetPoint("TOPLEFT", 18, -88)
     local reset = W.Button(card, "Reset HUD to defaults", { danger = true, height = 32, fontSize = 12, icon = WA.Icons.reset, onClick = function()
         WA:ResetProfile()
-        WA:Print("Hunter HUD settings reset to defaults.")
+        WA:Print("HUD settings reset to defaults for this character.")
         Options:ShowPage("profiles")
     end, tip = "Reset settings", tipDesc = "Restores anchor positions, scale, group visibility and click options for this character." })
     reset:SetPoint("RIGHT", -16, -84)
     y = y + 150 + 16
 
+    if ps then
+        y = self:Heading(page, y, "Share settings", "Import and export", "Export your current character settings as a code. Paste a code and pick a scope to import it. Import replaces the settings of the selected scope. Class and spec scopes also become the starting settings for new characters.")
+
+        local scopeCard = self:MakeCard(page, y, 118, M.card)
+        local sl = W.FS(scopeCard, "bodySemi", 10, C.accent, "IMPORT TO")
+        sl:SetPoint("TOPLEFT", 18, -14)
+        local scopeDefs = { { key = "character", text = "Character" }, { key = "spec", text = "Spec" }, { key = "class", text = "Class" }, { key = "account", text = "Account" } }
+        local bx = 18
+        for _, def in ipairs(scopeDefs) do
+            local active = ps.scope == def.key
+            local btn = W.Button(scopeCard, def.text, { primary = active, height = 30, width = 108, fontSize = 12, onClick = function()
+                ps.scope = def.key
+                ps.confirmScope = nil
+                ps.confirmCode = nil
+                ps:SetStatus("", "info")
+                Options:RefreshPage()
+            end })
+            btn:SetPoint("TOPLEFT", bx, -32)
+            bx = bx + 116
+        end
+        local scopeInfo = ps:CurrentScopeInfo(ps.scope)
+        local sd = W.FS(scopeCard, "body", 12, C.dim, scopeInfo.desc)
+        sd:SetPoint("TOPLEFT", 18, -72)
+        sd:SetWidth(CONTENT_W - 40)
+        sd:SetWordWrap(true)
+        y = y + 118 + 10
+
+        local codeCard = self:MakeCard(page, y, 198, M.card)
+        local box = CreateFrame("EditBox", nil, codeCard)
+        box:SetSize(CONTENT_W - 36, 86)
+        box:SetPoint("TOPLEFT", 18, -16)
+        local bg = box:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(box)
+        bg:SetTexture(M.pillSoft)
+        W.Slice(bg, 10)
+        if box.SetMultiLine then box:SetMultiLine(true) end
+        if box.SetAutoFocus then box:SetAutoFocus(false) end
+        if box.SetMaxLetters then box:SetMaxLetters(0) end
+        if box.SetTextInsets then box:SetTextInsets(10, 10, 8, 8) end
+        if box.SetTextColor then box:SetTextColor(0.91, 0.93, 0.97, 1) end
+        if box.SetFont then
+            local ok = pcall(box.SetFont, box, M.fonts.body, 11.5, "")
+            if not ok and box.SetFontObject then box:SetFontObject(GameFontHighlight) end
+        end
+        if box.EnableMouse then box:EnableMouse(true) end
+        if box.SetText then box:SetText(ps.code or "") end
+        if box.SetScript then
+            box:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+            box:SetScript("OnTextChanged", function(self, userInput)
+                if userInput then
+                    ps.code = self:GetText() or ""
+                    if ps.confirmCode and ps.confirmCode ~= ps.code then ps.confirmCode = nil end
+                end
+            end)
+        end
+        box:SetPoint("TOPLEFT", 18, -16)
+
+        local exportBtn = W.Button(codeCard, "Export settings", { height = 32, fontSize = 12, width = 138, onClick = function()
+            ps.confirmScope = nil
+            ps.confirmCode = nil
+            local code = ps:ExportCurrent()
+            if code then
+                if box.SetText then box:SetText(code) end
+                if box.SetFocus then box:SetFocus() end
+                if box.HighlightText then box:HighlightText() end
+            end
+            Options:RefreshPage()
+        end, tip = "Export settings", tipDesc = "Puts this character's settings in the code box. Press Ctrl+A, then Ctrl+C, to copy the code." })
+        exportBtn:SetPoint("TOPLEFT", 18, -112)
+
+        local confirming = ps.confirmScope == ps.scope and ps.confirmCode ~= nil and ps.confirmCode == (ps.code or "")
+        local importBtn = W.Button(codeCard, confirming and "Confirm import" or "Import settings", { primary = true, height = 32, fontSize = 12, width = 158, onClick = function()
+            local code = box.GetText and box:GetText() or ps.code or ""
+            ps.code = code
+            local scope = ps.scope
+            local info = ps:CurrentScopeInfo(scope)
+            if code:gsub("%s+", "") == "" then
+                ps.confirmScope = nil
+                ps.confirmCode = nil
+                ps:SetStatus("Paste a WildAuras settings code first.", "error")
+                Options:RefreshPage()
+                return
+            end
+            if not confirming then
+                ps.confirmScope = scope
+                ps.confirmCode = code
+                ps:SetStatus("Click Confirm import again to replace settings for " .. tostring(info.target) .. " (" .. tostring(info.count) .. (info.count == 1 and " character)." or " characters)."), "info")
+                Options:RefreshPage()
+                return
+            end
+            ps.confirmScope = nil
+            ps.confirmCode = nil
+            local ok = ps:Import(code, scope)
+            if not ok then Options:RefreshPage() end
+        end, tip = "Import settings", tipDesc = "Applies the code to the selected scope. You must click twice to confirm." })
+        importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 10, 0)
+
+        local clearBtn = W.Button(codeCard, "Clear", { height = 32, fontSize = 12, width = 84, onClick = function()
+            ps.code = ""
+            ps.confirmScope = nil
+            ps.confirmCode = nil
+            ps:SetStatus("", "info")
+            Options:RefreshPage()
+        end })
+        clearBtn:SetPoint("LEFT", importBtn, "RIGHT", 10, 0)
+
+        local statusText = ps.status or ""
+        if statusText == "" then statusText = "Codes start with WAS1. Keep the whole code in one piece; do not add spaces or line breaks inside it." end
+        local status = W.FS(codeCard, "body", 11.5, ps.status ~= "" and (ps.statusKind == "error" and C.red or (ps.statusKind == "ok" and C.green or C.dim)) or C.faint, statusText)
+        status:SetPoint("TOPLEFT", 18, -156)
+        status:SetWidth(CONTENT_W - 40)
+        status:SetWordWrap(true)
+        status:SetJustifyH("LEFT")
+        y = y + 198 + 16
+    end
+
     y = self:Heading(page, y, "Saved data", "How it works")
-    local info = self:MakeCard(page, y, 132, M.cardSoft)
     local lines = {
         { "Scope", "Per character (name and realm)." },
+        { "Class and spec", specLine },
+        { "Saved characters", tostring(ps and ps:ScopeCount() or 0) .. " on this account" },
         { "Stored in", "WTF/Account/<Account>/SavedVariables/WildAurasDB.lua" },
         { "Click-to-cast", WA:ClickEnabled() and "Enabled" or "Off (default)" },
         { "HUD scale", string.format("%.2fx", WA:GetScale()) },
     }
+    local infoH = 30 + #lines * 27
+    local infoCard = self:MakeCard(page, y, infoH, M.cardSoft)
     for i, row in ipairs(lines) do
-        local k = W.FS(info, "bodySemi", 12, C.dim, row[1])
+        local k = W.FS(infoCard, "bodySemi", 12, C.dim, row[1])
         k:SetPoint("TOPLEFT", 18, -14 - (i - 1) * 27)
-        local v = W.FS(info, "body", 12.5, i == 3 and (WA:ClickEnabled() and C.green or C.gold) or C.text, row[2])
+        local v = W.FS(infoCard, "body", 12.5, i == 5 and (WA:ClickEnabled() and C.green or C.gold) or C.text, row[2])
         v:SetPoint("TOPLEFT", 150, -14 - (i - 1) * 27)
     end
-    return y + 132
+    return y + infoH
 end
 
 -- About page ----------------------------------------------------------------

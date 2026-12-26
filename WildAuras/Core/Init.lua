@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.4.0"
+WA.version = "0.5.0"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -176,6 +176,8 @@ local function DefaultDB()
             windowScale = 1,
         },
         profiles = {},
+        chars = {},
+        shared = { class = {}, spec = {} },
     }
 end
 
@@ -207,13 +209,15 @@ local function FillProfileDefaults(profile)
     return profile
 end
 
-local function EnsureProfile(DB, key, pendingProfile)
+local function EnsureProfile(DB, key, pendingProfile, sharedProfile)
     local profile = DB.profiles[key]
     if type(profile) == "table" then return profile end
     if type(DB.profiles["Default"]) == "table" then
         -- Adopt the old shared Default profile once for the first character that logs in.
         profile = DB.profiles["Default"]
         DB.profiles["Default"] = nil
+    elseif type(sharedProfile) == "table" then
+        profile = CopyDefaults(sharedProfile)
     elseif type(pendingProfile) == "table" then
         profile = pendingProfile
     else
@@ -221,6 +225,85 @@ local function EnsureProfile(DB, key, pendingProfile)
     end
     DB.profiles[key] = profile
     return profile
+end
+
+-- Class and spec of the current character. Used by import/export scopes.
+function WA:CurrentCharInfo()
+    local U = self.Util or WA.Util
+    local function SafeStr(v)
+        if U and U.Str then return U.Str(v) end
+        return type(v) == "string" and v or nil
+    end
+    local className, classToken
+    if UnitClass then
+        local ok, c1, c2 = pcall(UnitClass, "player")
+        if ok then
+            className = SafeStr(c1)
+            classToken = SafeStr(c2)
+        end
+    end
+    if classToken then classToken = classToken:upper() end
+    local mod = self.module
+    local spec, specName
+    if mod and mod.enabled then
+        if not classToken and mod.classToken then classToken = mod.classToken end
+        if not className and mod.title then className = mod.title end
+        if mod.SpecIndex then
+            local okS, idx = pcall(mod.SpecIndex, mod)
+            if okS and type(idx) == "number" then spec = idx end
+        end
+        if mod.SpecName then
+            local okN, name = pcall(mod.SpecName, mod)
+            if okN and type(name) == "string" and name ~= "" then specName = name end
+        end
+    end
+    if not spec and GetSpecialization then
+        local okS, idx = pcall(GetSpecialization)
+        if okS and type(idx) == "number" and idx >= 1 then spec = idx end
+    end
+    if spec and not specName and GetSpecializationInfo then
+        local okI, _, name = pcall(GetSpecializationInfo, spec)
+        if okI and type(name) == "string" and name ~= "" then specName = name end
+    end
+    if classToken and (not spec or spec < 1) then spec = 1 end
+    if classToken and not specName then specName = "Spec " .. tostring(spec or 1) end
+    return {
+        class = classToken,
+        className = className or classToken,
+        spec = spec,
+        specName = specName or "Spec",
+    }
+end
+
+-- Remember the class and spec each saved character last logged in with.
+function WA:UpdateCharMeta(key)
+    key = key or self.charKey
+    local DB = self.db
+    if not key or not DB or type(DB.profiles) ~= "table" or type(DB.profiles[key]) ~= "table" then return nil end
+    local info = self:CurrentCharInfo()
+    if not info.class then return nil end
+    if type(DB.chars) ~= "table" then DB.chars = {} end
+    local meta = { class = info.class, spec = info.spec or 1, specName = info.specName or "Spec" }
+    DB.chars[key] = meta
+    return meta
+end
+
+-- Starting settings for a new character: spec preset, then class, then account.
+function WA:SharedStartProfile(info)
+    local DB = self.db
+    local shared = DB and DB.shared
+    if type(shared) ~= "table" or not info then return nil end
+    local cls, spec = info.class, info.spec
+    if cls and spec and type(shared.spec) == "table" then
+        local p = shared.spec[cls .. ":" .. tostring(spec)]
+        if type(p) == "table" then return CopyDefaults(p) end
+    end
+    if cls and type(shared.class) == "table" then
+        local p = shared.class[cls]
+        if type(p) == "table" then return CopyDefaults(p) end
+    end
+    if type(shared.account) == "table" then return CopyDefaults(shared.account) end
+    return nil
 end
 
 function WA:CurrentProfileKey()
@@ -236,14 +319,20 @@ function WA:LoadDB()
     if type(WildAurasDB.global) ~= "table" then WildAurasDB.global = defaults.global end
     if type(WildAurasDB.global.minimap) ~= "table" then WildAurasDB.global.minimap = defaults.global.minimap end
     if type(WildAurasDB.profiles) ~= "table" then WildAurasDB.profiles = {} end
+    if type(WildAurasDB.chars) ~= "table" then WildAurasDB.chars = {} end
+    if type(WildAurasDB.shared) ~= "table" then WildAurasDB.shared = { class = {}, spec = {} } end
+    if type(WildAurasDB.shared.class) ~= "table" then WildAurasDB.shared.class = {} end
+    if type(WildAurasDB.shared.spec) ~= "table" then WildAurasDB.shared.spec = {} end
     self.db = WildAurasDB
     local key = ResolveCharKey()
     self.charKey = key
     if key then
-        local profile = EnsureProfile(WildAurasDB, key, nil)
+        local shared = self:SharedStartProfile(self:CurrentCharInfo())
+        local profile = EnsureProfile(WildAurasDB, key, nil, shared)
         self.profile = FillProfileDefaults(profile)
         self.profileBound = true
         self.pendingProfile = nil
+        self:UpdateCharMeta(key)
     else
         -- The player name is not ready yet. Keep a temporary profile in memory.
         -- It is bound to the real character key on PLAYER_LOGIN.
@@ -259,14 +348,19 @@ function WA:RefreshProfileKey()
     if not key then return false end
     local DB = self.db or WildAurasDB
     if not DB or type(DB.profiles) ~= "table" then return false end
-    if self.charKey == key and self.profileBound and DB.profiles[key] == self.profile then return false end
-    local profile = EnsureProfile(DB, key, (not self.profileBound) and self.pendingProfile or nil)
+    if self.charKey == key and self.profileBound and DB.profiles[key] == self.profile then
+        self:UpdateCharMeta(key)
+        return false
+    end
+    local shared = self:SharedStartProfile(self:CurrentCharInfo())
+    local profile = EnsureProfile(DB, key, (not self.profileBound) and self.pendingProfile or nil, shared)
     FillProfileDefaults(profile)
     local changed = self.profile ~= profile or self.charKey ~= key or not self.profileBound
     self.charKey = key
     self.profile = profile
     self.profileBound = true
     self.pendingProfile = nil
+    self:UpdateCharMeta(key)
     if changed then self:OnProfileChanged() end
     return changed
 end
