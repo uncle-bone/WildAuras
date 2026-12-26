@@ -808,7 +808,7 @@ addPack({
 })
 addPack({
     key = "sm_graveyard", name = "Graveyard", short = "Graveyard", zone = 189, map = 189,
-    aliases = { "Graveyard", "Tirisfal Glades" },
+    aliases = { "Graveyard", "Scarlet Monastery" },
     desc = "5 bosses in Graveyard. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -859,7 +859,7 @@ addPack({
 })
 addPack({
     key = "sm_library", name = "Library", short = "Library", zone = 189, map = 189,
-    aliases = { "Library", "Tirisfal Glades" },
+    aliases = { "Library", "Scarlet Monastery" },
     desc = "2 bosses in Library. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -887,7 +887,7 @@ addPack({
 })
 addPack({
     key = "sm_armory", name = "Armory", short = "Armory", zone = 189, map = 189,
-    aliases = { "Armory", "Tirisfal Glades" },
+    aliases = { "Armory", "Scarlet Monastery" },
     desc = "1 bosses in Armory. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -970,7 +970,7 @@ addPack({
 })
 addPack({
     key = "sm_cathedral", name = "Cathedral", short = "Cathedral", zone = 189, map = 189,
-    aliases = { "Cathedral", "Tirisfal Glades" },
+    aliases = { "Cathedral", "Scarlet Monastery" },
     desc = "3 bosses in Cathedral. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -1959,7 +1959,7 @@ addPack({
 })
 addPack({
     key = "dm_east", name = "East", short = "East", zone = 429, map = 429,
-    aliases = { "East", "Feralas" },
+    aliases = { "East", "Dire Maul" },
     desc = "5 bosses in East. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -2013,7 +2013,7 @@ addPack({
 })
 addPack({
     key = "lbrs", name = "Lower Spire", short = "Lower Spire", zone = 229, map = 229,
-    aliases = { "Lower Spire", "Blackrock Mountain" },
+    aliases = { "Lower Spire", "Blackrock Spire" },
     desc = "14 bosses in Lower Spire. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -2148,7 +2148,7 @@ addPack({
 })
 addPack({
     key = "dm_north", name = "North", short = "North", zone = 429, map = 429,
-    aliases = { "North", "Feralas" },
+    aliases = { "North", "Dire Maul" },
     desc = "7 bosses in North. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -2233,7 +2233,7 @@ addPack({
 })
 addPack({
     key = "dm_west", name = "West", short = "West", zone = 429, map = 429,
-    aliases = { "West", "Feralas" },
+    aliases = { "West", "Dire Maul" },
     desc = "6 bosses in West. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -2695,7 +2695,7 @@ addPack({
 })
 addPack({
     key = "strat_live", name = "Living", short = "Living", zone = 329, map = 329,
-    aliases = { "Living", "Eastern Plaguelands" },
+    aliases = { "Living", "Stratholme" },
     desc = "12 bosses in Living. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -2819,7 +2819,7 @@ addPack({
 })
 addPack({
     key = "strat_undead", name = "Undead", short = "Undead", zone = 329, map = 329,
-    aliases = { "Undead", "Eastern Plaguelands" },
+    aliases = { "Undead", "Stratholme" },
     desc = "8 bosses in Undead. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {
@@ -2902,7 +2902,7 @@ addPack({
 })
 addPack({
     key = "ubrs", name = "Upper Spire", short = "Upper Spire", zone = 229, map = 229,
-    aliases = { "Upper Spire", "Blackrock Mountain" },
+    aliases = { "Upper Spire", "Blackrock Spire" },
     desc = "8 bosses in Upper Spire. Boss alerts come from the journal spell list; no verified timer timeline is available, so abilities alert on cast.",
     encounters = {
         {

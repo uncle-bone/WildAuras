@@ -2315,6 +2315,26 @@ local function ApplyStatusBar(bar, txt, cur, max, pct)
     if not ok then txt:SetText("") end
 end
 
+function module:ResourceExtraText()
+    local token = self.classToken
+    if token == "ROGUE" or token == "DRUID" then
+        local cp = 0
+        if GetComboPoints then
+            local ok, v = pcall(GetComboPoints, "player", "target")
+            if ok then cp = U.Number(v) or 0 end
+        end
+        if cp and cp > 0 then return tostring(cp) .. " CP" end
+    elseif token == "WARLOCK" then
+        local shards = 0
+        if GetItemCount then
+            local ok, v = pcall(GetItemCount, 6265)
+            if ok then shards = U.Number(v) or 0 end
+        end
+        if shards and shards > 0 then return tostring(shards) .. " shards" end
+    end
+    return nil
+end
+
 function module:UpdateResource()
     local r = self.resource
     if not r then return end
@@ -2344,6 +2364,11 @@ function module:UpdateResource()
         local powerMax = RawValue(UnitPowerMax, "player", ptype)
         pcall(r.resBar.SetStatusBarColor, r.resBar, 0.25, 0.52, 0.95, 1)
         ApplyStatusBar(r.resBar, r.resText, power, powerMax, ptype == 0 and powerPct(0) or nil)
+        local extra = self:ResourceExtraText()
+        if extra then
+            local txt = r.resText:GetText()
+            r.resText:SetText((txt and tostring(txt) or "") .. "  " .. extra)
+        end
         local powerNum = U.Number(power)
         if ptype == 0 and powerNum then
             if self.lastMana and powerNum < self.lastMana - 0.5 then self.manaSpendAt = GetTime() end

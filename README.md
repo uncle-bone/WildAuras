@@ -1,17 +1,18 @@
 # WildAuras
 
-> **[Download WildAuras 0.1.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.0/WildAuras-0.1.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.0))
+> **[Download WildAuras 0.1.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.1/WildAuras-0.1.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.1))
 
-**Latest stable release: 0.1.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.1.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
-WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. The first class pack is Hunter. It also has Raid Reminder, raid markers, raid timers and raid tools, plus a bundled Spell Activation Overlay.
+WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers and raid tools, plus a bundled Spell Activation Overlay.
 
 ## Features
 
-- **Hunter HUD:** Main Bar, Cooldown Bar, Stances & Auras, Items & Consumables, Ranged Shoot Bar with swing timer, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live.
+- **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards.
 - **Click-to-cast:** Click the HUD buttons to cast. Turn it on or off in the window or on the minimap button.
 - **Raid Reminder:** One all-in-one reminder with two icons: your stance or self-buff, and Hunter's Mark. It shows in combat, in encounters, and in test and edit mode.
-- **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar.
+- **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker, kick rotation, Innervate and Power Infusion requests, and taunt alerts.
+- **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
 - **Edit mode:** Move every group and snap it to a grid. Sounds are muted in edit mode. Test mode shows sample icons for every group.
@@ -21,8 +22,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.1.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.0/WildAuras-0.1.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.0)
+- [WildAuras 0.1.1](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.1/WildAuras-0.1.1.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.1)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -37,6 +38,10 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 | `/wa raid on` / `off` / `test` | turn raid packs, timers, alerts, prewarns or sounds on or off |
 | `/wa pull <sec>`, `/rpull`, `/pull <sec>` | start a pull timer |
 | `/wbreak <min>` | start a break timer |
+| `/wa rt cd <spellID> [seconds]` | announce a class cooldown to the group |
+| `/wa rt kick <name1> <name2> ...` | set the kick rotation |
+| `/wa rt kicknext` | move to the next player in the kick rotation |
+| `/wa rt req innervate` or `/wa rt req pi` | ask the group for Innervate or Power Infusion |
 | `/wa reset` | reset settings and window position |
 | `/wa debug` | print diagnostic lines in chat |
 
@@ -45,6 +50,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.1.1
+
+- Dungeon pack loading fixed for wings that share a map: Scarlet Monastery, Dire Maul and Stratholme pick the wing by the boss you engage. Open-world zones no longer load a dungeon pack.
+- Barrow Deeps pack checked: 8 bosses plus optional Umbrinoth (9 encounters), every boss has timers.
+- Raid Tools extras: raid cooldown tracker (`/wa rt cd`), kick rotation (`/wa rt kick`, `/wa rt kicknext`), Innervate and Power Infusion requests (`/wa rt req`), and taunt alerts. New anchors: RAID COOLDOWNS, KICK ROTATION, RAID REQUESTS.
+- Class support for all 9 classes verified, with combo points for Rogue and Druid and soul shard count for Warlock.
+- World boss hook ready in `RaidData.worldBosses` for future world bosses.
+- Package checks passed; live in-game behavior was not tested.
 
 ## What's new in 0.1.0
 

@@ -159,26 +159,31 @@ local function GetInstanceMapID()
         local ok, a1, a2, a3, a4, a5, a6, a7, a8 = pcall(GetInstanceInfo)
         if ok then
             local id = U.Number(a8)
-            if id and id > 0 then return id, U.Str(a1) end
-            return nil, U.Str(a1)
+            local instType = U.Str(a2)
+            -- "none" means the open world. Zone-name aliases must not pick a pack there.
+            local inInst = instType == "" or instType ~= "none"
+            if id and id > 0 then return id, U.Str(a1), inInst end
+            return nil, U.Str(a1), inInst
         end
     end
-    return nil
+    return nil, nil, true
 end
 
-local function InstanceNames(instName)
+local function InstanceNames(instName, inInst)
     local names = {}
     local function add(v)
         if type(v) == "string" and v ~= "" then names[#names + 1] = v end
     end
     add(instName)
-    if GetRealZoneText then
-        local ok, z = pcall(GetRealZoneText)
-        if ok then add(z) end
-    end
-    if GetZoneText then
-        local ok, z = pcall(GetZoneText)
-        if ok then add(z) end
+    if inInst then
+        if GetRealZoneText then
+            local ok, z = pcall(GetRealZoneText)
+            if ok then add(z) end
+        end
+        if GetZoneText then
+            local ok, z = pcall(GetZoneText)
+            if ok then add(z) end
+        end
     end
     return names
 end
@@ -195,14 +200,14 @@ local function PackNameMatches(pack, name)
     return false
 end
 
-local function PacksForZone(mapID, names)
+local function PacksForZone(mapID, names, inInst)
     local out = {}
     for _, pack in ipairs(data.packs or {}) do
         local match = false
         if mapID and ((data.zones and data.zones[mapID] == pack.key) or pack.map == mapID or pack.zone == mapID) then
             match = true
         end
-        if not match then
+        if not match and inInst then
             for _, nm in ipairs(names) do
                 if PackNameMatches(pack, nm) then match = true; break end
             end
@@ -210,22 +215,6 @@ local function PacksForZone(mapID, names)
         if match then out[#out + 1] = pack end
     end
     return out
-end
-
-function raid:CurrentPack()
-    local mapID, instName = GetInstanceMapID()
-    local names = InstanceNames(instName)
-    local packs = PacksForZone(mapID, names)
-    if #packs == 0 then return nil end
-    for _, pack in ipairs(packs) do
-        for _, nm in ipairs(names) do
-            local low = tostring(nm):lower()
-            if low == tostring(pack.name or ""):lower() or low == tostring(pack.short or ""):lower() then
-                return pack
-            end
-        end
-    end
-    return packs[1]
 end
 
 local function NameMatches(enc, name)
@@ -237,6 +226,59 @@ local function NameMatches(enc, name)
     return false
 end
 
+local BOSS_TOKENS = { "boss1", "boss2", "boss3", "boss4", "boss5", "target", "focus", "nameplate1", "nameplate2", "nameplate3", "nameplate4", "nameplate5", "nameplate6" }
+local function ScanBossPack(packs)
+    if not UnitName then return nil, nil end
+    for _, token in ipairs(BOSS_TOKENS) do
+        local ok, n = pcall(UnitName, token)
+        if ok and type(n) == "string" and n ~= "" then
+            for _, pack in ipairs(packs) do
+                for _, enc in ipairs(pack.encounters or {}) do
+                    if NameMatches(enc, n) then return enc, pack end
+                end
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function WorldPacks()
+    local out = {}
+    for _, pack in ipairs(data.worldBosses or {}) do
+        if type(pack) == "table" then out[#out + 1] = pack end
+    end
+    return out
+end
+
+function raid:CurrentPack()
+    local mapID, instName, inInst = GetInstanceMapID()
+    local names = inInst and InstanceNames(instName, inInst) or {}
+    local packs = PacksForZone(mapID, names, inInst)
+    if #packs == 0 then
+        if inInst == false then
+            local world = WorldPacks()
+            if #world > 0 then
+                local enc, pack = ScanBossPack(world)
+                if pack then return pack end
+            end
+        end
+        return nil
+    end
+    for _, pack in ipairs(packs) do
+        for _, nm in ipairs(names) do
+            local low = tostring(nm):lower()
+            if low == tostring(pack.name or ""):lower() or low == tostring(pack.short or ""):lower() then
+                return pack
+            end
+        end
+    end
+    if #packs == 1 then return packs[1] end
+    -- Shared maps (Scarlet Monastery, Dire Maul, Stratholme wings) pick the wing by its boss.
+    local enc, pack = ScanBossPack(packs)
+    if pack then return pack end
+    return nil
+end
+
 function raid:FindEncounterByID(id, name)
     for _, row in ipairs(AllEncounters()) do
         local enc = row.enc
@@ -246,25 +288,16 @@ function raid:FindEncounterByID(id, name)
 end
 
 function raid:DetectEncounter()
-    local mapID, instName = GetInstanceMapID()
-    local packs = PacksForZone(mapID, InstanceNames(instName))
+    local mapID, instName, inInst = GetInstanceMapID()
+    local names = inInst and InstanceNames(instName, inInst) or {}
+    local packs = PacksForZone(mapID, names, inInst)
+    if #packs == 0 and inInst == false then packs = WorldPacks() end
     if #packs == 0 then return nil, nil end
-    local tokens = { "boss1", "boss2", "boss3", "boss4", "boss5", "target", "focus", "nameplate1", "nameplate2", "nameplate3", "nameplate4", "nameplate5", "nameplate6" }
-    for _, token in ipairs(tokens) do
-        local name
-        if UnitName then
-            local ok, n = pcall(UnitName, token)
-            if ok and type(n) == "string" and n ~= "" then name = n end
-        end
-        if name then
-            for _, pack in ipairs(packs) do
-                for _, enc in ipairs(pack.encounters or {}) do
-                    if NameMatches(enc, name) then return enc, pack end
-                end
-            end
-        end
-    end
-    return nil, packs[1]
+    local enc, pack = ScanBossPack(packs)
+    if enc then return enc, pack end
+    if #packs == 1 then return nil, packs[1] end
+    -- Several wings share this map and no boss is visible yet.
+    return nil, nil
 end
 
 function raid:StartEncounter(enc, now, test)

@@ -10,6 +10,16 @@ local _, WA = ...
 
 WA.RaidData = {
     zones = { [3052] = "barrow", [2981] = "hyjal", [249] = "onyxia" },
+    -- World bosses are not live on Forever realms yet. No add-on change is
+    -- needed when one opens: add a pack here with world = true, key, name,
+    -- zone, map, aliases and encounters (same timer format as packs). The
+    -- module detects it by boss name outside an instance, for example:
+    --   { world = true, key = "azuregos", name = "Azuregos", zone = 16, map = 16,
+    --     aliases = { "Azuregos" }, encounters = { { key = "Azuregos", name = "Azuregos",
+    --     npc = 6109, aliases = { "Azuregos" }, timers = { ... } } } }
+    -- Dormant candidates: Azuregos, Lord Kazzak, Prince Thunderaan and the
+    -- Emerald Dragons (Emeriss, Lethon, Taerar, Ysondre).
+    worldBosses = {},
     packs = {
         {
             key = "barrow",
@@ -18,7 +28,7 @@ WA.RaidData = {
             zone = 3052,
             map = 3052,
             aliases = { "barrow deeps", "barrow" },
-            desc = "Nine boss encounters in the Barrow Deeps raid. Timelines, callouts, cooldowns and enrage timers are combined in one pack.",
+            desc = "Eight boss encounters plus the optional boss Umbrinoth (nine in total) in the Barrow Deeps raid. Timelines, callouts, cooldowns and enrage timers are combined in one pack.",
             encounters = {
                 {
                     key = "Chillhowl", name = "Chillhowl", encounterID = 3491, npc = 259867,

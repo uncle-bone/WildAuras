@@ -61,6 +61,12 @@ local function Prof()
     if p.packLargeIcons == nil then p.packLargeIcons = true end
     if p.packCoTank == nil then p.packCoTank = true end
     if p.announceRole == nil then p.announceRole = false end
+    if p.packCooldowns == nil then p.packCooldowns = true end
+    if p.packKick == nil then p.packKick = true end
+    if p.packRequests == nil then p.packRequests = true end
+    if p.packTaunt == nil then p.packTaunt = true end
+    if type(p.kickOrder) ~= "table" then p.kickOrder = {} end
+    if tonumber(p.kickIndex) == nil then p.kickIndex = 1 end
     return p
 end
 
@@ -159,7 +165,8 @@ function tools:OnAddonMessage(prefix, text, channel, sender)
     i, total = tonumber(i), tonumber(total)
     if not i or not total or total < 1 or total > 9 then return end
     if channel ~= "RAID" and channel ~= "PARTY" then return end
-    if not IsLeaderName(sender) then return end
+    local openKind = (kind == "CD" or kind == "REQ" or kind == "KICK")
+    if not openKind and not IsLeaderName(sender) then return end
     if kind == "BRK" then
         local secs = tonumber(part)
         if secs and secs >= 1 and secs <= 3600 then self:StartBreak(secs, true, sender) end
@@ -195,6 +202,12 @@ function tools:OnAddonMessage(prefix, text, channel, sender)
             self:ReceiveNote(payload, sender)
         elseif kind == "ASG" then
             self:ReceiveAssignments(payload)
+        elseif kind == "CD" then
+            self:ReceiveCooldown(payload, sender)
+        elseif kind == "KICK" then
+            self:ReceiveKick(payload, sender)
+        elseif kind == "REQ" then
+            self:ReceiveRequest(payload, sender)
         end
     end
 end
@@ -1109,6 +1122,312 @@ function tools:CreateRaidDebuffFrames()
     WA.Anchors:SetGroupEnabled("raidCoTank", false)
 end
 
+-- Raid extras: cooldown tracker, kick rotation, Innervate / Power Infusion
+-- requests and taunt alerts -------------------------------------------------
+local EXTRA_CDS = {
+    [29166] = { name = "Innervate", dur = 360 },
+    [10060] = { name = "Power Infusion", dur = 180 },
+    [20748] = { name = "Rebirth", dur = 1800 },
+    [9863] = { name = "Tranquility", dur = 300 },
+    [16190] = { name = "Mana Tide Totem", dur = 300 },
+    [12051] = { name = "Evocation", dur = 480 },
+    [45438] = { name = "Ice Block", dur = 300 },
+    [12042] = { name = "Arcane Power", dur = 180 },
+    [871] = { name = "Shield Wall", dur = 1800 },
+    [12975] = { name = "Last Stand", dur = 600 },
+    [1719] = { name = "Recklessness", dur = 1800 },
+    [642] = { name = "Divine Shield", dur = 300 },
+    [633] = { name = "Lay on Hands", dur = 3600 },
+    [10278] = { name = "Blessing of Protection", dur = 300 },
+    [1856] = { name = "Vanish", dur = 300 },
+    [5277] = { name = "Evasion", dur = 300 },
+    [2983] = { name = "Sprint", dur = 300 },
+    [16166] = { name = "Elemental Mastery", dur = 180 },
+    [17116] = { name = "Nature's Swiftness", dur = 180 },
+}
+local TAUNT_SPELLS = {
+    [355] = "Taunt", [6795] = "Growl", [5209] = "Challenging Roar",
+    [62124] = "Hand of Reckoning", [56222] = "Dark Command",
+    [694] = "Mocking Blow", [1161] = "Challenging Shout", [31789] = "Righteous Defense",
+}
+local REQUEST_KINDS = {
+    innervate = { label = "Innervate" },
+    pi = { label = "Power Infusion" },
+    powerinfusion = { label = "Power Infusion" },
+}
+
+local function Now()
+    return (GetTime and GetTime()) or 0
+end
+
+function tools:RecordCooldown(name, spellID, dur, by, endsAt)
+    self.cooldowns = self.cooldowns or {}
+    local key = tostring(spellID or name)
+    self.cooldowns[key] = {
+        name = tostring(name or key), spellID = tonumber(spellID),
+        dur = tonumber(dur) or 0, by = tostring(by or ""),
+        endsAt = tonumber(endsAt) or (Now() + (tonumber(dur) or 0)),
+    }
+end
+
+function tools:AnnounceCooldown(spellID, seconds)
+    local info = EXTRA_CDS[tonumber(spellID)]
+    if not info then return false end
+    if Prof().packCooldowns == false then return false end
+    local dur = tonumber(seconds) or info.dur
+    self:RecordCooldown(info.name, tonumber(spellID), dur, "You", Now() + dur)
+    self:SendChunks("CD", string.format("%d|%s|%s", tonumber(spellID), tostring(math.floor(dur + 0.5)), info.name))
+    WA:Print("Announced " .. info.name .. " (" .. tostring(math.floor(dur + 0.5)) .. " s).")
+    return true
+end
+
+function tools:ReceiveCooldown(payload, sender)
+    local id, dur, name = tostring(payload or ""):match("^(%-?%d+)|([%d%.]+)|(.*)$")
+    id, dur = tonumber(id), tonumber(dur)
+    if not id or not dur then return end
+    local info = EXTRA_CDS[id]
+    name = (name and name ~= "" and name) or (info and info.name) or ("Spell " .. tostring(id))
+    self:RecordCooldown(name, id, dur, ShortName(sender or "?"), Now() + dur)
+end
+
+function tools:SetKickRotation(text)
+    local p = Prof()
+    local names = {}
+    for part in tostring(text or ""):gmatch("[^,;%s]+") do
+        local nm = CleanField(part)
+        if nm ~= "" then names[#names + 1] = nm end
+    end
+    p.kickOrder, p.kickIndex = names, 1
+    self:SendChunks("KICK", "S|" .. table.concat(names, ","))
+    if #names > 0 then
+        WA:Print("Kick rotation: " .. table.concat(names, " > ") .. ".")
+    else
+        WA:Print("Kick rotation cleared.")
+    end
+    self:UpdateKick()
+    local who, idx, total = self:KickState()
+    if who then self:Notify("Kick " .. idx .. "/" .. total .. ": " .. who) end
+end
+
+function tools:KickState()
+    local p = Prof()
+    local order = p.kickOrder or {}
+    if #order == 0 then return nil end
+    local idx = tonumber(p.kickIndex) or 1
+    if idx < 1 or idx > #order then idx = 1 end
+    return order[idx], idx, #order, order
+end
+
+function tools:NextKick(remote)
+    local p = Prof()
+    local order = p.kickOrder or {}
+    if #order == 0 then
+        WA:Print("No kick rotation set. Use /wa rt kick Name1 Name2.")
+        return
+    end
+    local idx = (tonumber(p.kickIndex) or 1) % #order + 1
+    p.kickIndex = idx
+    local who = order[idx]
+    self:UpdateKick()
+    self:Notify("Kick " .. idx .. "/" .. #order .. ": " .. tostring(who))
+    if not remote then self:SendChunks("KICK", "N|" .. tostring(idx) .. "|" .. tostring(who or "")) end
+end
+
+function tools:ReceiveKick(payload, sender)
+    local p = Prof()
+    local mode, rest = tostring(payload or ""):match("^([SN])|(.*)$")
+    if mode == "S" then
+        local names = {}
+        for part in tostring(rest or ""):gmatch("[^,;]+") do
+            local nm = CleanField(part)
+            if nm ~= "" then names[#names + 1] = nm end
+        end
+        p.kickOrder, p.kickIndex = names, 1
+        self:UpdateKick()
+    elseif mode == "N" then
+        local idx = tonumber(tostring(rest or ""):match("^(%d+)"))
+        if idx and idx >= 1 then
+            p.kickIndex = idx
+            self:UpdateKick()
+            local who = self:KickState()
+            if who then self:Notify("Kick " .. idx .. "/" .. #(p.kickOrder or {}) .. ": " .. tostring(who)) end
+        end
+    end
+end
+
+function tools:RequestBuff(kind)
+    kind = tostring(kind or ""):lower()
+    local info = REQUEST_KINDS[kind]
+    if not info then return false end
+    if Prof().packRequests == false then return false end
+    self:SendChunks("REQ", kind)
+    self:Notify("You asked for " .. info.label .. ".")
+    return true
+end
+
+function tools:ReceiveRequest(kind, sender)
+    local info = REQUEST_KINDS[tostring(kind or ""):lower()]
+    if not info or Prof().packRequests == false then return end
+    local who = ShortName(sender or "Someone")
+    local msg = who .. " asks for " .. info.label .. "."
+    self:Notify(msg)
+    WA:Print(msg)
+end
+
+function tools:TauntAlert(srcName, dstName, spellID)
+    if Prof().packTaunt == false then return end
+    local spell = TAUNT_SPELLS[tonumber(spellID)] or "Taunt"
+    local msg = tostring(srcName or "Someone") .. " used " .. spell
+    if dstName and dstName ~= "" then msg = msg .. " on " .. dstName end
+    self:Notify(msg)
+end
+
+function tools:OnCombatLog()
+    if not CombatLogGetCurrentEventInfo then return end
+    local ok, ts, sub, hide, srcGUID, srcName, srcFlags, srcRaidFlags, dstGUID, dstName, dstFlags, dstRaidFlags, spellID = pcall(CombatLogGetCurrentEventInfo)
+    if not ok or sub ~= "SPELL_CAST_SUCCESS" then return end
+    spellID = tonumber(spellID)
+    if not spellID or not TAUNT_SPELLS[spellID] then return end
+    self:TauntAlert(ShortName(srcName or "?"), ShortName(dstName or ""), spellID)
+end
+
+function tools:Notify(text, duration)
+    text = tostring(text or "")
+    if text == "" then return end
+    self.extraText = text
+    self.extraEndsAt = Now() + (tonumber(duration) or 4)
+    if self.reqFrame then
+        self.reqText:SetText(text)
+        self.reqShown = true
+        self.reqFrame:Show()
+        WA.Anchors:SetGroupEnabled("raidRequests", true)
+        WA.Anchors:SetBounds("raidRequests", 360, 30)
+    end
+end
+
+function tools:CreateRaidCooldownFrame()
+    if self.cdFrame then return end
+    local f = R:CreateGroupFrame("raidCooldowns")
+    WA.Anchors:RegisterGroup("raidCooldowns", f, "RAID COOLDOWNS")
+    f:SetSize(250, 24)
+    self.cdRows = {}
+    for i = 1, 5 do
+        local t = W.FS(f, "bodySemi", 12, C.text, "")
+        t:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 18)
+        self.cdRows[i] = t
+    end
+    f:Hide()
+    self.cdFrame = f
+    self.cdShown = false
+    WA.Anchors:SetGroupEnabled("raidCooldowns", false)
+end
+
+function tools:CreateKickFrame()
+    if self.kickFrame then return end
+    local f = R:CreateGroupFrame("raidKick")
+    WA.Anchors:RegisterGroup("raidKick", f, "KICK ROTATION")
+    f:SetSize(260, 30)
+    local t = W.FS(f, "bodySemi", 13, C.text, "")
+    t:SetPoint("LEFT", 4, 0)
+    f:Hide()
+    self.kickFrame, self.kickText = f, t
+    self.kickShown = false
+    WA.Anchors:SetGroupEnabled("raidKick", false)
+end
+
+function tools:CreateRequestFrame()
+    if self.reqFrame then return end
+    local f = R:CreateGroupFrame("raidRequests")
+    WA.Anchors:RegisterGroup("raidRequests", f, "RAID REQUESTS")
+    f:SetSize(360, 30)
+    local t = W.FS(f, "bodySemi", 14, C.white, "")
+    t:SetPoint("CENTER", 0, 0)
+    t:SetWidth(356)
+    t:SetJustifyH("CENTER")
+    f:Hide()
+    self.reqFrame, self.reqText = f, t
+    self.reqShown = false
+    WA.Anchors:SetGroupEnabled("raidRequests", false)
+end
+
+function tools:UpdateCooldowns(now)
+    if not self.cdFrame then return end
+    local p = Prof()
+    self.cooldowns = self.cooldowns or {}
+    now = now or Now()
+    local rows = {}
+    for key, cd in pairs(self.cooldowns) do
+        if now > (tonumber(cd.endsAt) or 0) + 30 then
+            self.cooldowns[key] = nil
+        elseif p.enabled ~= false and p.packCooldowns ~= false then
+            rows[#rows + 1] = { name = cd.name, rem = (tonumber(cd.endsAt) or 0) - now, by = cd.by or "" }
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.rem ~= b.rem then return a.rem < b.rem end
+        return a.name < b.name
+    end)
+    if #rows == 0 then
+        if self.cdShown then
+            self.cdShown = false
+            self.cdFrame:Hide()
+            WA.Anchors:SetGroupEnabled("raidCooldowns", false)
+        end
+        return
+    end
+    local shown = 0
+    for i, t in ipairs(self.cdRows) do
+        local row = rows[i]
+        if row then
+            t:SetText((row.by ~= "" and (row.by .. ": ") or "") .. row.name .. "  " .. (row.rem > 0 and (tostring(math.ceil(row.rem)) .. " s") or "Ready"))
+            t:Show()
+            shown = i
+        else
+            t:Hide()
+        end
+    end
+    local h = math.max(24, shown * 18 + 8)
+    self.cdFrame:SetSize(250, h)
+    if not self.cdShown then
+        self.cdShown = true
+        self.cdFrame:Show()
+        WA.Anchors:SetGroupEnabled("raidCooldowns", true)
+    end
+    WA.Anchors:SetBounds("raidCooldowns", 250, h)
+end
+
+function tools:UpdateKick()
+    if not self.kickFrame then return end
+    local p = Prof()
+    local who, idx, total = self:KickState()
+    if not who or p.enabled == false or p.packKick == false then
+        if self.kickShown then
+            self.kickShown = false
+            self.kickFrame:Hide()
+            WA.Anchors:SetGroupEnabled("raidKick", false)
+        end
+        return
+    end
+    self.kickText:SetText("Kick " .. idx .. "/" .. total .. ": " .. tostring(who))
+    if not self.kickShown then
+        self.kickShown = true
+        self.kickFrame:Show()
+        WA.Anchors:SetGroupEnabled("raidKick", true)
+        WA.Anchors:SetBounds("raidKick", 260, 30)
+    end
+end
+
+function tools:UpdateRequests(now)
+    if not self.reqFrame then return end
+    now = now or Now()
+    if self.reqShown and (not self.extraEndsAt or now > self.extraEndsAt) then
+        self.reqShown = false
+        self.extraEndsAt = nil
+        self.reqFrame:Hide()
+        WA.Anchors:SetGroupEnabled("raidRequests", false)
+    end
+end
+
 function tools:CreateFrames()
     if self.frames then return end
     self.frames = true
@@ -1125,6 +1444,9 @@ function tools:CreateFrames()
     self:CreateRaidWarnFrame()
     self:CreateRaidCircleFrame()
     self:CreateRaidDebuffFrames()
+    self:CreateRaidCooldownFrame()
+    self:CreateKickFrame()
+    self:CreateRequestFrame()
 end
 
 -- Toolbar visibility ---------------------------------------------------------
@@ -2137,6 +2459,9 @@ function tools:Update(now)
     self:UpdateRaidWarn(now)
     self:UpdateRaidCircle(now)
     self:UpdateRaidDebuffs(now)
+    self:UpdateCooldowns(now)
+    self:UpdateKick()
+    self:UpdateRequests(now)
     if self.barDirty and not (InCombatLockdown and InCombatLockdown()) then
         self.barDirty = false
         self:RefreshBar()
@@ -2171,6 +2496,8 @@ function tools:OnEvent(event, a1, a2, a3, a4)
         self:FinishReadyCheck()
     elseif event == "CHAT_MSG_ADDON" then
         self:OnAddonMessage(a1, a2, a3, a4)
+    elseif event == "COMBAT_LOG_EVENT_UNFILTERED" then
+        self:OnCombatLog()
     elseif event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
         self:RefreshBar()
     end
@@ -2182,6 +2509,7 @@ function tools:TryEnable()
     self:CreateFrames()
     for _, ev in ipairs({
         "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "CHAT_MSG_ADDON",
+        "COMBAT_LOG_EVENT_UNFILTERED",
         "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
     }) do R:AddEvent(ev) end
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
@@ -2295,9 +2623,27 @@ function tools:Slash(raw)
         self:BroadcastAssigns()
     elseif sub == "rc" or sub == "ready" then
         self:StartReadyCheck()
+    elseif sub == "cd" or sub == "cooldown" then
+        local id, secs = rest:match("^(%d+)%s*(%d*)$")
+        if id then
+            if not self:AnnounceCooldown(tonumber(id), tonumber(secs)) then
+                WA:Print("Unknown cooldown spell ID or the cooldown tracker is off.")
+            end
+        else
+            local bits = {}
+            for sid, info in pairs(EXTRA_CDS) do bits[#bits + 1] = tostring(sid) .. "=" .. info.name end
+            table.sort(bits)
+            WA:Print("Cooldown tracker: /wa rt cd <spellID> [seconds]. Spells: " .. table.concat(bits, ", "))
+        end
+    elseif sub == "kick" then
+        self:SetKickRotation(rest)
+    elseif sub == "kicknext" or sub == "nextkick" then
+        self:NextKick()
+    elseif sub == "req" or sub == "request" then
+        if not self:RequestBuff(rest) then WA:Print("Use: /wa rt req innervate  or  /wa rt req pi") end
     elseif sub == "" or sub == "status" then
         WA:Print(self:StatusText())
-        WA:Print("Commands: /wa rt on|off, /wa rt note <text>, /wa rt break <minutes>, /wa rt breakstop, /wa rt assign <name> <task>, /wa rt invite, /wa rt consume, /wbreak <minutes>")
+        WA:Print("Commands: /wa rt on|off, /wa rt note <text>, /wa rt break <minutes>, /wa rt breakstop, /wa rt assign <name> <task>, /wa rt invite, /wa rt consume, /wa rt cd <spellID>, /wa rt kick <names>, /wa rt kicknext, /wa rt req innervate|pi, /wbreak <minutes>")
     else
         WA:Print("Unknown Raid Tools command: " .. sub)
     end
@@ -2612,6 +2958,10 @@ local function RenderExtras(page, width)
         { title = "Debuff icons", desc = "Shows your current harmful effects during a boss encounter.", field = "packIcons", on = p.packIcons ~= false },
         { title = "Large debuff icons", desc = "The same debuffs as bigger icons.", field = "packLargeIcons", on = p.packLargeIcons ~= false },
         { title = "Co-tank debuff icons", desc = "Shows debuffs on the other tank in your party or raid.", field = "packCoTank", on = p.packCoTank ~= false },
+        { title = "Raid cooldown tracker", desc = "Shows cooldowns announced by your group with time left. Announce yours with /wa rt cd <spellID>.", field = "packCooldowns", on = p.packCooldowns ~= false },
+        { title = "Kick rotation", desc = "Shows the next player in your kick order. Set it with /wa rt kick Name1 Name2 and advance with /wa rt kicknext.", field = "packKick", on = p.packKick ~= false },
+        { title = "Innervate and Power Infusion requests", desc = "Group members can ask with /wa rt req innervate or /wa rt req pi. Everyone sees the request.", field = "packRequests", on = p.packRequests ~= false },
+        { title = "Taunt alerts", desc = "Shows a short banner when a group member uses a taunt ability.", field = "packTaunt", on = p.packTaunt ~= false },
         { title = "Print role and difficulty on zone-in", desc = "Prints your group role and the raid difficulty when you enter a raid.", field = "announceRole", on = p.announceRole == true },
     }
     local swCard = Card(page, y, #rows * 58 + 12, M.card, width)
