@@ -34,12 +34,20 @@ function Click:CanUse()
     return true
 end
 
+local DEFAULT_CLICK_GROUPS = { main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true }
+
 function Click:GetDesired(entry)
     if not self:CanUse() then return nil end
     local clickCfg = WA.profile and WA.profile.click
-    if not (clickCfg and clickCfg[entry.group]) then return nil end
+    if clickCfg then
+        local on = clickCfg[entry.group]
+        if on == nil then on = DEFAULT_CLICK_GROUPS[entry.group] == true end
+        if not on then return nil end
+    end
     local slot = entry.slot
     if not entry.slotVisible or not slot.shown then return nil end
+    if slot.clickMacro then return "macro", slot.clickMacro, 0 end
+    if slot.clickItem then return "item", "item:" .. tostring(slot.clickItem), 0 end
     local spellID = slot.clickSpell
     if not spellID then return nil end
     local name = slot.clickName
@@ -81,9 +89,12 @@ function Click:Refresh()
             btn = btn or self:EnsureButton(entry)
             if btn._kind ~= kind or btn._value ~= value then
                 btn._kind, btn._value = kind, value
-                btn:SetAttribute("type1", "spell")
-                btn:SetAttribute("spell", value)
-                btn:SetAttribute("item", nil)
+                btn:SetAttribute("type1", kind)
+                btn:SetAttribute("spell", (kind == "spell") and value or nil)
+                btn:SetAttribute("item", (kind == "item") and value or nil)
+                local macro = (kind == "macro") and value or nil
+                btn:SetAttribute("macrotext", macro)
+                btn:SetAttribute("macrotext1", macro)
                 btn:SetAttribute("unit", nil)
             end
             btn:ClearAllPoints()

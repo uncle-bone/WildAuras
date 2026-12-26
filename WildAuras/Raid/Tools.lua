@@ -30,6 +30,17 @@ local WORLD = { 5, 6, 3, 2, 7, 1, 4, 8 }
 local MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 local ASSIGN_KINDS = { "Kick", "Soak", "CC", "Cooldown", "Other" }
 local BREAK_PRESETS = { 3, 5, 10, 15 }
+local REQUEST_KINDS = {
+    innervate = { label = "Innervate" },
+    pi = { label = "Power Infusion" },
+    powerinfusion = { label = "Power Infusion" },
+    manatide = { label = "Mana Tide Totem" },
+    soulstone = { label = "Soulstone" },
+    rebirth = { label = "Rebirth" },
+    bop = { label = "Blessing of Protection" },
+    freedom = { label = "Blessing of Freedom" },
+}
+
 
 local function Prof()
     local prof = WA.profile
@@ -65,6 +76,10 @@ local function Prof()
     if p.packKick == nil then p.packKick = true end
     if p.packRequests == nil then p.packRequests = true end
     if p.packTaunt == nil then p.packTaunt = true end
+    if p.autoCooldowns == nil then p.autoCooldowns = true end
+    if p.autoKick == nil then p.autoKick = true end
+    if p.targetSwap == nil then p.targetSwap = true end
+    if p.requestSound == nil then p.requestSound = true end
     if type(p.kickOrder) ~= "table" then p.kickOrder = {} end
     if tonumber(p.kickIndex) == nil then p.kickIndex = 1 end
     return p
@@ -165,7 +180,7 @@ function tools:OnAddonMessage(prefix, text, channel, sender)
     i, total = tonumber(i), tonumber(total)
     if not i or not total or total < 1 or total > 9 then return end
     if channel ~= "RAID" and channel ~= "PARTY" then return end
-    local openKind = (kind == "CD" or kind == "REQ" or kind == "KICK")
+    local openKind = (kind == "CD" or kind == "REQ" or kind == "KICK" or kind == "REP")
     if not openKind and not IsLeaderName(sender) then return end
     if kind == "BRK" then
         local secs = tonumber(part)
@@ -208,6 +223,8 @@ function tools:OnAddonMessage(prefix, text, channel, sender)
             self:ReceiveKick(payload, sender)
         elseif kind == "REQ" then
             self:ReceiveRequest(payload, sender)
+        elseif kind == "REP" then
+            self:ReceiveReply(payload, sender)
         end
     end
 end
@@ -572,6 +589,29 @@ function tools:MenuEntries()
         self:RequestBuff("pi")
         self:RefreshMenu()
     end })
+    row({ text = "Ask for Mana Tide", onClick = function()
+        self:CloseMenu()
+        self:RequestBuff("manatide")
+        self:RefreshMenu()
+    end })
+    row({ text = "Ask for Soulstone", onClick = function()
+        self:CloseMenu()
+        self:RequestBuff("soulstone")
+        self:RefreshMenu()
+    end })
+    row({ text = "Ask for Rebirth", onClick = function()
+        self:CloseMenu()
+        self:RequestBuff("rebirth")
+        self:RefreshMenu()
+    end })
+    if self.lastRequest and ((GetTime and GetTime() or 0) - (self.lastRequest.at or 0)) < 60 and REQUEST_KINDS[self.lastRequest.kind] then
+        row({ text = "Reply: I can give " .. REQUEST_KINDS[self.lastRequest.kind].label, onClick = function()
+            local kind = self.lastRequest and self.lastRequest.kind
+            self:CloseMenu()
+            self:ReplyRequest(kind)
+            self:RefreshMenu()
+        end })
+    end
     row({ text = "Test taunt alert", onClick = function()
         self:CloseMenu()
         self:TauntAlert("Test", "Dummy", 355)
@@ -1233,12 +1273,6 @@ local TAUNT_SPELLS = {
     [62124] = "Hand of Reckoning", [56222] = "Dark Command",
     [694] = "Mocking Blow", [1161] = "Challenging Shout", [31789] = "Righteous Defense",
 }
-local REQUEST_KINDS = {
-    innervate = { label = "Innervate" },
-    pi = { label = "Power Infusion" },
-    powerinfusion = { label = "Power Infusion" },
-}
-
 local function Now()
     return (GetTime and GetTime()) or 0
 end
@@ -1253,15 +1287,39 @@ function tools:RecordCooldown(name, spellID, dur, by, endsAt)
     }
 end
 
-function tools:AnnounceCooldown(spellID, seconds)
-    local info = EXTRA_CDS[tonumber(spellID)]
-    if not info then return false end
+function tools:AnnounceCooldown(spellID, seconds, autoName)
+    spellID = tonumber(spellID)
+    local info = EXTRA_CDS[spellID]
+    local name = autoName or (info and info.name)
+    if not name then return false end
     if Prof().packCooldowns == false then return false end
-    local dur = tonumber(seconds) or info.dur
-    self:RecordCooldown(info.name, tonumber(spellID), dur, "You", Now() + dur)
-    self:SendChunks("CD", string.format("%d|%s|%s", tonumber(spellID), tostring(math.floor(dur + 0.5)), info.name))
-    WA:Print("Announced " .. info.name .. " (" .. tostring(math.floor(dur + 0.5)) .. " s).")
+    local dur = tonumber(seconds) or (info and info.dur) or 0
+    if dur <= 0 then return false end
+    self:RecordCooldown(name, spellID, dur, "You", Now() + dur)
+    self:SendChunks("CD", string.format("%d|%s|%s", spellID, tostring(math.floor(dur + 0.5)), name))
+    WA:Print("Announced " .. name .. " (" .. tostring(math.floor(dur + 0.5)) .. " s).")
     return true
+end
+
+-- Auto cooldown announce: any player class cooldown of 60 s or more is sent
+-- to the group once, without using the menu.
+function tools:TryAutoCooldown(spellID)
+    if Prof().packCooldowns == false or Prof().autoCooldowns == false then return false end
+    spellID = tonumber(spellID)
+    if not spellID then return false end
+    local now = Now()
+    self._autoCdAt = self._autoCdAt or {}
+    if self._autoCdAt[spellID] and now - self._autoCdAt[spellID] < 3 then return false end
+    local info = EXTRA_CDS[spellID]
+    local name = info and info.name or U.SpellName(spellID)
+    local dur = info and info.dur
+    if not dur then
+        local _, d = U.Cooldown(spellID, name)
+        dur = tonumber(d)
+    end
+    if not name or not dur or dur < 60 or dur > 3600 then return false end
+    self._autoCdAt[spellID] = now
+    return self:AnnounceCooldown(spellID, dur, name)
 end
 
 function tools:ReceiveCooldown(payload, sender)
@@ -1362,12 +1420,34 @@ function tools:RequestBuff(kind)
 end
 
 function tools:ReceiveRequest(kind, sender)
-    local info = REQUEST_KINDS[tostring(kind or ""):lower()]
+    kind = tostring(kind or ""):lower()
+    local info = REQUEST_KINDS[kind]
     if not info or Prof().packRequests == false then return end
     local who = ShortName(sender or "Someone")
+    self.lastRequest = { kind = kind, sender = sender, at = Now() }
     local msg = who .. " asks for " .. info.label .. "."
     self:Notify(msg)
     WA:Print(msg)
+    if Prof().requestSound ~= false then PlayInfo("info") end
+end
+
+function tools:ReplyRequest(kind)
+    kind = tostring(kind or ""):lower()
+    if not REQUEST_KINDS[kind] then return false end
+    if Prof().packRequests == false then return false end
+    self:SendChunks("REP", kind)
+    self:Notify("You can give: " .. REQUEST_KINDS[kind].label .. ".")
+    return true
+end
+
+function tools:ReceiveReply(kind, sender)
+    kind = tostring(kind or ""):lower()
+    local info = REQUEST_KINDS[kind]
+    if not info or Prof().packRequests == false then return end
+    local msg = ShortName(sender or "Someone") .. " can give: " .. info.label .. "."
+    self:Notify(msg)
+    WA:Print(msg)
+    if Prof().requestSound ~= false then PlayInfo("info") end
 end
 
 function tools:TauntAlert(srcName, dstName, spellID)
@@ -1389,11 +1469,60 @@ end
 -- blocked for add-ons on this client.
 function tools:OnUnitCast(unit, spellID)
     spellID = tonumber(spellID)
-    if not spellID or not TAUNT_SPELLS[spellID] then return end
+    if not spellID then return end
+    if unit == "player" then self:TryAutoCooldown(spellID) end
+    if not TAUNT_SPELLS[spellID] then return end
     local src = UnitNameSafe(unit)
     local dstUnit = (unit == "player") and "target" or (tostring(unit or "") .. "target")
     local dst = UnitNameSafe(dstUnit)
     self:TauntAlert(ShortName(src or unit or "Someone"), dst and ShortName(dst) or "", spellID)
+end
+
+-- Auto kick rotation: when the current target is interrupted by anyone in the
+-- group, show the next player in the rotation.
+function tools:OnInterrupt(unit)
+    if Prof().packKick == false or Prof().autoKick == false then return end
+    if unit ~= "target" and unit ~= "focus" and unit ~= "mouseover" then return end
+    if not InGroup() then return end
+    if #(Prof().kickOrder or {}) == 0 then return end
+    local now = Now()
+    if self._lastAutoKick and now - self._lastAutoKick < 1.5 then return end
+    self._lastAutoKick = now
+    self:NextKick()
+end
+
+-- Target swap warning: same enemy target starts hitting a different group
+-- member (not you).
+function tools:CheckTargetSwap()
+    local p = Prof()
+    if p.packTaunt == false or p.targetSwap == false then return end
+    if not InGroup() then return end
+    if not (UnitExists and UnitExists("target")) then
+        self._swapSrc, self._swapDst = nil, nil
+        return
+    end
+    local src = UnitNameSafe("target")
+    local dst = UnitNameSafe("targettarget")
+    if not src then return end
+    if dst == "player" then dst = nil end
+    if UnitIsUnit then
+        local okU, same = pcall(UnitIsUnit, "targettarget", "player")
+        if okU and same == true then dst = nil end
+    end
+    if UnitCanAttack then
+        local okA, can = pcall(UnitCanAttack, "player", "target")
+        if okA and can == false then dst = nil end
+    end
+    local prevSrc, prevDst = self._swapSrc, self._swapDst
+    if src == prevSrc and prevDst and dst and dst ~= prevDst then
+        local now = Now()
+        if not self._lastSwapAt or now - self._lastSwapAt >= 2 then
+            self._lastSwapAt = now
+            self:Notify("Target swap: " .. ShortName(src) .. " > " .. ShortName(dst))
+            if p.requestSound ~= false then PlayInfo("warn") end
+        end
+    end
+    self._swapSrc, self._swapDst = src, dst
 end
 
 function tools:Notify(text, duration)
@@ -2603,6 +2732,12 @@ function tools:OnEvent(event, a1, a2, a3, a4)
         self:OnAddonMessage(a1, a2, a3, a4)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         self:OnUnitCast(a1, a3)
+    elseif event == "UNIT_SPELLCAST_INTERRUPTED" then
+        self:OnInterrupt(a1)
+    elseif event == "PLAYER_TARGET_CHANGED" then
+        self:CheckTargetSwap()
+    elseif event == "UNIT_TARGET" then
+        if a1 == "target" or a1 == "player" then self:CheckTargetSwap() end
     elseif event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
         self:RefreshBar()
     end
@@ -2614,6 +2749,7 @@ function tools:TryEnable()
     self:CreateFrames()
     for _, ev in ipairs({
         "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "CHAT_MSG_ADDON",
+        "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED", "PLAYER_TARGET_CHANGED", "UNIT_TARGET",
         "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
     }) do R:AddEvent(ev) end
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
@@ -2748,7 +2884,10 @@ function tools:Slash(raw)
     elseif sub == "kickclear" then
         self:SetKickRotation("")
     elseif sub == "req" or sub == "request" then
-        if not self:RequestBuff(rest) then WA:Print("Use: /wa rt req innervate  or  /wa rt req pi") end
+        if not self:RequestBuff(rest) then WA:Print("Use: /wa rt req innervate|pi|manatide|soulstone|rebirth|bop|freedom") end
+    elseif sub == "reply" then
+        local kind = rest ~= "" and rest or (self.lastRequest and self.lastRequest.kind) or ""
+        if not self:ReplyRequest(kind) then WA:Print("Use: /wa rt reply innervate|pi|manatide|soulstone|rebirth|bop|freedom") end
     elseif sub == "taunttest" or sub == "taunt" then
         self:TauntAlert("Test", "Dummy", 355)
         WA:Print("Taunt test shown in the RAID REQUESTS banner for 4 seconds.")
@@ -3070,8 +3209,12 @@ local function RenderExtras(page, width)
         { title = "Large debuff icons", desc = "The same debuffs as bigger icons.", field = "packLargeIcons", on = p.packLargeIcons ~= false },
         { title = "Co-tank debuff icons", desc = "Shows debuffs on the other tank in your party or raid.", field = "packCoTank", on = p.packCoTank ~= false },
         { title = "Raid cooldown tracker", desc = "Shows cooldowns announced by your group with time left. Use the Raid Tools menu Extras button or /wa rt cd <spellID>.", field = "packCooldowns", on = p.packCooldowns ~= false },
+        { title = "Announce my cooldowns automatically", desc = "When you use a class cooldown of 60 s or more, WildAuras announces it to the group once.", field = "autoCooldowns", on = p.autoCooldowns ~= false },
         { title = "Kick rotation", desc = "Shows the next player in your kick order. Use the Raid Tools menu Extras buttons or /wa rt kick Name1 Name2.", field = "packKick", on = p.packKick ~= false },
-        { title = "Innervate and Power Infusion requests", desc = "Group members can ask from the Raid Tools Extras buttons or /wa rt req innervate. Everyone sees the request.", field = "packRequests", on = p.packRequests ~= false },
+        { title = "Auto-advance kick rotation", desc = "When your current target is interrupted, shows the next player in your kick rotation.", field = "autoKick", on = p.autoKick ~= false },
+        { title = "Innervate, Power Infusion and other requests", desc = "Group members can ask for Innervate, Power Infusion, Mana Tide, Soulstone, Rebirth, Blessing of Protection or Freedom from the Raid Tools menu or /wa rt req. Everyone can reply from the menu or /wa rt reply.", field = "packRequests", on = p.packRequests ~= false },
+        { title = "Request and reply sounds", desc = "Plays a short sound when a group member asks for a buff or replies that they can help.", field = "requestSound", on = p.requestSound ~= false },
+        { title = "Target swap warnings", desc = "Shows a short banner in RAID REQUESTS when the enemy you target starts hitting a different group member.", field = "targetSwap", on = p.targetSwap ~= false },
         { title = "Taunt alerts", desc = "Shows a short banner in RAID REQUESTS when a group member uses a taunt ability. Use Test taunt alert in the Raid Tools menu to preview it.", field = "packTaunt", on = p.packTaunt ~= false },
         { title = "Print role and difficulty on zone-in", desc = "Prints your group role and the raid difficulty when you enter a raid.", field = "announceRole", on = p.announceRole == true },
     }

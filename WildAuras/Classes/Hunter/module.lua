@@ -63,16 +63,67 @@ local BAR_GAP = 4
 local RES_W, RES_H = 260, 34
 local CAST_W, CAST_H = 260, 28
 local TARGET_CAST_W, TARGET_CAST_H = 260, 24
-local PET_W, PET_H = 200, 24
+local PET_W, PET_H = 288, 24
 local COOLDOWN_EXTRA_FIELDS = { "baseCooldown", "defensiveCd", "defensive", "healer" }
-local CLICK_KEYS = { main = true, cooldown = true, aspects = true, ranged = true }
-local EDIT_GROUPS = { "main", "cooldown", "aspects", "ranged" }
+local CLICK_KEYS = { main = true, cooldown = true, aspects = true, ranged = true, totems = true }
+local EDIT_GROUPS = { "main", "cooldown", "aspects", "totems", "ranged" }
 local MAIN_DEBUFF_IDS = { [1978] = true, [3043] = true, [3044] = true, [3045] = true }
 do
     for _, cat in ipairs(data.debuffs or {}) do
         for _, id in ipairs(cat.ids or {}) do MAIN_DEBUFF_IDS[id] = true end
     end
 end
+-- Spec-specific main bar filter: each class keeps one main bar and slots
+-- listed here show only for the matching specialization (1 / 2 / 3).
+local MAIN_SPEC_GATES = {
+    WARRIOR = {
+        ["Mortal Strike"] = { [1] = true }, ["Sweeping Strikes"] = { [1] = true },
+        ["Bloodthirst"] = { [2] = true }, ["Death Wish"] = { [2] = true },
+        ["Shield Slam"] = { [3] = true }, ["Shield Block"] = { [3] = true },
+        ["Revenge"] = { [3] = true }, ["Last Stand"] = { [3] = true },
+    },
+    HUNTER = {
+        ["Bestial Wrath"] = { [1] = true }, ["Sniper Shot"] = { [2] = true },
+    },
+    PALADIN = {
+        ["Holy Shock"] = { [1] = true }, ["Light's Vigil"] = { [1] = true }, ["Divine Favor"] = { [1] = true },
+        ["Holy Shield"] = { [2] = true }, ["Templar's Bulwark"] = { [2] = true },
+    },
+    ROGUE = {
+        ["Mutilate"] = { [1] = true }, ["Cold Blood"] = { [1] = true },
+        ["Blade Flurry"] = { [2] = true }, ["Adrenaline Rush"] = { [2] = true },
+        ["Ghostly Strike"] = { [3] = true },
+    },
+    PRIEST = {
+        ["Penance"] = { [1] = true }, ["Power Infusion [Disc]"] = { [1] = true },
+        ["Prayer of Mending [Holy]"] = { [2] = true },
+        ["Devouring Plague"] = { [3] = true }, ["Mind Blast"] = { [3] = true },
+        ["Shadow Word: Death"] = { [3] = true }, ["Mind Flay"] = { [3] = true }, ["Vampiric Embrace"] = { [3] = true },
+    },
+    SHAMAN = {
+        ["Chain Lightning"] = { [1] = true }, ["Elemental Mastery"] = { [1] = true },
+        ["Stormstrike"] = { [2] = true }, ["Fire Nova"] = { [2] = true }, ["Rage of the Farseer"] = { [2] = true },
+        ["Riptide"] = { [3] = true }, ["Mana Tide Totem"] = { [3] = true },
+        ["Nature's Swiftness"] = { [1] = true, [3] = true },
+    },
+    MAGE = {
+        ["Arcane Blast"] = { [1] = true }, ["Arcane Wrath"] = { [1] = true }, ["Arcane Power"] = { [1] = true }, ["Presence of Mind"] = { [1] = true },
+        ["Fireball"] = { [2] = true }, ["Combustion"] = { [2] = true },
+        ["Frostbolt"] = { [3] = true }, ["Ice Lance"] = { [3] = true }, ["Cone of Cold"] = { [3] = true }, ["Ice Barrier"] = { [3] = true },
+    },
+    WARLOCK = {
+        ["Siphon Life [Affi]"] = { [1] = true }, ["Howl of Terror [Affi]"] = { [1] = true },
+        ["Conflagrate [Destro]"] = { [3] = true }, ["Shadowburn [Destro]"] = { [3] = true }, ["6. Soul Fire"] = { [3] = true },
+    },
+    DRUID = {
+        ["Wrath"] = { [1] = true }, ["Starfire"] = { [1] = true }, ["Insect Swarm"] = { [1] = true }, ["Hurricane"] = { [1] = true },
+        ["Shred"] = { [2] = true }, ["Rake"] = { [2] = true }, ["Rip"] = { [2] = true }, ["Feral Charge (Cat)"] = { [2] = true },
+        ["Dash"] = { [2] = true }, ["Growl"] = { [2] = true }, ["Maul"] = { [2] = true }, ["Primal Bite"] = { [2] = true },
+        ["Lacerate"] = { [2] = true }, ["Enrage"] = { [2] = true }, ["Feral Charge (Bear)"] = { [2] = true },
+        ["Rejuvenation"] = { [3] = true }, ["Regrowth"] = { [3] = true }, ["Wild Growth"] = { [3] = true },
+        ["Healing Touch"] = { [3] = true }, ["Swiftmend"] = { [3] = true }, ["Tranquility"] = { [3] = true },
+    },
+}
 local SWING_W = 240
 local SWING_QUEUE_IDS = {
     heroic = { [78] = true, [284] = true, [285] = true, [1608] = true, [11564] = true, [11565] = true, [11566] = true, [11567] = true, [25286] = true, [29707] = true, [30324] = true },
@@ -132,10 +183,27 @@ local RANGED_DEFS = {
 local SHOOT_DEFS = {
     { name = "Shoot", spells = { 5019 }, lookup = { "Shoot", "Wand" }, width = 40, height = 36 },
 }
+-- Shaman totem bar: one icon per totem spell type. Each slot picks your
+-- highest known rank of that totem.
+local TOTEM_DEFS = {
+    { name = "Earthbind Totem", spells = { 2484 }, lookup = { "Earthbind Totem" } },
+    { name = "Stoneclaw Totem", spells = { 5730 }, lookup = { "Stoneclaw Totem" } },
+    { name = "Stoneskin Totem", spells = { 8071 }, lookup = { "Stoneskin Totem" } },
+    { name = "Strength of Earth Totem", spells = { 8075 }, lookup = { "Strength of Earth Totem" } },
+    { name = "Healing Stream Totem", spells = { 5394 }, lookup = { "Healing Stream Totem" } },
+    { name = "Mana Spring Totem", spells = { 5675 }, lookup = { "Mana Spring Totem" } },
+    { name = "Disease Cleansing Totem", spells = { 8170 }, lookup = { "Disease Cleansing Totem" } },
+    { name = "Tremor Totem", spells = { 8143 }, lookup = { "Tremor Totem" } },
+    { name = "Grounding Totem", spells = { 8177 }, lookup = { "Grounding Totem" } },
+    { name = "Windfury Totem", spells = { 8512 }, lookup = { "Windfury Totem" } },
+    { name = "Grace of Air Totem", spells = { 8835 }, lookup = { "Grace of Air Totem" } },
+    { name = "Mana Tide Totem", spells = { 16190 }, lookup = { "Mana Tide Totem" }, specs = { [3] = true } },
+    { name = "Searing Totem", spells = { 2075 }, lookup = { "Searing Totem" } },
+}
 -- Per-class bar for stances, forms, aspects and self buffs you keep active.
 local STANCE_DEFS = {
     HUNTER = { label = "Aspects Bar", desc = "Hunter aspects. The active aspect glows gold.", defs = ASPECT_DEFS },
-    PALADIN = { label = "Auras & Seals Bar", desc = "Paladin auras, seals and Righteous Fury. The active aura or seal glows gold.", defs = {
+    PALADIN = { label = "Auras, Seals & Blessings Bar", desc = "Paladin auras, seals, self blessings and Righteous Fury. The active aura, seal or blessing glows gold.", defs = {
         { name = "Devotion Aura", spells = { 465 }, lookup = { "Devotion Aura" } },
         { name = "Retribution Aura", spells = { 7294 }, lookup = { "Retribution Aura" } },
         { name = "Concentration Aura", spells = { 19746 }, lookup = { "Concentration Aura" } },
@@ -150,6 +218,11 @@ local STANCE_DEFS = {
         { name = "Seal of Light", spells = { 20165 }, lookup = { "Seal of Light" } },
         { name = "Seal of Wisdom", spells = { 20166 }, lookup = { "Seal of Wisdom" } },
         { name = "Seal of Command", spells = { 20375 }, lookup = { "Seal of Command" } },
+        { name = "Blessing of Might", spells = { 19740 }, lookup = { "Blessing of Might" } },
+        { name = "Blessing of Wisdom", spells = { 19742 }, lookup = { "Blessing of Wisdom" } },
+        { name = "Blessing of Kings", spells = { 20217 }, lookup = { "Blessing of Kings" } },
+        { name = "Blessing of Light", spells = { 19977 }, lookup = { "Blessing of Light" }, specs = { [1] = true } },
+        { name = "Blessing of Sacrifice", spells = { 6940 }, lookup = { "Blessing of Sacrifice" } },
     } },
     DRUID = { label = "Forms Bar", desc = "Druid shapeshift forms. The active form glows gold.", defs = {
         { name = "Bear Form", spells = { 5487 }, lookup = { "Bear Form" } },
@@ -157,12 +230,12 @@ local STANCE_DEFS = {
         { name = "Cat Form", spells = { 768 }, lookup = { "Cat Form" } },
         { name = "Travel Form", spells = { 783 }, lookup = { "Travel Form" } },
         { name = "Aquatic Form", spells = { 1066 }, lookup = { "Aquatic Form" } },
-        { name = "Moonkin Form", spells = { 24858 }, lookup = { "Moonkin Form" } },
+        { name = "Moonkin Form", spells = { 24858 }, lookup = { "Moonkin Form" }, specs = { [1] = true } },
     } },
     WARLOCK = { label = "Armor Bar", desc = "Warlock armor spells such as Demon Armor and Demon Skin. The active armor glows gold.", defs = {
         { name = "Demon Skin", spells = { 687, 696 }, lookup = { "Demon Skin" } },
         { name = "Demon Armor", spells = { 706, 1086, 11733, 11734, 11735 }, lookup = { "Demon Armor" } },
-        { name = "Soul Link", spells = { 25228 }, lookup = { "Soul Link" } },
+        { name = "Soul Link", spells = { 25228 }, lookup = { "Soul Link" }, specs = { [2] = true } },
     } },
     WARRIOR = { label = "Stances Bar", desc = "Warrior stances. The active stance glows gold.", defs = {
         { name = "Battle Stance", spells = { 2457 }, lookup = { "Battle Stance" } },
@@ -187,7 +260,7 @@ local STANCE_DEFS = {
         { name = "Frost Armor", spells = { 122 }, lookup = { "Frost Armor" } },
         { name = "Ice Armor", spells = { 168 }, lookup = { "Ice Armor" } },
         { name = "Mage Armor", spells = { 6117 }, lookup = { "Mage Armor" } },
-        { name = "Molten Armor", spells = { 30482 }, lookup = { "Molten Armor" } },
+        { name = "Molten Armor", spells = { 30482 }, lookup = { "Molten Armor" }, specs = { [2] = true } },
     } },
     ROGUE = { label = "Poisons & Buffs Bar", desc = "Rogue poisons and abilities to keep active. Active poisons and buffs glow gold.", defs = {
         { name = "Slice and Dice", spells = { 6774 }, lookup = { "Slice and Dice" } },
@@ -206,6 +279,7 @@ end
 
 function module:GroupLabel(key)
     if key == "aspects" then return StanceInfo().label end
+    if key == "totems" then return "Totem Bar" end
     return WA.GROUP_LABELS[key] or key
 end
 
@@ -450,6 +524,9 @@ function module:BaseDefs(key, variant)
         return self:MergedCooldownDefs()
     elseif key == "aspects" then
         return StanceInfo().defs
+    elseif key == "totems" then
+        if self.classToken == "SHAMAN" then return TOTEM_DEFS end
+        return {}
     elseif key == "ranged" then
         return self.classToken == "HUNTER" and RANGED_DEFS or SHOOT_DEFS
     end
@@ -560,16 +637,50 @@ function module:BuildPetBar()
     bg:SetVertexColor(0.03, 0.045, 0.065, 0.88)
     local bar = CreateFrame("StatusBar", nil, box)
     bar:SetPoint("TOPLEFT", 2, -2)
-    bar:SetPoint("BOTTOMRIGHT", -2, 2)
+    bar:SetPoint("BOTTOMRIGHT", -90, 2)
     bar:SetStatusBarTexture(M.white)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(1)
     bar:SetStatusBarColor(0.24, 0.72, 0.42, 0.85)
     local text = W.FS(box, "bodySemi", 11, C.white, "", "OUTLINE")
-    text:SetPoint("CENTER", 0, 0)
+    text:SetPoint("CENTER", bar, "CENTER", 0, 0)
     if text.SetDrawLayer then text:SetDrawLayer("OVERLAY", 5) end
     box:Hide()
-    self.petInfo = { box = box, bar = bar, text = text }
+    local actionSlots = {}
+    self.petInfo = { box = box, bar = bar, text = text, actionSlots = actionSlots }
+    local cmdDefs = {
+        { cmd = "/petattack", label = "ATK", name = "Pet: Attack" },
+        { cmd = "/petfollow", label = "FOL", name = "Pet: Follow" },
+        { cmd = "/petstay", label = "STAY", name = "Pet: Stay" },
+        { cmd = "/petpassive", label = "PAS", name = "Pet: Passive" },
+    }
+    for i, c in ipairs(cmdDefs) do
+        local btn = CreateFrame("Frame", nil, box)
+        btn:SetSize(20, PET_H - 4)
+        btn:SetPoint("TOPRIGHT", box, "TOPRIGHT", -2 - (i - 1) * 21, -2)
+        local abg = btn:CreateTexture(nil, "BACKGROUND")
+        abg:SetAllPoints(btn)
+        abg:SetTexture(M.white)
+        abg:SetVertexColor(0.10, 0.14, 0.20, 0.95)
+        local lab = W.FS(btn, "bodySemi", 8, C.white, c.label, "OUTLINE")
+        lab:SetPoint("CENTER", 0, 0)
+        btn:Hide()
+        local slot = { frame = btn, shown = false, clickMacro = c.cmd, name = c.name, groupKey = "pet", w = 20, h = PET_H - 4 }
+        actionSlots[i] = slot
+        if WA.Click then WA.Click:Register(slot, "pet") end
+    end
+end
+
+function module:ShowPetActions(on)
+    local pet = self.petInfo
+    if not pet or not pet.actionSlots then return end
+    if pet.actionsShown == on then return end
+    pet.actionsShown = on
+    for _, slot in ipairs(pet.actionSlots) do
+        slot.shown = on
+        if on then slot.frame:Show() else slot.frame:Hide() end
+        if WA.Click then WA.Click:UpdateSlotVisibility(slot, on) end
+    end
 end
 
 function module:UpdatePet()
@@ -581,6 +692,7 @@ function module:UpdatePet()
         if okE and U.Bool(exists) == false then show = false end
     end
     if not show then
+        module:ShowPetActions(false)
         if pet.box:IsShown() then pet.box:Hide() end
         return
     end
@@ -600,6 +712,7 @@ function module:UpdatePet()
     if pwMax and pwMax > 0 then bits[#bits + 1] = string.format("%d/%d", math.floor((pw or 0) + 0.5), math.floor(pwMax + 0.5)) end
     pet.text:SetText(table.concat(bits, "  "))
     if not pet.box:IsShown() then pet.box:Show() end
+    module:ShowPetActions(true)
 end
 
 function module:BuildCastBar()
@@ -1105,7 +1218,7 @@ function module:SetMaxPreview(on)
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
 
-local VERTICAL_KEYS = { "main", "cooldown", "aspects", "buffs", "consumables" }
+local VERTICAL_KEYS = { "main", "cooldown", "aspects", "totems", "buffs", "consumables" }
 
 function module:BarVertical(key)
     local v = WA.profile and WA.profile.verticalBars
@@ -1307,7 +1420,7 @@ function module:CreateDisplays()
         local frame = R:CreateGroupFrame(key)
         groups[key] = frame
         WA.Anchors:RegisterGroup(key, frame, self:GroupLabel(key):upper())
-        WA.Anchors:SetGroupEnabled(key, GroupEnabled(key))
+        WA.Anchors:SetGroupEnabled(key, GroupEnabled(key) and (key ~= "totems" or self.classToken == "SHAMAN"))
     end
     self.groups = groups
 
@@ -1326,6 +1439,7 @@ function module:CreateDisplays()
         slot.shown = false
         slot.isItem = true
         self.itemSlots[i] = slot
+        if WA.Click then WA.Click:Register(slot, "consumables") end
     end
     self.buffIndex = {}
     for _, cat in ipairs(data.buffs) do self.buffIndex[cat.key] = cat end
@@ -1373,7 +1487,7 @@ end
 function module:RebuildSpellBars()
     if self._rebuilding or not self.groups then return end
     self._rebuilding = true
-    local oldLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {}, self.rangedSlots or {} }
+    local oldLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {}, self.totemSlots or {}, self.rangedSlots or {} }
     for _, list in ipairs(oldLists) do
         for _, slot in ipairs(list) do
             if WA.Click and WA.Click.Unregister then WA.Click:Unregister(slot) end
@@ -1394,8 +1508,19 @@ function module:RebuildSpellBars()
     end
     self.mainNormal = build("main", "bm")
     self.mainSurvival = build("main", "sv")
+    if not self.generic then
+        local gates = MAIN_SPEC_GATES[self.classToken]
+        if gates then
+            for _, list in ipairs({ self.mainNormal, self.mainSurvival }) do
+                for _, slot in ipairs(list) do
+                    if not slot.specs then slot.specs = gates[slot.name] end
+                end
+            end
+        end
+    end
     self.cooldownSlots = build("cooldown")
     self.aspectSlots = build("aspects")
+    self.totemSlots = build("totems")
     self.rangedSlots = build("ranged")
     if #self.rangedSlots > 0 then self:EnsureSwingBar(self.rangedSlots[1]) end
     -- New frames need fresh anchors: slot widths can match the old layout after a reorder.
@@ -2027,21 +2152,184 @@ local function LayoutAuras(slots, groupFrame, key, width, height, gap)
     end
 end
 
+local function BuffSettings()
+    WA.profile.buffs = WA.profile.buffs or {}
+    local b = WA.profile.buffs
+    if type(b.hidden) ~= "table" then b.hidden = {} end
+    if type(b.hiddenAuras) ~= "table" then b.hiddenAuras = {} end
+    if type(b.watched) ~= "table" then b.watched = {} end
+    return b
+end
+
+local function ResolveAuraValue(text)
+    text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then return nil, nil end
+    local num = tonumber(text)
+    if num and num > 0 then
+        num = math.floor(num)
+        return num, U.SpellName(num) or ("Spell " .. tostring(num))
+    end
+    local byId, byName = U.FindSpellIdByName(text)
+    if byId then return byId, byName or text end
+    return nil, nil
+end
+
+local function GatherWatchedName(name, kind, test)
+    local unit = (kind == "debuff") and "target" or "player"
+    local filter = (kind == "debuff") and "HARMFUL" or "HELPFUL"
+    local map = U.GetAuraMap(unit, filter)
+    local want = tostring(name or ""):lower()
+    local out, seen = {}, {}
+    for id, entries in pairs(map) do
+        for _, aura in ipairs(entries) do
+            local nm = U.Str(aura.name) or U.SpellName(id)
+            if nm and nm:lower() == want then
+                local key = nm .. "|" .. tostring(aura.expirationTime or 0)
+                if not seen[key] then seen[key] = true; out[#out + 1] = aura end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        local ea = (a.expirationTime and a.expirationTime > 0) and a.expirationTime or math.huge
+        local eb = (b.expirationTime and b.expirationTime > 0) and b.expirationTime or math.huge
+        if ea ~= eb then return ea < eb end
+        return (a.spellId or 0) < (b.spellId or 0)
+    end)
+    if #out > 1 then out = { out[1] } end
+    if test and #out == 0 then
+        out[1] = { spellId = 0, duration = 15, expirationTime = GetTime() + 8, stacks = 1, name = name }
+    end
+    return out
+end
+
+local function AuraBlocked(aura, hiddenList)
+    if not hiddenList or #hiddenList == 0 then return false end
+    local nm = U.Str(aura.name)
+    local nmLower = nm and nm:lower() or nil
+    local id = U.Number(aura.spellId)
+    for _, v in ipairs(hiddenList) do
+        local num = tonumber(v)
+        if num and id and num == id then return true end
+        if nmLower and type(v) == "string" then
+            local vl = v:lower()
+            if vl == nmLower then return true end
+            local vnum = tonumber(v)
+            if vnum and U.SpellName(vnum) and U.SpellName(vnum):lower() == nmLower then return true end
+        end
+    end
+    return false
+end
+
+function module:AddWatchedAura(text, kind)
+    local b = BuffSettings()
+    local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if value == "" then return false, "Type a buff or debuff name or spell ID first." end
+    local id, name = ResolveAuraValue(value)
+    kind = (kind == "debuff") and "debuff" or "buff"
+    local token = id and tostring(id) or ("name:" .. value:lower())
+    local label = name or value
+    for _, w in ipairs(b.watched) do
+        if tostring(w.value) == token and w.kind == kind then
+            return false, tostring(w.name or label) .. " is already watched as a " .. kind .. "."
+        end
+    end
+    b.watched[#b.watched + 1] = { value = token, name = label, kind = kind }
+    R:RequestRefresh()
+    return true, "Watching " .. kind .. ": " .. tostring(label) .. "."
+end
+
+function module:RemoveWatchedAura(index)
+    local b = BuffSettings()
+    local w = b.watched[tonumber(index) or 0]
+    if not w then return false end
+    table.remove(b.watched, tonumber(index))
+    R:RequestRefresh()
+    return true, "Stopped watching " .. tostring(w.name or w.value) .. "."
+end
+
+function module:AddHiddenAura(text)
+    local b = BuffSettings()
+    local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if value == "" then return false, "Type a buff or debuff name or spell ID first." end
+    local id, name = ResolveAuraValue(value)
+    local token = id and tostring(id) or value:lower()
+    for _, v in ipairs(b.hiddenAuras) do
+        if tostring(v):lower() == token:lower() then return false, tostring(name or value) .. " is already hidden." end
+    end
+    b.hiddenAuras[#b.hiddenAuras + 1] = token
+    R:RequestRefresh()
+    return true, "Hidden on Buffs & Procs: " .. tostring(name or value) .. "."
+end
+
+function module:RemoveHiddenAura(index)
+    local b = BuffSettings()
+    local i = tonumber(index) or 0
+    if not b.hiddenAuras[i] then return false end
+    local v = b.hiddenAuras[i]
+    table.remove(b.hiddenAuras, i)
+    R:RequestRefresh()
+    local nm = tonumber(v) and U.SpellName(tonumber(v)) or tostring(v)
+    return true, "Shown again on Buffs & Procs: " .. tostring(nm) .. "."
+end
+
 function module:UpdateBuffs(test)
-    local cats = data.buffs
     for _, slot in ipairs(self.buffSlots) do slot._used = false end
     local idx = 0
-    local hiddenCats = WA.profile.buffs and WA.profile.buffs.hidden or {}
+    local bset = BuffSettings()
+    local hiddenCats = bset.hidden
+    local hiddenAuras = bset.hiddenAuras
     local collected = {}
     local seen = {}
     local catList = (data and data.buffs) or {}
     for _, cat in ipairs(catList) do
         if not hiddenCats[cat.key] then
             for _, aura in ipairs(GatherCategoryAuras(cat, test)) do
-                local key = U.Str(aura.name) or ("id:" .. tostring(aura.spellId))
-                if not seen[key] then
-                    seen[key] = true
-                    collected[#collected + 1] = aura
+                if not AuraBlocked(aura, hiddenAuras) then
+                    local key = U.Str(aura.name) or ("id:" .. tostring(aura.spellId))
+                    if not seen[key] then
+                        seen[key] = true
+                        collected[#collected + 1] = aura
+                    end
+                end
+            end
+        end
+    end
+    self._watchCats = self._watchCats or {}
+    for _, w in ipairs(bset.watched) do
+        local id = tonumber(w.value)
+        if not id then
+            local wname = w.name
+            if type(wname) ~= "string" or wname == "" then wname = tostring(w.value or ""):gsub("^name:", "") end
+            local kind = (w.kind == "debuff") and "debuff" or "buff"
+            for _, aura in ipairs(GatherWatchedName(wname, kind, test)) do
+                if not AuraBlocked(aura, hiddenAuras) then
+                    local key = U.Str(aura.name) or tostring(wname)
+                    if not seen[key] then
+                        seen[key] = true
+                        collected[#collected + 1] = aura
+                    end
+                end
+            end
+        elseif id then
+            local kind = (w.kind == "debuff") and "debuff" or "buff"
+            local cacheKey = kind .. ":" .. tostring(id)
+            local wcat = self._watchCats[cacheKey]
+            if not wcat then
+                wcat = {
+                    key = "watched_" .. cacheKey, label = "Watched",
+                    unit = (kind == "debuff") and "target" or "player",
+                    filter = (kind == "debuff") and "HARMFUL" or "HELPFUL",
+                    ids = { id }, max = 1,
+                }
+                self._watchCats[cacheKey] = wcat
+            end
+            for _, aura in ipairs(GatherCategoryAuras(wcat, test)) do
+                if not AuraBlocked(aura, hiddenAuras) then
+                    local key = U.Str(aura.name) or ("id:" .. tostring(aura.spellId))
+                    if not seen[key] then
+                        seen[key] = true
+                        collected[#collected + 1] = aura
+                    end
                 end
             end
         end
@@ -2246,6 +2534,7 @@ function module:UpdateItems(test)
         self._itemCacheDirty = false
     end
     local idx = 0
+    local clickDirty = false
     for _, entry in ipairs(self._itemCache) do
         if entry.show then
             idx = idx + 1
@@ -2258,6 +2547,8 @@ function module:UpdateItems(test)
                 slot.tooltipSpell = nil
                 slot.tooltipTitle = nil
                 slot.tooltipDesc = nil
+                local newClick = (entry.total > 0) and displayId or nil
+                if slot.clickItem ~= newClick then slot.clickItem = newClick; clickDirty = true end
                 R:SetSlotVisible(slot, true)
                 if entry.total > 0 then
                     slot.stack:SetText(ShortCount(entry.total))
@@ -2280,8 +2571,10 @@ function module:UpdateItems(test)
         local slot = self.itemSlots[i]
         R:SetSlotVisible(slot, false)
         slot.tooltipItem = nil
+        if slot.clickItem then slot.clickItem = nil; clickDirty = true end
     end
     LayoutRow(self.itemSlots, self.groups.consumables, "consumables")
+    if clickDirty and WA.Click then WA.Click:RequestRebuild() end
 end
 
 -- Resource bar ---------------------------------------------------------------
@@ -2458,8 +2751,9 @@ function module:UpdateAll()
     self.specKey = (not self.generic and self.classToken == "HUNTER" and specIndex == 3) and "survival" or "bm"
     self.specName = CurrentSpecName(specIndex)
     local druid = self.classToken == "DRUID"
-    local function ShowOrHide(slot, active, testNow)
-        local allowed = (not druid) or preview or self:DruidFormAllows(slot.name)
+    local function ShowOrHide(slot, active, testNow, useSpec)
+        local gateOk = (not useSpec) or (not slot.specs) or test or preview or slot.specs[specIndex] == true
+        local allowed = ((not druid) or preview or self:DruidFormAllows(slot.name)) and gateOk
         if active and allowed then
             UpdateSpellSlot(slot, testNow)
         else
@@ -2473,11 +2767,11 @@ function module:UpdateAll()
     local svVisible = mainGroup and self.specKey == "survival"
     for i, slot in ipairs(self.mainNormal) do
         slot.testIndex = i
-        ShowOrHide(slot, normalVisible, test)
+        ShowOrHide(slot, normalVisible, test, true)
     end
     for i, slot in ipairs(self.mainSurvival) do
         slot.testIndex = i
-        ShowOrHide(slot, svVisible, test)
+        ShowOrHide(slot, svVisible, test, true)
     end
     LayoutRow(self.mainNormal, self.groups.main, "main")
     if svVisible then
@@ -2498,6 +2792,21 @@ function module:UpdateAll()
         if aspGroup and specOk then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
     end
     LayoutRow(self.aspectSlots, self.groups.aspects, "aspects")
+
+    local totemGroup = GroupEnabled("totems") and self.classToken == "SHAMAN"
+    for i, slot in ipairs(self.totemSlots or {}) do
+        slot.testIndex = i
+        local specOk = (not slot.specs) or test or preview or slot.specs[specIndex] == true
+        if totemGroup and specOk then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
+    end
+    LayoutRow(self.totemSlots or {}, self.groups.totems, "totems")
+    if not totemGroup then
+        if self.groups.totems:IsShown() then self.groups.totems:Hide() end
+        WA.Anchors:SetBounds("totems", 24, 24)
+    elseif not self.groups.totems:IsShown() then
+        self.groups.totems:Show()
+        WA.Anchors:SetGroupEnabled("totems", true)
+    end
 
     if GroupEnabled("consumables") then
         self.groups.consumables:Show()
@@ -2575,6 +2884,7 @@ function module:UpdateAll()
     else
         self.groups.pet:Hide()
         WA.Anchors:SetBounds("pet", 24, 24)
+        self:ShowPetActions(false)
         if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
     end
 
@@ -2636,7 +2946,7 @@ function module:Disable()
     if self.cast then self.cast.active = false; self.cast.box:Hide() end
     if self.targetCast then self.targetCast.active = false; self.targetCast.box:Hide() end
     if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
-    for _, list in ipairs({ self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {} }) do
+    for _, list in ipairs({ self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {}, self.totemSlots or {} }) do
         for _, slot in ipairs(list) do R:SetSlotProcGlow(slot, false) end
     end
     self.overlaySpells = nil
@@ -2673,10 +2983,11 @@ end
 
 function module:SetGroupEnabled(key, on)
     WA.profile.groups[key] = on == true
-    WA.Anchors:SetGroupEnabled(key, on == true)
+    local effective = on == true and (key ~= "totems" or self.classToken == "SHAMAN")
+    WA.Anchors:SetGroupEnabled(key, effective)
     local grp = self.groups and self.groups[key]
     if grp then
-        if on == true and self.enabled then grp:Show() else grp:Hide() end
+        if effective and self.enabled then grp:Show() else grp:Hide() end
     end
     R:RequestRefresh()
     if R.RefreshNow then R:RefreshNow() end
@@ -2814,6 +3125,9 @@ local function RenderOverview(page, width)
         { key = "procglow", title = "Spell Activation Overlay", desc = "Spell alert icons near your character, glowing action buttons and HUD proc glow." },
         { key = "buffs", title = "Buffs & Procs", desc = module.generic and "Player and pet buffs and procs." or "Class buffs and procs, consumables, enchants, racials and trinkets." },
     }
+    if module.classToken == "SHAMAN" then
+        table.insert(groups, 4, { key = "totems", title = "Totem Bar", desc = "Shaman totem spells you know, one icon per totem type. Mana Tide Totem shows for Restoration." })
+    end
     local cardH = rowH * #groups + 12
     local card = Card(page, y, cardH, M.card, width)
     for i, g in ipairs(groups) do
@@ -2948,6 +3262,9 @@ local function RenderLayout(page, width)
         { key = "buffs", title = "Buffs & Procs" },
         { key = "consumables", title = "Items & Consumables" },
     }
+    if module.classToken == "SHAMAN" then
+        table.insert(barDirs, 4, { key = "totems", title = "Totem Bar" })
+    end
     local dirRowH = 58
     local dirCard = Card(page, y, dirRowH * #barDirs + 12, M.card, width)
     for i, d in ipairs(barDirs) do
@@ -2991,6 +3308,9 @@ local function RenderLayout(page, width)
         { key = "procglow", title = "Spell Activation Overlay", desc = "Spell alert icons, action button glow and HUD proc glow. The overlay widget has its own anchor." },
         { key = "buffs", title = "Buffs & Procs", desc = "Buff categories, including consumables and items." },
     }
+    if module.classToken == "SHAMAN" then
+        table.insert(groupDefs, 4, { key = "totems", title = "Totem Bar", desc = "Shaman totem spells, one icon per totem type." })
+    end
     y = Heading(page, y, "Groups", "Visible groups", "Disabled groups stay configured but hide from the HUD and edit mode.", width)
     local groupRowH = 62
     local groupCard = Card(page, y, groupRowH * #groupDefs + 12, M.card, width)
@@ -3022,6 +3342,79 @@ local function RenderLayout(page, width)
         end
         y = y + buffRowH * #buffDefs + 12 + 8
     end
+
+    local bstate = BuffSettings()
+    local function MakeInput(parent, left, top, w)
+        local eb = CreateFrame("EditBox", nil, parent)
+        eb:SetSize(w, 28)
+        eb:SetPoint("TOPLEFT", left, top)
+        eb:SetAutoFocus(false)
+        eb:SetFont(M.fonts.body, 12, "")
+        eb:SetTextColor(W.Color(C.text))
+        eb:SetTextInsets(10, 10, 0, 0)
+        eb:SetMaxLetters(60)
+        local ebg = eb:CreateTexture(nil, "BACKGROUND")
+        ebg:SetAllPoints(eb)
+        ebg:SetTexture(M.pillSoft)
+        W.Slice(ebg, 10)
+        eb:SetText("")
+        return eb
+    end
+
+    y = Heading(page, y, "Custom auras", "Watched buffs & debuffs", "Track any buff on you or debuff on your target, even when it is not in your class pack. Add it by spell name or spell ID, then pick buff or debuff.", width)
+    local watchCardH = 66 + #bstate.watched * 34
+    local watchCard = Card(page, y, watchCardH, M.card, width)
+    local watchEb = MakeInput(watchCard, 18, -14, 330)
+    local function submitWatch(kind)
+        local ok, msg = module:AddWatchedAura(watchEb:GetText() or "", kind)
+        WA:Print(msg)
+        if ok and WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+    end
+    watchEb:SetScript("OnEnterPressed", function() submitWatch("buff") end)
+    watchEb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local watchBuffBtn = W.Button(watchCard, "Watch as buff", { primary = true, width = 124, height = 28, fontSize = 11, onClick = function() submitWatch("buff") end })
+    watchBuffBtn:SetPoint("LEFT", watchEb, "RIGHT", 8, 0)
+    local watchDebuffBtn = W.Button(watchCard, "Watch as debuff", { width = 132, height = 28, fontSize = 11, onClick = function() submitWatch("debuff") end })
+    watchDebuffBtn:SetPoint("LEFT", watchBuffBtn, "RIGHT", 8, 0)
+    for i, w in ipairs(bstate.watched) do
+        local rowTop = -52 - (i - 1) * 34
+        local txt = W.FS(watchCard, "body", 12, C.text, (w.kind == "debuff" and "Target debuff: " or "Player buff: ") .. tostring(w.name or w.value))
+        txt:SetPoint("TOPLEFT", 22, rowTop - 6)
+        local rm = W.Button(watchCard, "Remove", { width = 84, height = 24, fontSize = 11, danger = true, onClick = function()
+            local ok, msg = module:RemoveWatchedAura(i)
+            WA:Print(msg)
+            if ok and WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end })
+        rm:SetPoint("TOPRIGHT", -18, rowTop)
+    end
+    y = y + watchCardH + 16
+
+    y = Heading(page, y, "Custom auras", "Hide single auras", "Hide one buff or debuff by name or spell ID without hiding its whole category. Works on the Buffs & Procs bar.", width)
+    local hideCardH = 66 + #bstate.hiddenAuras * 34
+    local hideCard = Card(page, y, hideCardH, M.card, width)
+    local hideEb = MakeInput(hideCard, 18, -14, 330)
+    local function submitHide()
+        local ok, msg = module:AddHiddenAura(hideEb:GetText() or "")
+        WA:Print(msg)
+        if ok then hideEb:SetText(""); hideEb:ClearFocus(); if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end end
+    end
+    hideEb:SetScript("OnEnterPressed", function() submitHide() end)
+    hideEb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local hideBtn = W.Button(hideCard, "Hide aura", { primary = true, width = 110, height = 28, fontSize = 12, onClick = submitHide })
+    hideBtn:SetPoint("LEFT", hideEb, "RIGHT", 8, 0)
+    for i, v in ipairs(bstate.hiddenAuras) do
+        local rowTop = -52 - (i - 1) * 34
+        local shown = tonumber(v) and (U.SpellName(tonumber(v)) or tostring(v)) or tostring(v)
+        local txt = W.FS(hideCard, "body", 12, C.text, "Hidden: " .. tostring(shown))
+        txt:SetPoint("TOPLEFT", 22, rowTop - 6)
+        local rm = W.Button(hideCard, "Show again", { width = 96, height = 24, fontSize = 11, onClick = function()
+            local ok, msg = module:RemoveHiddenAura(i)
+            WA:Print(msg)
+            if ok and WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end })
+        rm:SetPoint("TOPRIGHT", -18, rowTop)
+    end
+    y = y + hideCardH + 12
     return y
 end
 
@@ -3058,13 +3451,18 @@ local function RenderClick(page, width)
         { key = "cooldown", title = "Cooldown Bar clicks", desc = "Cast utility abilities such as Feign Death and traps by clicking." },
         { key = "aspects", title = StanceInfo().label .. " clicks", desc = "Switch stances, forms, aspects or armor by clicking their icons." },
         { key = "ranged", title = "Ranged Bar clicks", desc = module.classToken == "HUNTER" and "Click Auto Shot to toggle ranged auto attack." or "Click Shoot to toggle wand auto attack." },
+        { key = "consumables", title = "Item clicks", desc = "Use potions, bandages, conjured items and other consumables by clicking their icons." },
+        { key = "pet", title = "Pet action clicks", desc = "Command your pet: Attack, Follow, Stay or Passive on the Pet Info bar." },
     }
+    if module.classToken == "SHAMAN" then
+        clickRows[#clickRows + 1] = { key = "totems", title = "Totem Bar clicks", desc = "Cast totems by clicking their icons." }
+    end
     local clickCard = Card(page, y, #clickRows * 64 + 12, M.card, width)
     for i, def in ipairs(clickRows) do
         local r = W.ToggleRow(clickCard, {
             width = width - 28, height = 64,
             title = def.title, desc = def.desc,
-            on = WA.profile.click[def.key] == true,
+            on = WA.profile.click[def.key] ~= false,
             onChange = function(on)
                 WA.profile.click[def.key] = on
                 if WA.Click then WA.Click:Refresh() end
@@ -3221,7 +3619,11 @@ local function RenderBars(page, width)
 
     local variant = module.specKey or "bm"
 
+    local editGroups = {}
     for _, key in ipairs(EDIT_GROUPS) do
+        if key ~= "totems" or module.classToken == "SHAMAN" then editGroups[#editGroups + 1] = key end
+    end
+    for _, key in ipairs(editGroups) do
         local edits = Edits(key)
         local byName, names = {}, {}
         for _, def in ipairs(module:BaseDefs(key, variant)) do
@@ -3404,7 +3806,7 @@ end
 
 function module:ScreenshownCount(key)
     local n = 0
-    local lists = { main = (module.specKey == "survival") and module.mainSurvival or module.mainNormal, cooldown = module.cooldownSlots, aspects = module.aspectSlots, ranged = module.rangedSlots }
+    local lists = { main = (module.specKey == "survival") and module.mainSurvival or module.mainNormal, cooldown = module.cooldownSlots, aspects = module.aspectSlots, totems = module.totemSlots, ranged = module.rangedSlots }
     for _, slot in ipairs(lists[key] or {}) do
         if slot.shown then n = n + 1 end
     end

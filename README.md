@@ -1,19 +1,20 @@
 # WildAuras
 
-> **[Download WildAuras 0.1.3 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.3/WildAuras-0.1.3.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.3))
+> **[Download WildAuras 0.2.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.2.0/WildAuras-0.2.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.2.0))
 
-**Latest stable release: 0.1.3 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.2.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers and raid tools, plus a bundled Spell Activation Overlay.
 
 ## Features
 
-- **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards. Paladin seals, Shaman weapon imbues and active totem effects, Rogue poisons and spec-specific stance slots are included.
-- **Click-to-cast:** Click the HUD buttons to cast. Turn it on or off in the window or on the minimap button.
+- **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards. Paladin blessings, seals and hands, Shaman totem bar, weapon imbues and active totem effects, Rogue poisons and spec-specific stance slots are included. Main bars filter by specialization for all 9 classes.
+- **Click-to-cast:** Click the HUD buttons to cast. Main, cooldown, stance, ranged and Shaman totem bars cast spells. Item icons use consumables. Pet Info has Attack, Follow, Stay and Passive pet action buttons. Turn click-to-cast on or off in the window or on the minimap button.
 - **Raid Reminder:** One all-in-one reminder with two icons: your stance or self-buff, and Hunter's Mark. It shows in combat, in encounters, and in test and edit mode.
-- **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker, kick rotation, Innervate and Power Infusion requests, and taunt alerts. Open the Raid Tools menu and use the Extras buttons: Announce cooldown, Kick rotation, Ask for Innervate, Ask for Power Infusion and Test taunt alert.
+- **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker with automatic announce for your long cooldowns, kick rotation with automatic advance on interrupts, buff requests (Innervate, Power Infusion, Mana Tide, Soulstone, Rebirth, Blessing of Protection, Blessing of Freedom) with replies and sounds, taunt alerts and target swap warnings. Open the Raid Tools menu and use the Extras buttons.
 - **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
-- **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss.
+- **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
+- **Buffs & Procs extras:** Watch any buff on you or debuff on your target by name or spell ID. Hide single auras by name or spell ID without hiding a whole category.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
 - **Edit mode:** Move every group and snap it to a grid. Sounds are muted in edit mode. Test mode shows sample icons for every group.
 - **Minimap button:** Left click opens settings, right click turns click-to-cast on or off. Hold the left mouse button and drag it around the minimap ring. The minimap buttons group of EllesmereUI also picks it up. You can also open WildAuras from the add-on list at the minimap.
@@ -22,8 +23,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.1.3](https://github.com/uncle-bone/WildAuras/releases/download/v0.1.3/WildAuras-0.1.3.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.1.3)
+- [WildAuras 0.2.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.2.0/WildAuras-0.2.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.2.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -42,8 +43,10 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 | `/wa rt kick <name1> <name2> ...` | set the kick rotation |
 | `/wa rt kicknext` | move to the next player in the kick rotation |
 | `/wa rt kickreset` / `kickclear` | reset or clear the kick rotation |
-| `/wa rt req innervate` or `/wa rt req pi` | ask the group for Innervate or Power Infusion |
+| `/wa rt req innervate` / `pi` / `manatide` / `soulstone` / `rebirth` / `bop` / `freedom` | ask the group for a buff |
+| `/wa rt reply [kind]` | tell the group you can give that buff |
 | `/wa rt taunttest` | show a sample taunt alert in the RAID REQUESTS banner |
+| `/wa rt cd <spellID>` | announce a cooldown manually (long class cooldowns also announce automatically) |
 | `/wa reset` | reset settings and window position |
 | `/wa debug` | print diagnostic lines in chat |
 
@@ -52,6 +55,17 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.2.0
+
+- Spec-specific main bars for all 9 classes: each main bar shows the abilities for your current specialization (for example Arms shows Mortal Strike, Fury shows Bloodthirst, Protection shows Shield Slam). Shared abilities stay visible.
+- Shaman Totem Bar: 13 totem icons (Earthbind, Stoneclaw, Stoneskin, Strength of Earth, Healing Stream, Mana Spring, Disease Cleansing, Tremor, Grounding, Windfury, Grace of Air, Mana Tide, Searing). Mana Tide Totem shows for Restoration only. The bar has its own anchor, direction option and click-to-cast switch.
+- Dungeon timed bars: 52 abilities on 26 dungeon bosses now have timed bars with first times, repeat times or both, plus a 2 s prewarn. The other dungeon abilities keep cast alerts.
+- Class extras: Paladin Auras, Seals & Blessings Bar with self blessings (Might, Wisdom, Kings, Light, Sacrifice), Blessing of Sacrifice and Hand of Sacrifice on the cooldown bar, and more spec-gated stances and abilities (Blessing of Light, Soul Link, Molten Armor, Moonkin Form). Priest Fade stays visible for every spec.
+- Buffs & Procs: add custom watched buffs (on you) and debuffs (on your target) by any spell name or spell ID, even spells outside your class pack. Hide single auras by name or spell ID without hiding the whole category. New controls are on the Class HUD page.
+- Raid Tools extras: auto-announce your cooldowns of 60 s or more, auto-advance the kick rotation when your target is interrupted, ask for Mana Tide, Soulstone or Rebirth, reply that you can give a requested buff, request and reply sounds, and target swap warnings. New switches are on the Raid Extras page. New command: `/wa rt reply [kind]`.
+- Click-to-cast: item icons click-use consumables, and the Pet Info bar has Attack, Follow, Stay and Passive pet action buttons. Shaman totems are clickable too.
+- Package checks passed; live in-game behavior was not tested.
 
 ## What's new in 0.1.3
 

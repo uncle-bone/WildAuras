@@ -66,12 +66,13 @@ WA.Colors = {
     white = { 1, 1, 1 },
 }
 
-WA.GROUPS = { "main", "buffs", "cooldown", "aspects", "consumables", "ranged", "melee", "resource", "cast", "targetcast", "pet" }
+WA.GROUPS = { "main", "buffs", "cooldown", "aspects", "totems", "consumables", "ranged", "melee", "resource", "cast", "targetcast", "pet" }
 WA.GROUP_LABELS = {
     main = "Main Bar",
     cooldown = "Cooldown Bar",
     buffs = "Buffs & Procs",
     aspects = "Stances & Auras",
+    totems = "Totem Bar",
     consumables = "Items & Consumables",
     ranged = "Ranged Swing Timer",
     melee = "Melee Swing Timer",
@@ -101,6 +102,7 @@ local function DefaultProfile()
             buffs = { x = 0, y = 190 },
             cooldown = { x = 0, y = 80 },
             aspects = { x = 0, y = 228 },
+            totems = { x = 0, y = 272 },
             consumables = { x = 0, y = -134 },
             ranged = { x = 0, y = -8 },
             melee = { x = 0, y = 158 },
@@ -132,8 +134,8 @@ local function DefaultProfile()
             pet = { x = 0, y = 268 },
             saowidget = { x = 0, y = 0 },
         },
-        groups = { main = true, buffs = true, cooldown = true, aspects = true, consumables = true, ranged = true, melee = true, resource = true, cast = true, targetcast = true, pet = true, procglow = true },
-        click = { enabled = false, main = true, cooldown = true, aspects = true, ranged = true },
+        groups = { main = true, buffs = true, cooldown = true, aspects = true, totems = true, consumables = true, ranged = true, melee = true, resource = true, cast = true, targetcast = true, pet = true, procglow = true },
+        click = { enabled = false, main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true },
         bars = {},
         raid = { enabled = true, timers = true, alerts = true, prewarns = true, sounds = true, audioSet = 1, test = false, bosses = {} },
         pull = { enabled = true, sounds = true },
@@ -147,10 +149,11 @@ local function DefaultProfile()
             packReminder = true, packWarn = true, packCircle = true,
             packIcons = true, packLargeIcons = true, packCoTank = true,
             packCooldowns = true, packKick = true, packRequests = true, packTaunt = true,
+            autoCooldowns = true, autoKick = true, targetSwap = true, requestSound = true,
             kickOrder = {}, kickIndex = 1,
             announceRole = false,
         },
-        buffs = { hidden = {} },
+        buffs = { hidden = {}, hiddenAuras = {}, watched = {} },
         barText = {
             cast = { show = true, color = { 1, 1, 1 } },
             resource = { show = true, color = { 1, 1, 1 } },

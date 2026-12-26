@@ -1,7 +1,7 @@
 -- WildAuras - dungeon packs built from the Forever dungeon journal.
 -- Each boss has cast-triggered ability alerts and a pull tip. Extra alerts
--- fill coverage from reference boss modules. No verified
--- dungeon timelines were found, so these packs do not guess countdowns.
+-- fill coverage from reference boss modules. Where reference boss modules give timings, abilities also get timed bars,
+-- prewarns and repeat times; the rest alert on cast.
 local _, WA = ...
 local D = WA.RaidData
 if not D then return end
@@ -14,7 +14,7 @@ end
 addPack({
     key = "hallofthanes", name = "Hall of Thanes", short = "Hall of Thanes", zone = 3065, map = 3065,
     aliases = { "Hall of Thanes", "Dun Morogh" },
-    desc = "4 bosses in Hall of Thanes. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "4 bosses in Hall of Thanes. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "hallofthanes_Faldrim_Anvilmar", name = "Faldrim Anvilmar", npc = "261306",
@@ -56,7 +56,7 @@ addPack({
 addPack({
     key = "ragefire", name = "Ragefire Chasm", short = "Ragefire Chasm", zone = 389, map = 389,
     aliases = { "Ragefire Chasm", "Orgrimmar" },
-    desc = "4 bosses in Ragefire Chasm. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "4 bosses in Ragefire Chasm. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "ragefire_Oggleflint", name = "Oggleflint", npc = "11517",
@@ -95,7 +95,7 @@ addPack({
 addPack({
     key = "lordaeron", name = "Ruins of Lordaeron", short = "Ruins of Lordaeron", zone = 2999, map = 2999,
     aliases = { "Ruins of Lordaeron", "Tirisfal Glades" },
-    desc = "7 bosses in Ruins of Lordaeron. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "7 bosses in Ruins of Lordaeron. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "lordaeron_Witherfang", name = "Witherfang", npc = "250483",
@@ -158,7 +158,7 @@ addPack({
 addPack({
     key = "wailing", name = "Wailing Caverns", short = "Wailing Caverns", zone = 43, map = 43,
     aliases = { "Wailing Caverns", "The Barrens" },
-    desc = "9 bosses in Wailing Caverns. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "9 bosses in Wailing Caverns. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "wailing_Lady_Anacondra", name = "Lady Anacondra", npc = "3671",
@@ -249,7 +249,7 @@ addPack({
 addPack({
     key = "deadmines", name = "The Deadmines", short = "The Deadmines", zone = 36, map = 36,
     aliases = { "The Deadmines", "Westfall" },
-    desc = "9 bosses in The Deadmines. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "9 bosses in The Deadmines. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "deadmines_Rhahk_Zor", name = "Rhahk'Zor", npc = "644",
@@ -331,7 +331,7 @@ addPack({
 addPack({
     key = "shadowfang", name = "Shadowfang Keep", short = "Shadowfang Keep", zone = 33, map = 33,
     aliases = { "Shadowfang Keep", "Silverpine Forest" },
-    desc = "11 bosses in Shadowfang Keep. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "11 bosses in Shadowfang Keep. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "shadowfang_Rethilgore", name = "Rethilgore", npc = "3914",
@@ -424,7 +424,7 @@ addPack({
 addPack({
     key = "blackfathom", name = "Blackfathom Deeps", short = "Blackfathom Deeps", zone = 48, map = 48,
     aliases = { "Blackfathom Deeps", "Ashenvale" },
-    desc = "8 bosses in Blackfathom Deeps. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "8 bosses in Blackfathom Deeps. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "blackfathom_Ghamoo_ra", name = "Ghamoo-ra", npc = "4887",
@@ -497,7 +497,7 @@ addPack({
 addPack({
     key = "excavation", name = "Excavation Site: Wetlands", short = "Excavation Site: Wetlands", zone = 2998, map = 2998,
     aliases = { "Excavation Site: Wetlands", "Wetlands" },
-    desc = "3 bosses in Excavation Site: Wetlands. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "3 bosses in Excavation Site: Wetlands. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "excavation_Saltspine", name = "Saltspine", npc = "260322",
@@ -534,7 +534,7 @@ addPack({
 addPack({
     key = "stockade", name = "The Stockade", short = "The Stockade", zone = 34, map = 34,
     aliases = { "The Stockade", "Stormwind City" },
-    desc = "5 bosses in The Stockade. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "5 bosses in The Stockade. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "stockade_Kam_Deepfury", name = "Kam Deepfury", npc = "1666",
@@ -582,7 +582,7 @@ addPack({
 addPack({
     key = "dalaran", name = "City of Dalaran", short = "City of Dalaran", zone = 2959, map = 2959,
     aliases = { "City of Dalaran", "Alterac Mountains" },
-    desc = "8 bosses in City of Dalaran. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "8 bosses in City of Dalaran. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dalaran_Atrexis_the_Grave_Knight", name = "Atrexis the Grave Knight", npc = "247126",
@@ -666,7 +666,7 @@ addPack({
 addPack({
     key = "gnomeregan", name = "Gnomeregan", short = "Gnomeregan", zone = 90, map = 90,
     aliases = { "Gnomeregan", "Dun Morogh" },
-    desc = "7 bosses in Gnomeregan. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "7 bosses in Gnomeregan. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "gnomeregan_Techbot", name = "Techbot", npc = "6231",
@@ -732,7 +732,7 @@ addPack({
 addPack({
     key = "kraul", name = "Razorfen Kraul", short = "Razorfen Kraul", zone = 47, map = 47,
     aliases = { "Razorfen Kraul", "The Barrens" },
-    desc = "9 bosses in Razorfen Kraul. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "9 bosses in Razorfen Kraul. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "kraul_Aggem_Thorncurse", name = "Aggem Thorncurse", npc = "4424",
@@ -818,7 +818,7 @@ addPack({
 addPack({
     key = "sm_graveyard", name = "Graveyard", short = "Graveyard", zone = 189, map = 189,
     aliases = { "Graveyard", "Scarlet Monastery" },
-    desc = "5 bosses in Graveyard. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "5 bosses in Graveyard. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_graveyard_Interrogator_Vishas", name = "Interrogator Vishas", npc = "3983",
@@ -869,7 +869,7 @@ addPack({
 addPack({
     key = "sm_library", name = "Library", short = "Library", zone = 189, map = 189,
     aliases = { "Library", "Scarlet Monastery" },
-    desc = "2 bosses in Library. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "2 bosses in Library. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_library_Houndmaster_Loksey", name = "Houndmaster Loksey", npc = "3974",
@@ -897,7 +897,7 @@ addPack({
 addPack({
     key = "sm_armory", name = "Armory", short = "Armory", zone = 189, map = 189,
     aliases = { "Armory", "Scarlet Monastery" },
-    desc = "1 bosses in Armory. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "1 bosses in Armory. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_armory_Herod", name = "Herod", npc = "3975",
@@ -915,7 +915,7 @@ addPack({
 addPack({
     key = "downs", name = "Razorfen Downs", short = "Razorfen Downs", zone = 129, map = 129,
     aliases = { "Razorfen Downs", "The Barrens" },
-    desc = "6 bosses in Razorfen Downs. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "6 bosses in Razorfen Downs. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "downs_Tuten_kash", name = "Tuten'kash", npc = "7355",
@@ -982,7 +982,7 @@ addPack({
 addPack({
     key = "sm_cathedral", name = "Cathedral", short = "Cathedral", zone = 189, map = 189,
     aliases = { "Cathedral", "Scarlet Monastery" },
-    desc = "3 bosses in Cathedral. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "3 bosses in Cathedral. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_cathedral_High_Inquisitor_Fairbanks", name = "High Inquisitor Fairbanks", npc = "4542",
@@ -1025,7 +1025,7 @@ addPack({
 addPack({
     key = "drowned", name = "The Drowned City", short = "The Drowned City", zone = 2970, map = 2970,
     aliases = { "The Drowned City", "Stranglethorn Vale" },
-    desc = "10 bosses in The Drowned City. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "10 bosses in The Drowned City. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "drowned_Zul_Alai", name = "Zul'Alai", npc = "258905",
@@ -1122,7 +1122,7 @@ addPack({
 addPack({
     key = "uldaman", name = "Uldaman", short = "Uldaman", zone = 70, map = 70,
     aliases = { "Uldaman", "Badlands" },
-    desc = "10 bosses in Uldaman. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "10 bosses in Uldaman. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "uldaman_Eric__The_Swift_", name = "Eric \"The Swift\"", npc = "6907",
@@ -1221,13 +1221,13 @@ addPack({
 addPack({
     key = "zulfarrak", name = "Zul'Farrak", short = "Zul'Farrak", zone = 209, map = 209,
     aliases = { "Zul'Farrak", "Tanaris" },
-    desc = "14 bosses in Zul'Farrak. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "14 bosses in Zul'Farrak. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "zulfarrak_Theka_the_Martyr", name = "Theka the Martyr", npc = "7272",
             aliases = { "Theka the Martyr" },
             timers = {
-                { key = "spell_8600", spellNameID = 8600, ids = { 8600 }, noAuto = true, triggerOn = { 8600 }, cast = 1.5, kind = "warn" },
+                { key = "spell_8600", first = 11.2, spellNameID = 8600, ids = { 8600 }, triggerOn = { 8600 }, cast = 1.5, kind = "warn", cd = 8.5, pw = 2 },
                 { key = "spell_15654", spellNameID = 15654, ids = { 15654 }, noAuto = true, triggerOn = { 15654 }, cast = 1.5, kind = "warn" },
                 { key = "spell_17228", spellNameID = 17228, ids = { 17228 }, noAuto = true, triggerOn = { 17228 }, cast = 1.5, kind = "warn" },
             },
@@ -1246,22 +1246,22 @@ addPack({
             aliases = { "Witch Doctor Zum'rah" },
             tip = "Clear the nearby graves before the pull. Kill the ward as soon as it appears.",
             timers = {
-                { key = "spell_11086", spellNameID = 11086, ids = { 11086 }, noAuto = true, triggerOn = { 11086 }, cast = 1.5, kind = "warn" },
+                { key = "spell_11086", first = 14.2, spellNameID = 11086, ids = { 11086 }, triggerOn = { 11086 }, cast = 1.5, kind = "warn", cd = 10.9, pw = 2 },
                 { key = "spell_12491", spellNameID = 12491, ids = { 12491 }, noAuto = true, triggerOn = { 12491 }, cast = 1.5, kind = "warn" },
                 { key = "spell_15245", spellNameID = 15245, ids = { 15245 }, noAuto = true, triggerOn = { 15245 }, cast = 1.5, kind = "warn" },
                 { key = "spell_12739", spellNameID = 12739, ids = { 12739 }, noAuto = true, triggerOn = { 12739 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15982", spellNameID = 15982, ids = { 15982 }, noAuto = true, triggerOn = { 15982 }, cast = 1.5, kind = "warn" },
-                { key = "spell_17228", spellNameID = 17228, ids = { 17228 }, noAuto = true, triggerOn = { 17228 }, cast = 1.5, kind = "warn" },
+                { key = "spell_15982", spellNameID = 15982, ids = { 15982 }, noAuto = true, triggerOn = { 15982 }, cast = 1.5, kind = "warn", cd = 10.4, pw = 2 },
+                { key = "spell_17228", first = 6.9, spellNameID = 17228, ids = { 17228 }, triggerOn = { 17228 }, cast = 1.5, kind = "warn", cd = 18.2, pw = 2 },
             },
         },
         {
             key = "zulfarrak_Nekrum_Gutchewer", name = "Nekrum Gutchewer", npc = "7796",
             aliases = { "Nekrum Gutchewer" },
             timers = {
-                { key = "spell_8600", spellNameID = 8600, ids = { 8600 }, noAuto = true, triggerOn = { 8600 }, cast = 1.5, kind = "warn" },
-                { key = "spell_8362", spellNameID = 8362, ids = { 8362 }, noAuto = true, triggerOn = { 8362 }, cast = 1.5, kind = "warn" },
-                { key = "spell_12039", spellNameID = 12039, ids = { 12039 }, noAuto = true, triggerOn = { 12039 }, cast = 1.5, kind = "warn" },
-                { key = "spell_13704", spellNameID = 13704, ids = { 13704 }, noAuto = true, triggerOn = { 13704 }, cast = 1.5, kind = "warn" },
+                { key = "spell_8600", first = 6.1, spellNameID = 8600, ids = { 8600 }, triggerOn = { 8600 }, cast = 1.5, kind = "warn", cd = 13.4, pw = 2 },
+                { key = "spell_8362", spellNameID = 8362, ids = { 8362 }, noAuto = true, triggerOn = { 8362 }, cast = 1.5, kind = "warn", cd = 19.9, pw = 2 },
+                { key = "spell_12039", spellNameID = 12039, ids = { 12039 }, noAuto = true, triggerOn = { 12039 }, cast = 1.5, kind = "warn", cd = 10.3, pw = 2 },
+                { key = "spell_13704", first = 17.0, spellNameID = 13704, ids = { 13704 }, triggerOn = { 13704 }, cast = 1.5, kind = "warn", cd = 27.9, pw = 2 },
             },
         },
         {
@@ -1307,14 +1307,14 @@ addPack({
                 { key = "spell_11895", spellNameID = 11895, ids = { 11895 }, noAuto = true, triggerOn = { 11895 }, cast = 1.5, kind = "warn" },
                 { key = "spell_2860", spellNameID = 2860, ids = { 2860 }, noAuto = true, triggerOn = { 2860 }, cast = 1.5, kind = "warn" },
                 { key = "spell_10413", spellNameID = 10413, ids = { 10413 }, noAuto = true, triggerOn = { 10413 }, cast = 1.5, kind = "warn" },
-                { key = "spell_11899", spellNameID = 11899, ids = { 11899 }, noAuto = true, triggerOn = { 11899 }, cast = 1.5, kind = "warn" },
-                { key = "spell_8376", spellNameID = 8376, ids = { 8376 }, noAuto = true, triggerOn = { 8376 }, cast = 1.5, kind = "warn" },
+                { key = "spell_11899", first = 12.3, spellNameID = 11899, ids = { 11899 }, triggerOn = { 11899 }, cast = 1.5, kind = "warn", cd = 34.0, pw = 2 },
+                { key = "spell_8376", first = 9.7, spellNameID = 8376, ids = { 8376 }, triggerOn = { 8376 }, cast = 1.5, kind = "warn", cd = 29.1, pw = 2 },
                 { key = "spell_11894", spellNameID = 11894, ids = { 11894 }, noAuto = true, triggerOn = { 11894 }, cast = 1.5, kind = "warn" },
                 { key = "spell_4971", spellNameID = 4971, ids = { 4971 }, noAuto = true, triggerOn = { 4971 }, cast = 1.5, kind = "warn" },
                 { key = "spell_11020", spellNameID = 11020, ids = { 11020 }, noAuto = true, triggerOn = { 11020 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15501", spellNameID = 15501, ids = { 15501 }, noAuto = true, triggerOn = { 15501 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15982", spellNameID = 15982, ids = { 15982 }, noAuto = true, triggerOn = { 15982 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16006", spellNameID = 16006, ids = { 16006 }, noAuto = true, triggerOn = { 16006 }, cast = 1.5, kind = "warn" },
+                { key = "spell_15501", first = 15.5, spellNameID = 15501, ids = { 15501 }, triggerOn = { 15501 }, cast = 1.5, kind = "warn", cd = 10.9, pw = 2 },
+                { key = "spell_15982", spellNameID = 15982, ids = { 15982 }, noAuto = true, triggerOn = { 15982 }, cast = 1.5, kind = "warn", cd = 23.1, pw = 2 },
+                { key = "spell_16006", first = 11.9, spellNameID = 16006, ids = { 16006 }, triggerOn = { 16006 }, cast = 1.5, kind = "warn", cd = 21.9, pw = 2 },
             },
         },
         {
@@ -1326,7 +1326,7 @@ addPack({
                 { key = "spell_11086", spellNameID = 11086, ids = { 11086 }, noAuto = true, triggerOn = { 11086 }, cast = 1.5, kind = "warn" },
                 { key = "spell_12739", spellNameID = 12739, ids = { 12739 }, noAuto = true, triggerOn = { 12739 }, cast = 1.5, kind = "warn" },
                 { key = "spell_15245", spellNameID = 15245, ids = { 15245 }, noAuto = true, triggerOn = { 15245 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15982", spellNameID = 15982, ids = { 15982 }, noAuto = true, triggerOn = { 15982 }, cast = 1.5, kind = "warn" },
+                { key = "spell_15982", spellNameID = 15982, ids = { 15982 }, noAuto = true, triggerOn = { 15982 }, cast = 1.5, kind = "warn", cd = 10.4, pw = 2 },
             },
         },
         {
@@ -1371,7 +1371,7 @@ addPack({
 addPack({
     key = "kroldok", name = "Krol'dok Stronghold", short = "Krol'dok Stronghold", zone = 3039, map = 3039,
     aliases = { "Krol'dok Stronghold", "Riverglades" },
-    desc = "8 bosses in Krol'dok Stronghold. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "8 bosses in Krol'dok Stronghold. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "kroldok_Slavecrusher_Grox", name = "Slavecrusher Grox", npc = "258966",
@@ -1456,7 +1456,7 @@ addPack({
 addPack({
     key = "maraudon", name = "Maraudon", short = "Maraudon", zone = 349, map = 349,
     aliases = { "Maraudon", "Desolace" },
-    desc = "11 bosses in Maraudon. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "11 bosses in Maraudon. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "maraudon_Noxxion", name = "Noxxion", npc = "13282",
@@ -1569,7 +1569,7 @@ addPack({
 addPack({
     key = "alcaz", name = "Alcaz Prison", short = "Alcaz Prison", zone = 2994, map = 2994,
     aliases = { "Alcaz Prison", "Dustwallow Marsh" },
-    desc = "5 bosses in Alcaz Prison. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "5 bosses in Alcaz Prison. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "alcaz_Overseer_Wrex", name = "Overseer Wrex", npc = "255391",
@@ -1625,7 +1625,7 @@ addPack({
 addPack({
     key = "sunken", name = "Sunken Temple", short = "Sunken Temple", zone = 109, map = 109,
     aliases = { "Sunken Temple", "Swamp of Sorrows" },
-    desc = "11 bosses in Sunken Temple. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "11 bosses in Sunken Temple. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sunken_Balcony_Minibosses", name = "Balcony Minibosses", npc = "5716",
@@ -1740,7 +1740,7 @@ addPack({
 addPack({
     key = "brd", name = "Blackrock Depths", short = "Blackrock Depths", zone = 230, map = 230,
     aliases = { "Blackrock Depths", "Blackrock Mountain" },
-    desc = "26 bosses in Blackrock Depths. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "26 bosses in Blackrock Depths. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "brd_Lord_Roccor", name = "Lord Roccor", npc = "9025",
@@ -1999,7 +1999,7 @@ addPack({
 addPack({
     key = "dm_east", name = "East", short = "East", zone = 429, map = 429,
     aliases = { "East", "Dire Maul" },
-    desc = "5 bosses in East. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "5 bosses in East. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dm_east_Pusillin", name = "Pusillin", npc = "14354",
@@ -2017,7 +2017,7 @@ addPack({
             aliases = { "Hydrospawn" },
             timers = {
                 { key = "spell_22420", spellNameID = 22420, ids = { 22420 }, noAuto = true, triggerOn = { 22420 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22419", spellNameID = 22419, ids = { 22419 }, noAuto = true, triggerOn = { 22419 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22419", first = 6.9, spellNameID = 22419, ids = { 22419 }, triggerOn = { 22419 }, cast = 1.5, kind = "warn", cd = 6.1, pw = 2 },
             },
         },
         {
@@ -2026,8 +2026,8 @@ addPack({
             tip = "Keep the healer in range of the altar. Speak to Old Ironbark after the fight to open the door.",
             timers = {
                 { key = "spell_22478", spellNameID = 22478, ids = { 22478 }, noAuto = true, triggerOn = { 22478 }, cast = 1.5, kind = "warn" },
-                { key = "spell_17228", spellNameID = 17228, ids = { 17228 }, noAuto = true, triggerOn = { 17228 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22651", spellNameID = 22651, ids = { 22651 }, noAuto = true, triggerOn = { 22651 }, cast = 1.5, kind = "warn" },
+                { key = "spell_17228", first = 8.3, spellNameID = 17228, ids = { 17228 }, triggerOn = { 17228 }, cast = 1.5, kind = "warn", cd = 17.0, pw = 2 },
+                { key = "spell_22651", first = 7.1, spellNameID = 22651, ids = { 22651 }, triggerOn = { 22651 }, cast = 1.5, kind = "warn", cd = 17.0, pw = 2 },
             },
         },
         {
@@ -2047,13 +2047,13 @@ addPack({
             key = "dm_east_Alzzin_the_Wildshaper", name = "Alzzin the Wildshaper", npc = "11492",
             aliases = { "Alzzin the Wildshaper" },
             timers = {
-                { key = "spell_22662", spellNameID = 22662, ids = { 22662 }, noAuto = true, triggerOn = { 22662 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22689", spellNameID = 22689, ids = { 22689 }, noAuto = true, triggerOn = { 22689 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22662", first = 0.9, spellNameID = 22662, ids = { 22662 }, triggerOn = { 22662 }, cast = 1.5, kind = "warn", cd = 7.3, pw = 2 },
+                { key = "spell_22689", spellNameID = 22689, ids = { 22689 }, noAuto = true, triggerOn = { 22689 }, cast = 1.5, kind = "warn", cd = 7.3, pw = 2 },
                 { key = "spell_7948", spellNameID = 7948, ids = { 7948 }, noAuto = true, triggerOn = { 7948 }, cast = 1.5, kind = "warn" },
                 { key = "spell_10101", spellNameID = 10101, ids = { 10101 }, noAuto = true, triggerOn = { 10101 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22415", spellNameID = 22415, ids = { 22415 }, noAuto = true, triggerOn = { 22415 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22415", spellNameID = 22415, ids = { 22415 }, noAuto = true, triggerOn = { 22415 }, cast = 1.5, kind = "warn", cd = 6.1, pw = 2 },
                 { key = "spell_22661", spellNameID = 22661, ids = { 22661 }, noAuto = true, triggerOn = { 22661 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22688", spellNameID = 22688, ids = { 22688 }, noAuto = true, triggerOn = { 22688 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22688", spellNameID = 22688, ids = { 22688 }, noAuto = true, triggerOn = { 22688 }, cast = 1.5, kind = "warn", cd = 6.8, pw = 2 },
             },
         },
     },
@@ -2061,7 +2061,7 @@ addPack({
 addPack({
     key = "lbrs", name = "Lower Spire", short = "Lower Spire", zone = 229, map = 229,
     aliases = { "Lower Spire", "Blackrock Spire" },
-    desc = "14 bosses in Lower Spire. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "14 bosses in Lower Spire. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "lbrs_Burning_Felguard", name = "Burning Felguard", npc = "10263",
@@ -2196,17 +2196,17 @@ addPack({
 addPack({
     key = "dm_north", name = "North", short = "North", zone = 429, map = 429,
     aliases = { "North", "Dire Maul" },
-    desc = "7 bosses in North. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "7 bosses in North. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dm_north_Guard_Mol_dar", name = "Guard Mol'dar", npc = "14326",
             aliases = { "Guard Mol'dar" },
             timers = {
-                { key = "spell_15749", spellNameID = 15749, ids = { 15749 }, noAuto = true, triggerOn = { 15749 }, cast = 1.5, kind = "warn" },
-                { key = "spell_11972", spellNameID = 11972, ids = { 11972 }, noAuto = true, triggerOn = { 11972 }, cast = 1.5, kind = "warn" },
+                { key = "spell_15749", spellNameID = 15749, ids = { 15749 }, noAuto = true, triggerOn = { 15749 }, cast = 1.5, kind = "warn", cd = 15.8, pw = 2 },
+                { key = "spell_11972", spellNameID = 11972, ids = { 11972 }, noAuto = true, triggerOn = { 11972 }, cast = 1.5, kind = "warn", cd = 12.1, pw = 2 },
                 { key = "spell_10101", spellNameID = 10101, ids = { 10101 }, noAuto = true, triggerOn = { 10101 }, cast = 1.5, kind = "warn" },
                 { key = "spell_8269", spellNameID = 8269, ids = { 8269 }, noAuto = true, triggerOn = { 8269 }, cast = 1.5, kind = "warn" },
-                { key = "spell_14516", spellNameID = 14516, ids = { 14516 }, noAuto = true, triggerOn = { 14516 }, cast = 1.5, kind = "warn" },
+                { key = "spell_14516", first = 11.6, spellNameID = 14516, ids = { 14516 }, triggerOn = { 14516 }, cast = 1.5, kind = "warn", cd = 11.8, pw = 2 },
             },
         },
         {
@@ -2215,10 +2215,10 @@ addPack({
             timers = {
                 { key = "spell_22833", spellNameID = 22833, ids = { 22833 }, noAuto = true, triggerOn = { 22833 }, cast = 1.5, kind = "warn" },
                 { key = "spell_15577", spellNameID = 15577, ids = { 15577 }, noAuto = true, triggerOn = { 15577 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16740", spellNameID = 16740, ids = { 16740 }, noAuto = true, triggerOn = { 16740 }, cast = 1.5, kind = "warn" },
+                { key = "spell_16740", first = 10.7, spellNameID = 16740, ids = { 16740 }, triggerOn = { 16740 }, cast = 1.5, kind = "warn", cd = 17.0, pw = 2 },
                 { key = "spell_8269", spellNameID = 8269, ids = { 8269 }, noAuto = true, triggerOn = { 8269 }, cast = 1.5, kind = "warn" },
                 { key = "spell_22835", spellNameID = 22835, ids = { 22835 }, noAuto = true, triggerOn = { 22835 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15578", spellNameID = 15578, ids = { 15578 }, noAuto = true, triggerOn = { 15578 }, cast = 1.5, kind = "warn" },
+                { key = "spell_15578", first = 12.2, spellNameID = 15578, ids = { 15578 }, triggerOn = { 15578 }, cast = 1.5, kind = "warn", cd = 13.4, pw = 2 },
             },
         },
         {
@@ -2273,10 +2273,10 @@ addPack({
             tip = "Keep Cho'Rush alive for the full tribute. Interrupt his heals if he casts them.",
             timers = {
                 { key = "spell_15708", spellNameID = 15708, ids = { 15708 }, noAuto = true, triggerOn = { 15708 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15572", spellNameID = 15572, ids = { 15572 }, noAuto = true, triggerOn = { 15572 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22886", spellNameID = 22886, ids = { 22886 }, noAuto = true, triggerOn = { 22886 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16727", spellNameID = 16727, ids = { 16727 }, noAuto = true, triggerOn = { 16727 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16856", spellNameID = 16856, ids = { 16856 }, noAuto = true, triggerOn = { 16856 }, cast = 1.5, kind = "warn" },
+                { key = "spell_15572", first = 17.9, spellNameID = 15572, ids = { 15572 }, triggerOn = { 15572 }, cast = 1.5, kind = "warn", cd = 6.1, pw = 2 },
+                { key = "spell_22886", first = 9.4, spellNameID = 22886, ids = { 22886 }, triggerOn = { 22886 }, cast = 1.5, kind = "warn", cd = 18.2, pw = 2 },
+                { key = "spell_16727", first = 28.8, spellNameID = 16727, ids = { 16727 }, triggerOn = { 16727 }, cast = 1.5, kind = "warn", cd = 26.7, pw = 2 },
+                { key = "spell_16856", first = 19.1, spellNameID = 16856, ids = { 16856 }, triggerOn = { 16856 }, cast = 1.5, kind = "warn", cd = 8.5, pw = 2 },
             },
         },
     },
@@ -2284,16 +2284,16 @@ addPack({
 addPack({
     key = "dm_west", name = "West", short = "West", zone = 429, map = 429,
     aliases = { "West", "Dire Maul" },
-    desc = "6 bosses in West. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "6 bosses in West. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dm_west_Tendris_Warpwood", name = "Tendris Warpwood", npc = "11489",
             aliases = { "Tendris Warpwood" },
             timers = {
-                { key = "spell_22924", spellNameID = 22924, ids = { 22924 }, noAuto = true, triggerOn = { 22924 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22994", spellNameID = 22994, ids = { 22994 }, noAuto = true, triggerOn = { 22994 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22924", first = 11.8, spellNameID = 22924, ids = { 22924 }, triggerOn = { 22924 }, cast = 1.5, kind = "warn", cd = 14.5, pw = 2 },
+                { key = "spell_22994", spellNameID = 22994, ids = { 22994 }, noAuto = true, triggerOn = { 22994 }, cast = 1.5, kind = "warn", cd = 6.1, pw = 2 },
                 { key = "spell_22916", spellNameID = 22916, ids = { 22916 }, noAuto = true, triggerOn = { 22916 }, cast = 1.5, kind = "warn" },
-                { key = "spell_5568", spellNameID = 5568, ids = { 5568 }, noAuto = true, triggerOn = { 5568 }, cast = 1.5, kind = "warn" },
+                { key = "spell_5568", first = 7.1, spellNameID = 5568, ids = { 5568 }, triggerOn = { 5568 }, cast = 1.5, kind = "warn", cd = 5.6, pw = 2 },
             },
         },
         {
@@ -2314,7 +2314,7 @@ addPack({
                 { key = "spell_17146", spellNameID = 17146, ids = { 17146 }, noAuto = true, triggerOn = { 17146 }, cast = 1.5, kind = "warn" },
                 { key = "spell_22919", spellNameID = 22919, ids = { 22919 }, noAuto = true, triggerOn = { 22919 }, cast = 1.5, kind = "warn" },
                 { key = "spell_22917", spellNameID = 22917, ids = { 22917 }, noAuto = true, triggerOn = { 22917 }, cast = 1.5, kind = "warn" },
-                { key = "spell_7645", spellNameID = 7645, ids = { 7645 }, noAuto = true, triggerOn = { 7645 }, cast = 1.5, kind = "warn" },
+                { key = "spell_7645", first = 10.2, spellNameID = 7645, ids = { 7645 }, triggerOn = { 7645 }, cast = 1.5, kind = "warn", cd = 19.4, pw = 2 },
             },
         },
         {
@@ -2332,10 +2332,10 @@ addPack({
             aliases = { "Immol'thar" },
             tip = "Clear the guards at all five pylons to lower the barrier. Kill the eyes as they appear.",
             timers = {
-                { key = "spell_22899", spellNameID = 22899, ids = { 22899 }, noAuto = true, triggerOn = { 22899 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22899", first = 11.3, spellNameID = 22899, ids = { 22899 }, triggerOn = { 22899 }, cast = 1.5, kind = "warn", cd = 9.7, pw = 2 },
                 { key = "spell_22950", spellNameID = 22950, ids = { 22950 }, noAuto = true, triggerOn = { 22950 }, cast = 1.5, kind = "warn" },
                 { key = "spell_16128", spellNameID = 16128, ids = { 16128 }, noAuto = true, triggerOn = { 16128 }, cast = 1.5, kind = "warn" },
-                { key = "spell_5568", spellNameID = 5568, ids = { 5568 }, noAuto = true, triggerOn = { 5568 }, cast = 1.5, kind = "warn" },
+                { key = "spell_5568", first = 6.5, spellNameID = 5568, ids = { 5568 }, triggerOn = { 5568 }, cast = 1.5, kind = "warn", cd = 7.3, pw = 2 },
                 { key = "spell_8269", spellNameID = 8269, ids = { 8269 }, noAuto = true, triggerOn = { 8269 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2347,7 +2347,7 @@ addPack({
                 { key = "spell_22920", spellNameID = 22920, ids = { 22920 }, noAuto = true, triggerOn = { 22920 }, cast = 1.5, kind = "warn" },
                 { key = "spell_15589", spellNameID = 15589, ids = { 15589 }, noAuto = true, triggerOn = { 15589 }, cast = 1.5, kind = "warn" },
                 { key = "spell_20537", spellNameID = 20537, ids = { 20537 }, noAuto = true, triggerOn = { 20537 }, cast = 1.5, kind = "warn" },
-                { key = "spell_22995", spellNameID = 22995, ids = { 22995 }, noAuto = true, triggerOn = { 22995 }, cast = 1.5, kind = "warn" },
+                { key = "spell_22995", spellNameID = 22995, ids = { 22995 }, noAuto = true, triggerOn = { 22995 }, cast = 1.5, kind = "warn", cd = 10.9, pw = 2 },
                 { key = "spell_8876", spellNameID = 8876, ids = { 8876 }, noAuto = true, triggerOn = { 8876 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2356,7 +2356,7 @@ addPack({
 addPack({
     key = "blackmaw", name = "Blackmaw Hold", short = "Blackmaw Hold", zone = 2974, map = 2974,
     aliases = { "Blackmaw Hold", "Azshara" },
-    desc = "12 bosses in Blackmaw Hold. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "12 bosses in Blackmaw Hold. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "blackmaw_Impaan_the_Imprisoner", name = "Impaan the Imprisoner", npc = "247206",
@@ -2473,7 +2473,7 @@ addPack({
 addPack({
     key = "shaper", name = "The Shaper's Terrace", short = "The Shaper's Terrace", zone = 3001, map = 3001,
     aliases = { "The Shaper's Terrace", "Un'Goro Crater" },
-    desc = "11 bosses in The Shaper's Terrace. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "11 bosses in The Shaper's Terrace. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "shaper_Titanosaur", name = "Titanosaur", npc = "253201",
@@ -2588,7 +2588,7 @@ addPack({
 addPack({
     key = "scholomance", name = "Scholomance", short = "Scholomance", zone = 289, map = 289,
     aliases = { "Scholomance", "Western Plaguelands" },
-    desc = "15 bosses in Scholomance. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "15 bosses in Scholomance. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "scholomance_Blood_Steward_of_Kirtonos", name = "Blood Steward of Kirtonos", npc = "14861",
@@ -2746,7 +2746,7 @@ addPack({
 addPack({
     key = "strat_live", name = "Living", short = "Living", zone = 329, map = 329,
     aliases = { "Living", "Stratholme" },
-    desc = "12 bosses in Living. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "12 bosses in Living. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "strat_live_Skul", name = "Skul", npc = "10393",
@@ -2773,7 +2773,7 @@ addPack({
                 { key = "spell_16331", spellNameID = 16331, ids = { 16331 }, noAuto = true, triggerOn = { 16331 }, cast = 1.5, kind = "warn" },
                 { key = "spell_16798", spellNameID = 16798, ids = { 16798 }, noAuto = true, triggerOn = { 16798 }, cast = 1.5, kind = "warn" },
                 { key = "spell_14443", spellNameID = 14443, ids = { 14443 }, noAuto = true, triggerOn = { 14443 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16244", spellNameID = 16244, ids = { 16244 }, noAuto = true, triggerOn = { 16244 }, cast = 1.5, kind = "warn" },
+                { key = "spell_16244", first = 8.0, spellNameID = 16244, ids = { 16244 }, triggerOn = { 16244 }, cast = 1.5, kind = "warn", cd = 11.0, pw = 2 },
                 { key = "spell_16100", spellNameID = 16100, ids = { 16100 }, noAuto = true, triggerOn = { 16100 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2789,17 +2789,17 @@ addPack({
             key = "strat_live_Postmaster_Malown", name = "Postmaster Malown", npc = "11143",
             aliases = { "Postmaster Malown" },
             timers = {
-                { key = "spell_12741", spellNameID = 12741, ids = { 12741 }, noAuto = true, triggerOn = { 12741 }, cast = 1.5, kind = "warn" },
+                { key = "spell_12741", first = 10.6, spellNameID = 12741, ids = { 12741 }, triggerOn = { 12741 }, cast = 1.5, kind = "warn", cd = 14.6, pw = 2 },
                 { key = "spell_13338", spellNameID = 13338, ids = { 13338 }, noAuto = true, triggerOn = { 13338 }, cast = 1.5, kind = "warn" },
                 { key = "spell_12542", spellNameID = 12542, ids = { 12542 }, noAuto = true, triggerOn = { 12542 }, cast = 1.5, kind = "warn" },
-                { key = "spell_6253", spellNameID = 6253, ids = { 6253 }, noAuto = true, triggerOn = { 6253 }, cast = 1.5, kind = "warn" },
+                { key = "spell_6253", first = 9.7, spellNameID = 6253, ids = { 6253 }, triggerOn = { 6253 }, cast = 1.5, kind = "warn", cd = 7.3, pw = 2 },
             },
         },
         {
             key = "strat_live_Timmy_the_Cruel", name = "Timmy the Cruel", npc = "10808",
             aliases = { "Timmy the Cruel" },
             timers = {
-                { key = "spell_17470", spellNameID = 17470, ids = { 17470 }, noAuto = true, triggerOn = { 17470 }, cast = 1.5, kind = "warn" },
+                { key = "spell_17470", spellNameID = 17470, ids = { 17470 }, noAuto = true, triggerOn = { 17470 }, cast = 1.5, kind = "warn", cd = 5.5, pw = 2 },
                 { key = "spell_12787", spellNameID = 12787, ids = { 12787 }, noAuto = true, triggerOn = { 12787 }, cast = 1.5, kind = "warn" },
                 { key = "spell_8599", spellNameID = 8599, ids = { 8599 }, noAuto = true, triggerOn = { 8599 }, cast = 1.5, kind = "warn" },
                 { key = "spell_12021", spellNameID = 12021, ids = { 12021 }, noAuto = true, triggerOn = { 12021 }, cast = 1.5, kind = "warn" },
@@ -2812,7 +2812,7 @@ addPack({
                 { key = "spell_15493", spellNameID = 15493, ids = { 15493 }, noAuto = true, triggerOn = { 15493 }, cast = 1.5, kind = "warn" },
                 { key = "spell_10310", spellNameID = 10310, ids = { 10310 }, noAuto = true, triggerOn = { 10310 }, cast = 1.5, kind = "warn" },
                 { key = "spell_12734", spellNameID = 12734, ids = { 12734 }, noAuto = true, triggerOn = { 12734 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16172", spellNameID = 16172, ids = { 16172 }, noAuto = true, triggerOn = { 16172 }, cast = 1.5, kind = "warn" },
+                { key = "spell_16172", first = 10.1, spellNameID = 16172, ids = { 16172 }, triggerOn = { 16172 }, cast = 1.5, kind = "warn", pw = 2 },
                 { key = "spell_15245", spellNameID = 15245, ids = { 15245 }, noAuto = true, triggerOn = { 15245 }, cast = 1.5, kind = "warn" },
                 { key = "spell_17228", spellNameID = 17228, ids = { 17228 }, noAuto = true, triggerOn = { 17228 }, cast = 1.5, kind = "warn" },
             },
@@ -2839,7 +2839,7 @@ addPack({
             timers = {
                 { key = "spell_17279", spellNameID = 17279, ids = { 17279 }, noAuto = true, triggerOn = { 17279 }, cast = 1.5, kind = "warn" },
                 { key = "spell_17278", spellNameID = 17278, ids = { 17278 }, noAuto = true, triggerOn = { 17278 }, cast = 1.5, kind = "warn" },
-                { key = "spell_10101", spellNameID = 10101, ids = { 10101 }, noAuto = true, triggerOn = { 10101 }, cast = 1.5, kind = "warn" },
+                { key = "spell_10101", first = 8.7, spellNameID = 10101, ids = { 10101 }, triggerOn = { 10101 }, cast = 1.5, kind = "warn", cd = 12.2, pw = 2 },
                 { key = "spell_15615", spellNameID = 15615, ids = { 15615 }, noAuto = true, triggerOn = { 15615 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2848,9 +2848,9 @@ addPack({
             aliases = { "Archivist Galford" },
             tip = "Interrupt Pyroblast. Keep ranged players outside Fire Nova range.",
             timers = {
-                { key = "spell_17274", spellNameID = 17274, ids = { 17274 }, noAuto = true, triggerOn = { 17274 }, cast = 1.5, kind = "warn" },
+                { key = "spell_17274", first = 7.0, spellNameID = 17274, ids = { 17274 }, triggerOn = { 17274 }, cast = 1.5, kind = "warn", cd = 9.7, pw = 2 },
                 { key = "spell_17293", spellNameID = 17293, ids = { 17293 }, noAuto = true, triggerOn = { 17293 }, cast = 1.5, kind = "warn" },
-                { key = "spell_17366", spellNameID = 17366, ids = { 17366 }, noAuto = true, triggerOn = { 17366 }, cast = 1.5, kind = "warn" },
+                { key = "spell_17366", first = 1.4, spellNameID = 17366, ids = { 17366 }, triggerOn = { 17366 }, cast = 1.5, kind = "warn", cd = 7.3, pw = 2 },
             },
         },
         {
@@ -2873,7 +2873,7 @@ addPack({
 addPack({
     key = "strat_undead", name = "Undead", short = "Undead", zone = 329, map = 329,
     aliases = { "Undead", "Stratholme" },
-    desc = "8 bosses in Undead. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "8 bosses in Undead. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "strat_undead_Magistrate_Barthilas", name = "Magistrate Barthilas", npc = "10435",
@@ -2881,7 +2881,7 @@ addPack({
             timers = {
                 { key = "spell_16791", spellNameID = 16791, ids = { 16791 }, noAuto = true, triggerOn = { 16791 }, cast = 1.5, kind = "warn" },
                 { key = "spell_10887", spellNameID = 10887, ids = { 10887 }, noAuto = true, triggerOn = { 10887 }, cast = 1.5, kind = "warn" },
-                { key = "spell_14099", spellNameID = 14099, ids = { 14099 }, noAuto = true, triggerOn = { 14099 }, cast = 1.5, kind = "warn" },
+                { key = "spell_14099", first = 10.1, spellNameID = 14099, ids = { 14099 }, triggerOn = { 14099 }, cast = 1.5, kind = "warn", cd = 11.3, pw = 2 },
                 { key = "spell_16793", spellNameID = 16793, ids = { 16793 }, noAuto = true, triggerOn = { 16793 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2897,9 +2897,9 @@ addPack({
             aliases = { "Baroness Anastari" },
             tip = "When Anastari possesses an ally, damage the ally until she releases them. Stop as soon as she appears.",
             timers = {
-                { key = "spell_17244", spellNameID = 17244, ids = { 17244 }, noAuto = true, triggerOn = { 17244 }, cast = 1.5, kind = "warn" },
-                { key = "spell_18327", spellNameID = 18327, ids = { 18327 }, noAuto = true, triggerOn = { 18327 }, cast = 1.5, kind = "warn" },
-                { key = "spell_16867", spellNameID = 16867, ids = { 16867 }, noAuto = true, triggerOn = { 16867 }, cast = 1.5, kind = "warn" },
+                { key = "spell_17244", first = 7.3, spellNameID = 17244, ids = { 17244 }, triggerOn = { 17244 }, cast = 1.5, kind = "warn", cd = 32.4, pw = 2 },
+                { key = "spell_18327", first = 7.3, spellNameID = 18327, ids = { 18327 }, triggerOn = { 18327 }, cast = 1.5, kind = "warn", cd = 15.8, pw = 2 },
+                { key = "spell_16867", first = 4.9, spellNameID = 16867, ids = { 16867 }, triggerOn = { 16867 }, cast = 1.5, kind = "warn", cd = 8.5, pw = 2 },
                 { key = "spell_16565", spellNameID = 16565, ids = { 16565 }, noAuto = true, triggerOn = { 16565 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2916,7 +2916,7 @@ addPack({
             timers = {
                 { key = "spell_16418", spellNameID = 16418, ids = { 16418 }, noAuto = true, triggerOn = { 16418 }, cast = 1.5, kind = "warn" },
                 { key = "spell_17235", spellNameID = 17235, ids = { 17235 }, noAuto = true, triggerOn = { 17235 }, cast = 1.5, kind = "warn" },
-                { key = "spell_6016", spellNameID = 6016, ids = { 6016 }, noAuto = true, triggerOn = { 6016 }, cast = 1.5, kind = "warn" },
+                { key = "spell_6016", first = 8.0, spellNameID = 6016, ids = { 6016 }, triggerOn = { 6016 }, cast = 1.5, kind = "warn", cd = 8.0, pw = 2 },
                 { key = "spell_4962", spellNameID = 4962, ids = { 4962 }, noAuto = true, triggerOn = { 4962 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2928,7 +2928,7 @@ addPack({
                 { key = "spell_17503", spellNameID = 17503, ids = { 17503 }, noAuto = true, triggerOn = { 17503 }, cast = 1.5, kind = "warn" },
                 { key = "spell_17238", spellNameID = 17238, ids = { 17238 }, noAuto = true, triggerOn = { 17238 }, cast = 1.5, kind = "warn" },
                 { key = "spell_17243", spellNameID = 17243, ids = { 17243 }, noAuto = true, triggerOn = { 17243 }, cast = 1.5, kind = "warn" },
-                { key = "spell_17620", spellNameID = 17620, ids = { 17620 }, noAuto = true, triggerOn = { 17620 }, cast = 1.5, kind = "warn" },
+                { key = "spell_17620", first = 12.4, spellNameID = 17620, ids = { 17620 }, triggerOn = { 17620 }, cast = 1.5, kind = "warn", cd = 17.0, pw = 2 },
             },
         },
         {
@@ -2937,7 +2937,7 @@ addPack({
             tip = "Keep the tank healthy for Knockout. Stay together for the wave that follows the kill.",
             timers = {
                 { key = "spell_17307", spellNameID = 17307, ids = { 17307 }, noAuto = true, triggerOn = { 17307 }, cast = 1.5, kind = "warn" },
-                { key = "spell_5568", spellNameID = 5568, ids = { 5568 }, noAuto = true, triggerOn = { 5568 }, cast = 1.5, kind = "warn" },
+                { key = "spell_5568", first = 4.9, spellNameID = 5568, ids = { 5568 }, triggerOn = { 5568 }, cast = 1.5, kind = "warn", cd = 8.5, pw = 2 },
             },
         },
         {
@@ -2957,7 +2957,7 @@ addPack({
 addPack({
     key = "ubrs", name = "Upper Spire", short = "Upper Spire", zone = 229, map = 229,
     aliases = { "Upper Spire", "Blackrock Spire" },
-    desc = "8 bosses in Upper Spire. Boss alerts come from the journal spell list and reference modules; no verified timer timeline is available, so abilities alert on cast.",
+    desc = "8 bosses in Upper Spire. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "ubrs_Pyroguard_Emberseer", name = "Pyroguard Emberseer", npc = "9816",

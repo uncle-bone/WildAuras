@@ -61,6 +61,10 @@ function A:RegisterGroup(key, frame, label)
     edit:EnableMouse(false)
     edit:Hide()
 
+    if WA.profile and type(WA.profile.anchors) == "table" and WA.profile.anchors[key] == nil and WA.DefaultProfile then
+        local da = WA.DefaultProfile().anchors[key]
+        if da then WA.profile.anchors[key] = { x = da.x, y = da.y } end
+    end
     local grp = { key = key, label = label or key, frame = frame, edit = edit, w = 180, h = 32, enabled = true }
     self.groups[key] = grp
     self.order[#self.order + 1] = key

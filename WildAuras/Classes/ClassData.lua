@@ -454,10 +454,10 @@ WA.ClassExtra = {
     healer = {},
   },
   PALADIN = {
-    baseCooldown = { S("Blessing of Freedom", { 1044 }), S("Hammer of Justice", { 10308 }), S("Exorcism", { 10314 }), S("Judgement", { 20271 }), S("Holy Strike", { 10333 }), S("Consecration", { 20924 }), S("Repentance", { 20066 }), S("Holy Wrath", { 10318 }) },
+    baseCooldown = { S("Blessing of Freedom", { 1044 }), S("Blessing of Sacrifice", { 6940 }), S("Hand of Sacrifice", { 409935 }), S("Hammer of Justice", { 10308 }), S("Exorcism", { 10314 }), S("Judgement", { 20271 }), S("Holy Strike", { 10333 }), S("Consecration", { 20924 }), S("Repentance", { 20066 }), S("Holy Wrath", { 10318 }) },
     defensiveCd = { S("Blessing of Protection", { 10278 }), S("Lay on Hands", { 10310 }), S("Holy Shield", { 20928 }) },
     defensive = { S("Blessing of Protection", { 10278 }), S("Blessing of Freedom", { 1044 }), S("Lay on Hands", { 10310 }), S("Divine Favor", { 20216 }), S("Holy Shield", { 20928 }), S("Hammer of Justice", { 10308 }), S("Holy Shock", { 1311606 }), S("Repentance", { 20066 }) },
-    healer = { S("Lay on Hands", { 10310 }), S("Blessing of Protection", { 10278 }), S("Blessing of Freedom", { 1044 }), S("Holy Shock", { 1311606 }), S("Divine Favor", { 20216 }), S("Holy Shield", { 20928 }) },
+    healer = { S("Lay on Hands", { 10310 }), S("Blessing of Protection", { 10278 }), S("Blessing of Freedom", { 1044 }), S("Blessing of Sacrifice", { 6940 }), S("Hand of Sacrifice", { 409935 }), S("Holy Shock", { 1311606 }), S("Divine Favor", { 20216 }), S("Holy Shield", { 20928 }) },
   },
   PRIEST = {
     baseCooldown = { S("Fear Ward", { 6346 }), S("Fade", { 10942 }), S("Psychic Scream", { 10890 }), S("Silence", { 15487 }), S("Vampiric Embrace", { 15286 }), S("Power Word: Shield", { 10901 }), S("Mind Blast", { 10947 }), S("Shadow Word: Death", { 1309636 }) },
