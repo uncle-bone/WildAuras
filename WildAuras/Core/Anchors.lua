@@ -146,6 +146,9 @@ function A:ApplyGroup(key)
     grp.frame:ClearAllPoints()
     grp.frame:SetPoint("CENTER", UIParent, "CENTER", anchor.x, anchor.y)
     grp.frame:SetScale(scale)
+    -- Keep the group frame the same size as the edit box content area so
+    -- modules that anchor from its edges or corners stay centered in the box.
+    grp.frame:SetSize(grp.w, grp.h)
     grp.edit:ClearAllPoints()
     grp.edit:SetPoint("CENTER", UIParent, "CENTER", anchor.x, anchor.y)
     grp.edit:SetSize(math.max(44, grp.w * scale + 18), math.max(44, grp.h * scale + 18))

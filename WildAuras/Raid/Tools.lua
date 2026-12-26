@@ -448,6 +448,37 @@ function tools:MenuEntries()
             end })
         end
         return out
+    elseif self.menuPage == "cooldown" then
+        row({ text = "Announce cooldown", back = true, onClick = function() self.menuPage = nil; self:RefreshMenu() end })
+        for _, cd in ipairs(self:ClassCooldowns()) do
+            row({ text = cd.name, tag = U.FormatDuration(cd.dur), onClick = function()
+                self.menuPage = nil
+                self:CloseMenu()
+                self:AnnounceCooldown(cd.id)
+                self:RefreshMenu()
+            end })
+        end
+        return out
+    elseif self.menuPage == "kick" then
+        row({ text = "Kick rotation", back = true, onClick = function() self.menuPage = nil; self:RefreshMenu() end })
+        local who, idx, total = self:KickState()
+        local order = p.kickOrder or {}
+        row({ text = "Next kicker", tag = who and (tostring(idx) .. "/" .. tostring(total) .. " " .. tostring(who)) or "not set", disabled = not who, onClick = function()
+            self.menuPage = nil
+            self:CloseMenu()
+            self:NextKick()
+        end })
+        row({ text = "Reset to first", tag = order[1], disabled = #order == 0, onClick = function()
+            self.menuPage = nil
+            self:CloseMenu()
+            self:ResetKickRotation()
+        end })
+        row({ text = "Clear rotation", disabled = #order == 0, onClick = function()
+            self.menuPage = nil
+            self:CloseMenu()
+            self:SetKickRotation("")
+        end })
+        return out
     end
     local canRC = CanLead()
     row({ text = "Ready check", tag = (not canRC) and "leader or assist" or nil, disabled = not canRC, onClick = function()
@@ -513,6 +544,38 @@ function tools:MenuEntries()
     row({ text = "Consumables", tag = self:ConsumableTag(), onClick = function()
         self:CloseMenu()
         self:PrintConsumables()
+    end })
+    add({ kind = "header", text = "Extras" })
+    local cds = self:ClassCooldowns()
+    row({ text = "Announce cooldown", tag = #cds > 0 and (tostring(#cds) .. " spells") or nil, arrow = true, onClick = function()
+        self.menuPage = "cooldown"
+        self:RefreshMenu()
+    end, onArrow = function()
+        self.menuPage = "cooldown"
+        self:RefreshMenu()
+    end })
+    local kickWho, kickIdx, kickTotal = self:KickState()
+    row({ text = "Kick rotation", tag = kickWho and (tostring(kickIdx) .. "/" .. tostring(kickTotal) .. ": " .. tostring(kickWho)) or "not set", arrow = true, onClick = function()
+        self.menuPage = "kick"
+        self:RefreshMenu()
+    end, onArrow = function()
+        self.menuPage = "kick"
+        self:RefreshMenu()
+    end })
+    row({ text = "Ask for Innervate", onClick = function()
+        self:CloseMenu()
+        self:RequestBuff("innervate")
+        self:RefreshMenu()
+    end })
+    row({ text = "Ask for Power Infusion", onClick = function()
+        self:CloseMenu()
+        self:RequestBuff("pi")
+        self:RefreshMenu()
+    end })
+    row({ text = "Test taunt alert", onClick = function()
+        self:CloseMenu()
+        self:TauntAlert("Test", "Dummy", 355)
+        self:RefreshMenu()
     end })
     row({ text = "Raid Tools settings", onClick = function()
         self:CloseMenu()
@@ -1125,26 +1188,46 @@ end
 -- Raid extras: cooldown tracker, kick rotation, Innervate / Power Infusion
 -- requests and taunt alerts -------------------------------------------------
 local EXTRA_CDS = {
-    [29166] = { name = "Innervate", dur = 360 },
-    [10060] = { name = "Power Infusion", dur = 180 },
-    [20748] = { name = "Rebirth", dur = 1800 },
-    [9863] = { name = "Tranquility", dur = 300 },
-    [16190] = { name = "Mana Tide Totem", dur = 300 },
-    [12051] = { name = "Evocation", dur = 480 },
-    [45438] = { name = "Ice Block", dur = 300 },
-    [12042] = { name = "Arcane Power", dur = 180 },
-    [871] = { name = "Shield Wall", dur = 1800 },
-    [12975] = { name = "Last Stand", dur = 600 },
-    [1719] = { name = "Recklessness", dur = 1800 },
-    [642] = { name = "Divine Shield", dur = 300 },
-    [633] = { name = "Lay on Hands", dur = 3600 },
-    [10278] = { name = "Blessing of Protection", dur = 300 },
-    [1856] = { name = "Vanish", dur = 300 },
-    [5277] = { name = "Evasion", dur = 300 },
-    [2983] = { name = "Sprint", dur = 300 },
-    [16166] = { name = "Elemental Mastery", dur = 180 },
-    [17116] = { name = "Nature's Swiftness", dur = 180 },
+    [29166] = { name = "Innervate", dur = 360, cls = "DRUID" },
+    [10060] = { name = "Power Infusion", dur = 180, cls = "PRIEST" },
+    [20748] = { name = "Rebirth", dur = 1800, cls = "DRUID" },
+    [9863] = { name = "Tranquility", dur = 300, cls = "DRUID" },
+    [16190] = { name = "Mana Tide Totem", dur = 300, cls = "SHAMAN" },
+    [12051] = { name = "Evocation", dur = 480, cls = "MAGE" },
+    [45438] = { name = "Ice Block", dur = 300, cls = "MAGE" },
+    [12042] = { name = "Arcane Power", dur = 180, cls = "MAGE" },
+    [871] = { name = "Shield Wall", dur = 1800, cls = "WARRIOR" },
+    [12975] = { name = "Last Stand", dur = 600, cls = "WARRIOR" },
+    [1719] = { name = "Recklessness", dur = 1800, cls = "WARRIOR" },
+    [642] = { name = "Divine Shield", dur = 300, cls = "PALADIN" },
+    [633] = { name = "Lay on Hands", dur = 3600, cls = "PALADIN" },
+    [10278] = { name = "Blessing of Protection", dur = 300, cls = "PALADIN" },
+    [1856] = { name = "Vanish", dur = 300, cls = "ROGUE" },
+    [5277] = { name = "Evasion", dur = 300, cls = "ROGUE" },
+    [2983] = { name = "Sprint", dur = 300, cls = "ROGUE" },
+    [16166] = { name = "Elemental Mastery", dur = 180, cls = "SHAMAN" },
+    [17116] = { name = "Nature's Swiftness", dur = 180, cls = "SHAMAN" },
+    [3045] = { name = "Rapid Fire", dur = 300, cls = "HUNTER" },
+    [19574] = { name = "Bestial Wrath", dur = 140, cls = "HUNTER" },
 }
+local function PlayerClassToken()
+    if not UnitClass then return nil end
+    local ok, _, token = pcall(UnitClass, "player")
+    if ok and type(token) == "string" then return token end
+    return nil
+end
+
+function tools:ClassCooldowns()
+    local token = PlayerClassToken()
+    local out = {}
+    for id, info in pairs(EXTRA_CDS) do
+        if token == nil or info.cls == nil or info.cls == token then
+            out[#out + 1] = { id = id, name = info.name, dur = info.dur }
+        end
+    end
+    table.sort(out, function(a, b) return (a.dur or 0) < (b.dur or 0) end)
+    return out
+end
 local TAUNT_SPELLS = {
     [355] = "Taunt", [6795] = "Growl", [5209] = "Challenging Roar",
     [62124] = "Hand of Reckoning", [56222] = "Dark Command",
@@ -1231,6 +1314,19 @@ function tools:NextKick(remote)
     self:UpdateKick()
     self:Notify("Kick " .. idx .. "/" .. #order .. ": " .. tostring(who))
     if not remote then self:SendChunks("KICK", "N|" .. tostring(idx) .. "|" .. tostring(who or "")) end
+end
+
+function tools:ResetKickRotation()
+    local p = Prof()
+    local order = p.kickOrder or {}
+    if #order == 0 then
+        WA:Print("No kick rotation set. Use /wa rt kick Name1 Name2.")
+        return
+    end
+    p.kickIndex = 1
+    self:UpdateKick()
+    self:Notify("Kick 1/" .. #order .. ": " .. tostring(order[1]))
+    self:SendChunks("KICK", "N|1|" .. tostring(order[1] or ""))
 end
 
 function tools:ReceiveKick(payload, sender)
@@ -2647,11 +2743,18 @@ function tools:Slash(raw)
         self:SetKickRotation(rest)
     elseif sub == "kicknext" or sub == "nextkick" then
         self:NextKick()
+    elseif sub == "kickreset" then
+        self:ResetKickRotation()
+    elseif sub == "kickclear" then
+        self:SetKickRotation("")
     elseif sub == "req" or sub == "request" then
         if not self:RequestBuff(rest) then WA:Print("Use: /wa rt req innervate  or  /wa rt req pi") end
+    elseif sub == "taunttest" or sub == "taunt" then
+        self:TauntAlert("Test", "Dummy", 355)
+        WA:Print("Taunt test shown in the RAID REQUESTS banner for 4 seconds.")
     elseif sub == "" or sub == "status" then
         WA:Print(self:StatusText())
-        WA:Print("Commands: /wa rt on|off, /wa rt note <text>, /wa rt break <minutes>, /wa rt breakstop, /wa rt assign <name> <task>, /wa rt invite, /wa rt consume, /wa rt cd <spellID>, /wa rt kick <names>, /wa rt kicknext, /wa rt req innervate|pi, /wbreak <minutes>")
+        WA:Print("Commands: /wa rt on|off, /wa rt note <text>, /wa rt break <minutes>, /wa rt breakstop, /wa rt assign <name> <task>, /wa rt invite, /wa rt consume, /wa rt cd <spellID>, /wa rt kick <names>, /wa rt kicknext, /wa rt req innervate|pi, /wa rt taunttest, /wbreak <minutes>")
     else
         WA:Print("Unknown Raid Tools command: " .. sub)
     end
@@ -2966,10 +3069,10 @@ local function RenderExtras(page, width)
         { title = "Debuff icons", desc = "Shows your current harmful effects during a boss encounter.", field = "packIcons", on = p.packIcons ~= false },
         { title = "Large debuff icons", desc = "The same debuffs as bigger icons.", field = "packLargeIcons", on = p.packLargeIcons ~= false },
         { title = "Co-tank debuff icons", desc = "Shows debuffs on the other tank in your party or raid.", field = "packCoTank", on = p.packCoTank ~= false },
-        { title = "Raid cooldown tracker", desc = "Shows cooldowns announced by your group with time left. Announce yours with /wa rt cd <spellID>.", field = "packCooldowns", on = p.packCooldowns ~= false },
-        { title = "Kick rotation", desc = "Shows the next player in your kick order. Set it with /wa rt kick Name1 Name2 and advance with /wa rt kicknext.", field = "packKick", on = p.packKick ~= false },
-        { title = "Innervate and Power Infusion requests", desc = "Group members can ask with /wa rt req innervate or /wa rt req pi. Everyone sees the request.", field = "packRequests", on = p.packRequests ~= false },
-        { title = "Taunt alerts", desc = "Shows a short banner when a group member uses a taunt ability.", field = "packTaunt", on = p.packTaunt ~= false },
+        { title = "Raid cooldown tracker", desc = "Shows cooldowns announced by your group with time left. Use the Raid Tools menu Extras button or /wa rt cd <spellID>.", field = "packCooldowns", on = p.packCooldowns ~= false },
+        { title = "Kick rotation", desc = "Shows the next player in your kick order. Use the Raid Tools menu Extras buttons or /wa rt kick Name1 Name2.", field = "packKick", on = p.packKick ~= false },
+        { title = "Innervate and Power Infusion requests", desc = "Group members can ask from the Raid Tools Extras buttons or /wa rt req innervate. Everyone sees the request.", field = "packRequests", on = p.packRequests ~= false },
+        { title = "Taunt alerts", desc = "Shows a short banner in RAID REQUESTS when a group member uses a taunt ability. Use Test taunt alert in the Raid Tools menu to preview it.", field = "packTaunt", on = p.packTaunt ~= false },
         { title = "Print role and difficulty on zone-in", desc = "Prints your group role and the raid difficulty when you enter a raid.", field = "announceRole", on = p.announceRole == true },
     }
     local swCard = Card(page, y, #rows * 58 + 12, M.card, width)

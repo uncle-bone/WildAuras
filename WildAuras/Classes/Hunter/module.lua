@@ -33,6 +33,29 @@ WA.Hunter = module
 WA.Host:RegisterModule(module)
 
 local SPEC_NAMES = { "Beast Mastery", "Marksmanship", "Survival" }
+local SPEC_NAMES_BY_CLASS = {
+    WARRIOR = { "Arms", "Fury", "Protection" },
+    PALADIN = { "Holy", "Protection", "Retribution" },
+    HUNTER = SPEC_NAMES,
+    ROGUE = { "Assassination", "Combat", "Subtlety" },
+    PRIEST = { "Discipline", "Holy", "Shadow" },
+    SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+    MAGE = { "Arcane", "Fire", "Frost" },
+    WARLOCK = { "Affliction", "Demonology", "Destruction" },
+    DRUID = { "Balance", "Feral Combat", "Restoration" },
+}
+-- Known talent spells used to detect the spec when GetSpecialization is not available.
+local SPEC_SIGNATURES = {
+    WARRIOR = { { 12294, 21551, 21552, 21553 }, { 23881, 23892, 23893, 23894 }, { 23922, 23923, 23924, 23925 } },
+    PALADIN = { { 1310911, 1311590, 1311595 }, { 20925, 20927, 20928 }, { 1310735 } },
+    HUNTER = { { 19574 }, { 1310687, 1310785, 1310786 }, { 1310533 } },
+    ROGUE = { { 1310703 }, { 13750 }, { 1310721 } },
+    PRIEST = { { 10060 }, { 401859, 1240826, 1240827 }, { 15473 } },
+    SHAMAN = { { 408490, 1238299, 1238300 }, { 425336 }, { 408521, 1239242, 1239243 } },
+    MAGE = { { 12042 }, { 11129 }, { 11426, 13031, 13032, 13033 } },
+    WARLOCK = { { 1316697 }, { 425464 }, { 412758, 1293812, 1293813 } },
+    DRUID = { { 24858 }, { 417141 }, { 408120, 1238214, 1238215 } },
+}
 local BUFF_POOL = 16
 local ITEM_POOL = 8
 local BUFF_GAP = 2
@@ -112,7 +135,7 @@ local SHOOT_DEFS = {
 -- Per-class bar for stances, forms, aspects and self buffs you keep active.
 local STANCE_DEFS = {
     HUNTER = { label = "Aspects Bar", desc = "Hunter aspects. The active aspect glows gold.", defs = ASPECT_DEFS },
-    PALADIN = { label = "Auras Bar", desc = "Paladin auras and Righteous Fury. The active aura glows gold.", defs = {
+    PALADIN = { label = "Auras & Seals Bar", desc = "Paladin auras, seals and Righteous Fury. The active aura or seal glows gold.", defs = {
         { name = "Devotion Aura", spells = { 465 }, lookup = { "Devotion Aura" } },
         { name = "Retribution Aura", spells = { 7294 }, lookup = { "Retribution Aura" } },
         { name = "Concentration Aura", spells = { 19746 }, lookup = { "Concentration Aura" } },
@@ -121,6 +144,12 @@ local STANCE_DEFS = {
         { name = "Fire Resistance Aura", spells = { 19891 }, lookup = { "Fire Resistance Aura" } },
         { name = "Crusader Aura", spells = { 32223 }, lookup = { "Crusader Aura" } },
         { name = "Righteous Fury", spells = { 25780 }, lookup = { "Righteous Fury" } },
+        { name = "Seal of Righteousness", spells = { 20154 }, lookup = { "Seal of Righteousness" } },
+        { name = "Seal of the Crusader", spells = { 20162 }, lookup = { "Seal of the Crusader" } },
+        { name = "Seal of Justice", spells = { 20164 }, lookup = { "Seal of Justice" } },
+        { name = "Seal of Light", spells = { 20165 }, lookup = { "Seal of Light" } },
+        { name = "Seal of Wisdom", spells = { 20166 }, lookup = { "Seal of Wisdom" } },
+        { name = "Seal of Command", spells = { 20375 }, lookup = { "Seal of Command" } },
     } },
     DRUID = { label = "Forms Bar", desc = "Druid shapeshift forms. The active form glows gold.", defs = {
         { name = "Bear Form", spells = { 5487 }, lookup = { "Bear Form" } },
@@ -144,10 +173,15 @@ local STANCE_DEFS = {
         { name = "Inner Fire", spells = { 588 }, lookup = { "Inner Fire" } },
         { name = "Power Word: Fortitude", spells = { 1243 }, lookup = { "Power Word: Fortitude" } },
         { name = "Shadow Protection", spells = { 976 }, lookup = { "Shadow Protection" } },
+        { name = "Shadowform", spells = { 15473 }, lookup = { "Shadowform" }, specs = { [3] = true } },
     } },
-    SHAMAN = { label = "Shields Bar", desc = "Shaman lightning and water shields. The active shield glows gold.", defs = {
+    SHAMAN = { label = "Shields & Imbues Bar", desc = "Shaman shields and weapon imbues. The active shield or imbue glows gold.", defs = {
         { name = "Lightning Shield", spells = { 324 }, lookup = { "Lightning Shield" } },
         { name = "Water Shield", spells = { 408510 }, lookup = { "Water Shield" } },
+        { name = "Rockbiter Weapon", spells = { 8017 }, lookup = { "Rockbiter Weapon" } },
+        { name = "Flametongue Weapon", spells = { 8024 }, lookup = { "Flametongue Weapon" } },
+        { name = "Frostbrand Weapon", spells = { 8033 }, lookup = { "Frostbrand Weapon" } },
+        { name = "Windfury Weapon", spells = { 8232 }, lookup = { "Windfury Weapon" } },
     } },
     MAGE = { label = "Armor Bar", desc = "Mage armor spells. The active armor glows gold.", defs = {
         { name = "Frost Armor", spells = { 122 }, lookup = { "Frost Armor" } },
@@ -155,9 +189,14 @@ local STANCE_DEFS = {
         { name = "Mage Armor", spells = { 6117 }, lookup = { "Mage Armor" } },
         { name = "Molten Armor", spells = { 30482 }, lookup = { "Molten Armor" } },
     } },
-    ROGUE = { label = "Self Buffs Bar", desc = "Rogue abilities to keep active. Active buffs glow gold.", defs = {
+    ROGUE = { label = "Poisons & Buffs Bar", desc = "Rogue poisons and abilities to keep active. Active poisons and buffs glow gold.", defs = {
         { name = "Slice and Dice", spells = { 6774 }, lookup = { "Slice and Dice" } },
         { name = "Stealth", spells = { 1784 }, lookup = { "Stealth" } },
+        { name = "Deadly Poison", spells = { 2818 }, lookup = { "Deadly Poison" } },
+        { name = "Instant Poison", spells = { 8679 }, lookup = { "Instant Poison" } },
+        { name = "Wound Poison", spells = { 13218 }, lookup = { "Wound Poison" } },
+        { name = "Crippling Poison", spells = { 3408 }, lookup = { "Crippling Poison" } },
+        { name = "Mind-numbing Poison", spells = { 5760 }, lookup = { "Mind-numbing Poison" } },
     } },
 }
 
@@ -273,10 +312,27 @@ local function SyncDefaultCastBar()
     end
 end
 
+local function PlayerKnowsSpell(id)
+    local api = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell or IsSpellKnown
+    if not api then return false end
+    local ok, known = pcall(api, id)
+    if not ok then return false end
+    if issecretvalue and issecretvalue(known) then return false end
+    return known == true
+end
+
 local function CurrentSpecIndex()
     if GetSpecialization then
         local ok, index = pcall(GetSpecialization)
         if ok and type(index) == "number" and index >= 1 then return index end
+    end
+    local sigs = SPEC_SIGNATURES[module.classToken]
+    if sigs then
+        for idx, list in ipairs(sigs) do
+            for _, sid in ipairs(list) do
+                if PlayerKnowsSpell(sid) then return idx end
+            end
+        end
     end
     return 1
 end
@@ -286,7 +342,8 @@ local function CurrentSpecName(index)
         local ok, id, name = pcall(GetSpecializationInfo, index)
         if ok and type(name) == "string" and name ~= "" then return name end
     end
-    return SPEC_NAMES[index] or "Marksmanship"
+    local names = SPEC_NAMES_BY_CLASS[module.classToken] or SPEC_NAMES
+    return names[index] or names[1] or "Marksmanship"
 end
 
 -- Bar edits (per character) ---------------------------------------------------
@@ -447,6 +504,7 @@ local function MakeSlot(groupFrame, def, groupKey)
     slot.lookup = def.lookup
     slot.groupKey = groupKey
     slot.isAdded = def.added == true
+    slot.specs = def.specs
     return slot
 end
 
@@ -2008,9 +2066,12 @@ end
 function module:MissingStance()
     if module.classToken == "DRUID" then return nil end
     local stance = StanceInfo()
+    local specIdx = CurrentSpecIndex()
     for _, def in ipairs(stance.defs or {}) do
-        local slot = { name = def.name, lookup = def.lookup, spells = def.spells }
-        if not IsAspectActive(slot) then return def end
+        if not def.specs or def.specs[specIdx] then
+            local slot = { name = def.name, lookup = def.lookup, spells = def.spells }
+            if not IsAspectActive(slot) then return def end
+        end
     end
     return nil
 end
@@ -2393,6 +2454,7 @@ function module:UpdateAll()
     local test = (WA.profile and WA.profile.hud.test == true) or (WA:IsEditMode() == true)
     local preview = self:MaxPreview()
     local specIndex = CurrentSpecIndex()
+    self.specIndex = specIndex
     self.specKey = (not self.generic and self.classToken == "HUNTER" and specIndex == 3) and "survival" or "bm"
     self.specName = CurrentSpecName(specIndex)
     local druid = self.classToken == "DRUID"
@@ -2432,7 +2494,8 @@ function module:UpdateAll()
     local aspGroup = GroupEnabled("aspects")
     for i, slot in ipairs(self.aspectSlots) do
         slot.testIndex = i
-        if aspGroup then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
+        local specOk = (not slot.specs) or test or preview or self.generic or slot.specs[specIndex] == true
+        if aspGroup and specOk then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
     end
     LayoutRow(self.aspectSlots, self.groups.aspects, "aspects")
 
