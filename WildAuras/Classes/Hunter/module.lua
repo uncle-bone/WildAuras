@@ -1,0 +1,3331 @@
+-- WildAuras - class module: Hunter preset plus a generic spellbook preset for every class.
+local _, WA = ...
+local W = WA.Widgets
+local C = WA.Colors
+local M = WA.Media
+local U = WA.Util
+local R = WA.Runtime
+local data = WA.HunterData
+do
+    local ok, token = pcall(UnitClass, "player")
+    token = ok and select and select(2, UnitClass("player")) or nil
+    if WA.ClassData and token and WA.ClassData[token] then
+        data = WA.ClassData[token]
+        if WA.HunterData then WA.HunterData = data end
+    end
+end
+
+local module = {
+    id = "hunter",
+    class = "HUNTER",
+    title = "Hunter",
+    icon = data.icon,
+    available = true,
+    enabled = false,
+    data = data,
+    specKey = "bm",
+    specName = "Marksmanship",
+    generic = false,
+    classToken = "HUNTER",
+}
+WA.module = module
+WA.Hunter = module
+WA.Host:RegisterModule(module)
+
+local SPEC_NAMES = { "Beast Mastery", "Marksmanship", "Survival" }
+local BUFF_POOL = 16
+local ITEM_POOL = 8
+local BUFF_GAP = 2
+local BAR_GAP = 4
+local RES_W, RES_H = 260, 34
+local CAST_W, CAST_H = 260, 28
+local TARGET_CAST_W, TARGET_CAST_H = 260, 24
+local PET_W, PET_H = 200, 24
+local COOLDOWN_EXTRA_FIELDS = { "baseCooldown", "defensiveCd", "defensive", "healer" }
+local CLICK_KEYS = { main = true, cooldown = true, aspects = true, ranged = true }
+local EDIT_GROUPS = { "main", "cooldown", "aspects", "ranged" }
+local MAIN_DEBUFF_IDS = { [1978] = true, [3043] = true, [3044] = true, [3045] = true }
+do
+    for _, cat in ipairs(data.debuffs or {}) do
+        for _, id in ipairs(cat.ids or {}) do MAIN_DEBUFF_IDS[id] = true end
+    end
+end
+local SWING_W = 240
+local SWING_QUEUE_IDS = {
+    heroic = { [78] = true, [284] = true, [285] = true, [1608] = true, [11564] = true, [11565] = true, [11566] = true, [11567] = true, [25286] = true, [29707] = true, [30324] = true },
+    cleave = { [845] = true, [7369] = true, [11608] = true, [11609] = true, [20569] = true, [25231] = true, [47519] = true, [47520] = true },
+    maul = { [6807] = true, [6808] = true, [6809] = true, [8972] = true, [9745] = true, [9880] = true, [9881] = true },
+    raptor = { [2973] = true, [14260] = true, [14261] = true, [14262] = true, [14263] = true, [14264] = true, [14265] = true, [14266] = true },
+}
+local SWING_CLASS_QUEUE = {
+    WARRIOR = { heroic = true, cleave = true },
+    DRUID = { maul = true },
+    HUNTER = { raptor = true },
+}
+local SWING_QUEUE_COLORS = {
+    heroic = { 0.90, 0.55, 0.10 },
+    cleave = { 0.15, 0.80, 0.25 },
+    maul = { 0.72, 0.45, 0.45 },
+    raptor = { 0.55, 0.85, 0.35 },
+}
+local SWING_QUEUE_LABELS = { heroic = "HS", cleave = "CLEAVE", maul = "MAUL", raptor = "RAPTOR" }
+local SWING_SHIELD_NAMES = { ["shield block"] = true }
+local SWING_SLICE_NAMES = { ["slice and dice"] = true }
+local DRUID_FORM_IDS = { [1] = "cat", [3] = "travel", [4] = "aquatic", [5] = "bear", [8] = "bear", [31] = "moonkin" }
+local DRUID_FORM_INDEX = { [1] = "bear", [2] = "aquatic", [3] = "cat", [4] = "travel", [5] = "moonkin" }
+local DRUID_FORM_SLOTS = {
+    ["Bear Form"] = "bear", ["Dire Bear Form"] = "bear", ["Cat Form"] = "cat",
+    ["Travel Form"] = "travel", ["Aquatic Form"] = "aquatic", ["Moonkin Form"] = "moonkin",
+}
+local DRUID_BEAR_SPELLS = {
+    ["Growl"] = true, ["Maul"] = true, ["Primal Bite"] = true, ["Lacerate"] = true, ["Enrage"] = true,
+    ["Feral Charge (Bear)"] = true, ["Bash"] = true, ["Challenging Roar"] = true, ["Frenzied Regeneration"] = true,
+    ["Demoralizing Roar"] = true, ["Swipe"] = true,
+}
+local DRUID_CAT_SPELLS = {
+    ["Shred"] = true, ["Rake"] = true, ["Rip"] = true, ["Feral Charge (Cat)"] = true, ["Dash"] = true,
+    ["Prowl"] = true, ["Tiger's Fury"] = true, ["Cower"] = true, ["Ferocious Bite"] = true, ["Claw"] = true, ["Ravage"] = true,
+}
+local DRUID_TRAVEL_SPELLS = { ["Dash"] = true }
+local DRUID_ANY_SPELLS = {
+    ["Faerie Fire"] = true, ["Innervate"] = true, ["Rebirth"] = true, ["Faerie Fire (Feral)"] = true,
+    ["Mark of the Wild"] = true, ["Gift of the Wild"] = true, ["Thorns"] = true,
+    ["Bear Form"] = true, ["Dire Bear Form"] = true, ["Cat Form"] = true, ["Travel Form"] = true,
+    ["Aquatic Form"] = true, ["Moonkin Form"] = true,
+}
+
+local ASPECT_DEFS = {
+    { name = "Aspect of the Hawk", spells = { 13165 }, lookup = { "Aspect of the Hawk" } },
+    { name = "Aspect of the Monkey", spells = { 13163 }, lookup = { "Aspect of the Monkey" } },
+    { name = "Aspect of the Cheetah", spells = { 5118 }, lookup = { "Aspect of the Cheetah" } },
+    { name = "Aspect of the Pack", spells = { 13159 }, lookup = { "Aspect of the Pack" } },
+    { name = "Aspect of the Beast", spells = { 13161 }, lookup = { "Aspect of the Beast" } },
+    { name = "Aspect of the Wild", spells = { 20043 }, lookup = { "Aspect of the Wild" } },
+    { name = "Aspect of the Viper", spells = { 34074 }, lookup = { "Aspect of the Viper" } },
+}
+local RANGED_DEFS = {
+    { name = "Auto Shot", spells = { 75 }, lookup = { "Auto Shot", "Shoot" }, width = 40, height = 36 },
+}
+local SHOOT_DEFS = {
+    { name = "Shoot", spells = { 5019 }, lookup = { "Shoot", "Wand" }, width = 40, height = 36 },
+}
+-- Per-class bar for stances, forms, aspects and self buffs you keep active.
+local STANCE_DEFS = {
+    HUNTER = { label = "Aspects Bar", desc = "Hunter aspects. The active aspect glows gold.", defs = ASPECT_DEFS },
+    PALADIN = { label = "Auras Bar", desc = "Paladin auras and Righteous Fury. The active aura glows gold.", defs = {
+        { name = "Devotion Aura", spells = { 465 }, lookup = { "Devotion Aura" } },
+        { name = "Retribution Aura", spells = { 7294 }, lookup = { "Retribution Aura" } },
+        { name = "Concentration Aura", spells = { 19746 }, lookup = { "Concentration Aura" } },
+        { name = "Shadow Resistance Aura", spells = { 19876 }, lookup = { "Shadow Resistance Aura" } },
+        { name = "Frost Resistance Aura", spells = { 19888 }, lookup = { "Frost Resistance Aura" } },
+        { name = "Fire Resistance Aura", spells = { 19891 }, lookup = { "Fire Resistance Aura" } },
+        { name = "Crusader Aura", spells = { 32223 }, lookup = { "Crusader Aura" } },
+        { name = "Righteous Fury", spells = { 25780 }, lookup = { "Righteous Fury" } },
+    } },
+    DRUID = { label = "Forms Bar", desc = "Druid shapeshift forms. The active form glows gold.", defs = {
+        { name = "Bear Form", spells = { 5487 }, lookup = { "Bear Form" } },
+        { name = "Dire Bear Form", spells = { 9631 }, lookup = { "Dire Bear Form" } },
+        { name = "Cat Form", spells = { 768 }, lookup = { "Cat Form" } },
+        { name = "Travel Form", spells = { 783 }, lookup = { "Travel Form" } },
+        { name = "Aquatic Form", spells = { 1066 }, lookup = { "Aquatic Form" } },
+        { name = "Moonkin Form", spells = { 24858 }, lookup = { "Moonkin Form" } },
+    } },
+    WARLOCK = { label = "Armor Bar", desc = "Warlock armor spells such as Demon Armor and Demon Skin. The active armor glows gold.", defs = {
+        { name = "Demon Skin", spells = { 687, 696 }, lookup = { "Demon Skin" } },
+        { name = "Demon Armor", spells = { 706, 1086, 11733, 11734, 11735 }, lookup = { "Demon Armor" } },
+        { name = "Soul Link", spells = { 25228 }, lookup = { "Soul Link" } },
+    } },
+    WARRIOR = { label = "Stances Bar", desc = "Warrior stances. The active stance glows gold.", defs = {
+        { name = "Battle Stance", spells = { 2457 }, lookup = { "Battle Stance" } },
+        { name = "Defensive Stance", spells = { 71 }, lookup = { "Defensive Stance" } },
+        { name = "Berserker Stance", spells = { 2458 }, lookup = { "Berserker Stance" } },
+    } },
+    PRIEST = { label = "Self Buffs Bar", desc = "Priest self buffs to keep active. Active buffs glow gold.", defs = {
+        { name = "Inner Fire", spells = { 588 }, lookup = { "Inner Fire" } },
+        { name = "Power Word: Fortitude", spells = { 1243 }, lookup = { "Power Word: Fortitude" } },
+        { name = "Shadow Protection", spells = { 976 }, lookup = { "Shadow Protection" } },
+    } },
+    SHAMAN = { label = "Shields Bar", desc = "Shaman lightning and water shields. The active shield glows gold.", defs = {
+        { name = "Lightning Shield", spells = { 324 }, lookup = { "Lightning Shield" } },
+        { name = "Water Shield", spells = { 408510 }, lookup = { "Water Shield" } },
+    } },
+    MAGE = { label = "Armor Bar", desc = "Mage armor spells. The active armor glows gold.", defs = {
+        { name = "Frost Armor", spells = { 122 }, lookup = { "Frost Armor" } },
+        { name = "Ice Armor", spells = { 168 }, lookup = { "Ice Armor" } },
+        { name = "Mage Armor", spells = { 6117 }, lookup = { "Mage Armor" } },
+        { name = "Molten Armor", spells = { 30482 }, lookup = { "Molten Armor" } },
+    } },
+    ROGUE = { label = "Self Buffs Bar", desc = "Rogue abilities to keep active. Active buffs glow gold.", defs = {
+        { name = "Slice and Dice", spells = { 6774 }, lookup = { "Slice and Dice" } },
+        { name = "Stealth", spells = { 1784 }, lookup = { "Stealth" } },
+    } },
+}
+
+local function StanceInfo(token)
+    return STANCE_DEFS[token or module.classToken] or STANCE_DEFS.HUNTER
+end
+
+function module:GroupLabel(key)
+    if key == "aspects" then return StanceInfo().label end
+    return WA.GROUP_LABELS[key] or key
+end
+
+local function GroupEnabled(key)
+    local groups = WA.profile and WA.profile.groups
+    return groups == nil or groups[key] ~= false
+end
+
+local BAR_TEXT_DEFS = {
+    { key = "cast", label = "Cast Bar text", desc = "Spell name and time left." },
+    { key = "resource", label = "Health & Mana text", desc = "Current and maximum values." },
+    { key = "swing", label = "Swing Timer text", desc = "Time left, Ready, and MOVE / CAST / STOP hints." },
+}
+local BAR_TEXT_COLORS = {
+    { "White", { 1, 1, 1 } },
+    { "Black", { 0.05, 0.05, 0.05 } },
+    { "Gold", { 0.96, 0.78, 0.42 } },
+    { "Blue", { 0.31, 0.71, 1 } },
+    { "Green", { 0.40, 0.87, 0.62 } },
+    { "Red", { 0.96, 0.42, 0.42 } },
+}
+local DEFAULT_CAST_FRAMES = { "PlayerCastingBarFrame", "CastingBarFrame" }
+
+function module:BarText(key)
+    local bt = WA.profile and WA.profile.barText and WA.profile.barText[key]
+    local show = true
+    local color = { 1, 1, 1 }
+    if type(bt) == "table" then
+        if bt.show == false then show = false end
+        local c = bt.color
+        if type(c) == "table" and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then
+            color = { tonumber(c[1]), tonumber(c[2]), tonumber(c[3]) }
+        end
+    end
+    return show, color
+end
+
+function module:SetBarTextShow(key, on)
+    WA.profile.barText = WA.profile.barText or {}
+    WA.profile.barText[key] = WA.profile.barText[key] or {}
+    WA.profile.barText[key].show = on == true
+    self:ApplyBarText()
+end
+
+function module:SetBarTextColor(key, color)
+    if type(color) ~= "table" then return end
+    WA.profile.barText = WA.profile.barText or {}
+    WA.profile.barText[key] = WA.profile.barText[key] or {}
+    WA.profile.barText[key].color = { color[1] or 1, color[2] or 1, color[3] or 1 }
+    self:ApplyBarText()
+end
+
+function module:ApplyBarText()
+    local function paint(fs, show, color)
+        if not fs then return end
+        if show then pcall(fs.Show, fs) else pcall(fs.Hide, fs) end
+        pcall(fs.SetTextColor, fs, color[1], color[2], color[3], 1)
+    end
+    local show, color = self:BarText("cast")
+    if self.cast then
+        paint(self.cast.nameText, show, color)
+        paint(self.cast.time, show, color)
+    end
+    show, color = self:BarText("resource")
+    if self.resource then
+        paint(self.resource.hpText, show, color)
+        paint(self.resource.resText, show, color)
+    end
+    show, color = self:BarText("swing")
+    if self.swing then
+        for _, b in ipairs({ self.swing.ranged, self.swing.main, self.swing.off }) do
+            if b then paint(b.time, show, color); paint(b.tag, show, color) end
+        end
+    end
+end
+
+-- Hide the default player cast bar while our cast bar group is on.
+local function SyncDefaultCastBar()
+    local hide = module.enabled == true and GroupEnabled("cast")
+    for _, name in ipairs(DEFAULT_CAST_FRAMES) do
+        local fr = _G[name]
+        if fr then
+            if fr.HookScript and not fr._waCastHooked then
+                fr._waCastHooked = true
+                pcall(fr.HookScript, fr, "OnShow", function(self)
+                    if WA.module and WA.module.enabled and GroupEnabled("cast") then
+                        pcall(self.SetAlpha, self, 0)
+                        if self.SetScale then pcall(self.SetScale, self, 0.01) end
+                    end
+                end)
+            end
+            if hide then
+                if fr._waCastHidden ~= true then
+                    fr._waCastHidden = true
+                    pcall(fr.SetAlpha, fr, 0)
+                    if fr.SetScale then pcall(fr.SetScale, fr, 0.01) end
+                end
+            elseif fr._waCastHidden then
+                fr._waCastHidden = false
+                pcall(fr.SetAlpha, fr, 1)
+                if fr.SetScale then pcall(fr.SetScale, fr, 1) end
+            end
+        end
+    end
+end
+
+local function CurrentSpecIndex()
+    if GetSpecialization then
+        local ok, index = pcall(GetSpecialization)
+        if ok and type(index) == "number" and index >= 1 then return index end
+    end
+    return 1
+end
+
+local function CurrentSpecName(index)
+    if GetSpecializationInfo then
+        local ok, id, name = pcall(GetSpecializationInfo, index)
+        if ok and type(name) == "string" and name ~= "" then return name end
+    end
+    return SPEC_NAMES[index] or "Marksmanship"
+end
+
+-- Bar edits (per character) ---------------------------------------------------
+local function Edits(key)
+    local bars = WA.profile.bars
+    if type(bars) ~= "table" then bars = {}; WA.profile.bars = bars end
+    local e = bars[key]
+    if type(e) ~= "table" then e = {}; bars[key] = e end
+    if type(e.removed) ~= "table" then e.removed = {} end
+    if type(e.added) ~= "table" then e.added = {} end
+    return e
+end
+
+local function AllNames(key)
+    local names, seen = {}, {}
+    local function collect(list)
+        for _, def in ipairs(list or {}) do
+            if def.name and not seen[def.name] then seen[def.name] = true; names[#names + 1] = def.name end
+        end
+    end
+    return names, seen, collect
+end
+
+function module:FullOrder(key)
+    local edits = Edits(key)
+    local base = self:BaseDefs(key, "bm")
+    local all, seen = {}, {}
+    local function addName(n)
+        if n and not seen[n] then seen[n] = true; all[#all + 1] = n end
+    end
+    for _, def in ipairs(base) do addName(def.name) end
+    if key == "main" then
+        for _, def in ipairs(self:BaseDefs("main", "sv")) do addName(def.name) end
+    end
+    for _, a in ipairs(edits.added) do addName(a.name) end
+    local ordered, used = {}, {}
+    for _, n in ipairs(edits.order or {}) do
+        if seen[n] and not used[n] then used[n] = true; ordered[#ordered + 1] = n end
+    end
+    for _, n in ipairs(all) do
+        if not used[n] then used[n] = true; ordered[#ordered + 1] = n end
+    end
+    return ordered
+end
+
+local function GenericMainDefs()
+    local out = {}
+    for _, e in ipairs(U.SpellbookList()) do
+        if #out >= 12 then break end
+        if e.name then
+            out[#out + 1] = { name = e.name, spells = { e.id }, lookup = { e.name }, width = 34, height = 32 }
+        end
+    end
+    return out
+end
+
+-- One combined cooldown bar: the class cooldown list plus every class extra
+-- (base cooldowns, defensive cooldowns, defensive abilities and healer cooldowns).
+-- Duplicate names and duplicate spell IDs are removed.
+function module:MergedCooldownDefs()
+    local out, seenName, seenSpell = {}, {}, {}
+    local function add(def)
+        if type(def) ~= "table" or not def.name or def.name == "" then return end
+        local key = tostring(def.name):lower()
+        if seenName[key] then return end
+        for _, id in ipairs(def.spells or {}) do
+            if seenSpell[id] then return end
+        end
+        seenName[key] = true
+        for _, id in ipairs(def.spells or {}) do seenSpell[id] = true end
+        out[#out + 1] = {
+            name = def.name, spells = def.spells, lookup = def.lookup or { def.name },
+            width = def.width or 32, height = def.height or 30,
+        }
+    end
+    local base = (data and data.cooldown) or {}
+    if #base == 0 and self.classToken == "HUNTER" and WA.HunterData then base = WA.HunterData.cooldown or {} end
+    for _, def in ipairs(base) do add(def) end
+    local ex = WA.ClassExtra and WA.ClassExtra[self.classToken]
+    if ex then
+        for _, field in ipairs(COOLDOWN_EXTRA_FIELDS) do
+            for _, e in ipairs(ex[field] or {}) do
+                add({ name = e.name, spells = e.spells, lookup = e.lookup or { e.name }, width = 32, height = 30 })
+            end
+        end
+    end
+    return out
+end
+
+function module:BaseDefs(key, variant)
+    if self.generic then
+        if key == "main" then
+            if variant == "sv" then return {} end
+            if data and data.main and data.main.bm and #data.main.bm > 0 then return data.main.bm end
+            return GenericMainDefs()
+        elseif key == "cooldown" then
+            return self:MergedCooldownDefs()
+        end
+        return {}
+    end
+    if key == "main" then
+        return variant == "sv" and data.main.survival or data.main.bm
+    elseif key == "cooldown" then
+        return self:MergedCooldownDefs()
+    elseif key == "aspects" then
+        return StanceInfo().defs
+    elseif key == "ranged" then
+        return self.classToken == "HUNTER" and RANGED_DEFS or SHOOT_DEFS
+    end
+    return {}
+end
+
+function module:BuildDefs(key, variant)
+    local base = self:BaseDefs(key, variant)
+    local edits = Edits(key)
+    local byName = {}
+    for _, def in ipairs(base) do byName[def.name] = def end
+    for _, add in ipairs(edits.added) do
+        byName[add.name] = byName[add.name] or {
+            name = add.name, spells = { add.id }, lookup = { add.name },
+            width = (key == "ranged") and 40 or 34,
+            height = (key == "ranged") and 36 or 32,
+            added = true,
+        }
+    end
+    local out = {}
+    local usedIds, usedNames = {}, {}
+    local order = (variant == "sv" or key ~= "main") and self:FullOrder(key) or self:FullOrder(key)
+    for _, n in ipairs(order) do
+        local def = byName[n]
+        if def and not edits.removed[n] then
+            local dup = false
+            for _, id in ipairs(def.spells or {}) do
+                if usedIds[id] then dup = true; break end
+            end
+            if not dup and usedNames[tostring(def.name or ""):lower()] then dup = true end
+            if not dup then
+                for _, lname in ipairs(def.lookup or {}) do
+                    if usedNames[tostring(lname):lower()] then dup = true; break end
+                end
+            end
+            if not dup then
+                for _, id in ipairs(def.spells or {}) do usedIds[id] = true end
+                for _, lname in ipairs(def.lookup or {}) do usedNames[tostring(lname):lower()] = true end
+                usedNames[tostring(def.name or ""):lower()] = true
+                out[#out + 1] = def
+            end
+        end
+    end
+    return out
+end
+
+-- Setup ----------------------------------------------------------------------
+local function MakeSlot(groupFrame, def, groupKey)
+    local slot = R:CreateIcon(groupFrame, { width = def.width or 34, height = def.height or 32, group = groupKey })
+    slot.name = def.name
+    slot.spells = def.spells
+    slot.lookup = def.lookup
+    slot.groupKey = groupKey
+    slot.isAdded = def.added == true
+    return slot
+end
+
+local function ReadCastInfo(channel)
+    local info
+    if channel then
+        if not UnitChannelInfo then return nil end
+        local ok, name, text, texture, startMS, endMS, _, _, spellID = pcall(UnitChannelInfo, "player")
+        if not ok then return nil end
+        info = { name = name, texture = texture, startMS = startMS, endMS = endMS, spellID = spellID }
+    else
+        if not UnitCastingInfo then return nil end
+        local ok, name, text, texture, startMS, endMS, _, _, _, spellID = pcall(UnitCastingInfo, "player")
+        if not ok then return nil end
+        info = { name = name, texture = texture, startMS = startMS, endMS = endMS, spellID = spellID }
+    end
+    local name = U.Str(info.name)
+    if not name then return nil end
+    return name, U.TextureValue(info.texture), U.Number(info.startMS), U.Number(info.endMS), U.Number(info.spellID)
+end
+
+function module:BuildResourceBar()
+    local f = self.groups.resource
+    f:SetSize(RES_W, RES_H)
+    local function makeBar()
+        local sb = CreateFrame("StatusBar", nil, f)
+        sb:SetStatusBarTexture(M.white)
+        sb:SetMinMaxValues(0, 1)
+        sb:SetValue(0)
+        local bg = sb:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(sb)
+        bg:SetTexture(M.white)
+        bg:SetVertexColor(0.03, 0.045, 0.065, 0.9)
+        local txt = W.FS(sb, "bodySemi", 11, C.white, "", "OUTLINE")
+        txt:SetPoint("CENTER", 0, 0)
+        return sb, txt
+    end
+    local hpBar, hpText = makeBar()
+    hpBar:SetStatusBarColor(0.24, 0.72, 0.42, 1)
+    local resBar, resText = makeBar()
+    resBar:SetStatusBarColor(0.25, 0.52, 0.95, 1)
+    self.resource = { hpBar = hpBar, hpText = hpText, resBar = resBar, resText = resText }
+end
+
+function module:BuildPetBar()
+    local f = self.groups.pet
+    f:SetSize(PET_W, PET_H)
+    local box = CreateFrame("Frame", nil, f)
+    box:SetAllPoints(f)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(box)
+    bg:SetTexture(M.white)
+    bg:SetVertexColor(0.03, 0.045, 0.065, 0.88)
+    local bar = CreateFrame("StatusBar", nil, box)
+    bar:SetPoint("TOPLEFT", 2, -2)
+    bar:SetPoint("BOTTOMRIGHT", -2, 2)
+    bar:SetStatusBarTexture(M.white)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(1)
+    bar:SetStatusBarColor(0.24, 0.72, 0.42, 0.85)
+    local text = W.FS(box, "bodySemi", 11, C.white, "", "OUTLINE")
+    text:SetPoint("CENTER", 0, 0)
+    if text.SetDrawLayer then text:SetDrawLayer("OVERLAY", 5) end
+    box:Hide()
+    self.petInfo = { box = box, bar = bar, text = text }
+end
+
+function module:UpdatePet()
+    local pet = self.petInfo
+    if not pet then return end
+    local show = module.enabled and self.groups and GroupEnabled("pet")
+    if show and UnitExists then
+        local okE, exists = pcall(UnitExists, "pet")
+        if okE and U.Bool(exists) == false then show = false end
+    end
+    if not show then
+        if pet.box:IsShown() then pet.box:Hide() end
+        return
+    end
+    local nm
+    if UnitName then
+        local okN, n = pcall(UnitName, "pet")
+        nm = okN and U.Str(n) or nil
+    end
+    local hp, hpMax, pw, pwMax
+    if UnitHealth then local ok, v = pcall(UnitHealth, "pet"); hp = ok and U.Number(v) or nil end
+    if UnitHealthMax then local ok, v = pcall(UnitHealthMax, "pet"); hpMax = ok and U.Number(v) or nil end
+    if UnitPower then local ok, v = pcall(UnitPower, "pet"); pw = ok and U.Number(v) or 0 end
+    if UnitPowerMax then local ok, v = pcall(UnitPowerMax, "pet"); pwMax = ok and U.Number(v) or 0 end
+    local pct = (hp and hpMax and hpMax > 0) and (hp / hpMax) or 1
+    pet.bar:SetValue(math.max(0, math.min(1, pct)))
+    local bits = { nm or "Pet", string.format("%d%%", math.floor(pct * 100 + 0.5)) }
+    if pwMax and pwMax > 0 then bits[#bits + 1] = string.format("%d/%d", math.floor((pw or 0) + 0.5), math.floor(pwMax + 0.5)) end
+    pet.text:SetText(table.concat(bits, "  "))
+    if not pet.box:IsShown() then pet.box:Show() end
+end
+
+function module:BuildCastBar()
+    local f = self.groups.cast
+    f:SetSize(CAST_W, CAST_H)
+    local box = CreateFrame("Frame", nil, f)
+    box:SetAllPoints(f)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(box)
+    bg:SetTexture(M.white)
+    bg:SetVertexColor(0.03, 0.045, 0.065, 0.85)
+    local fill = box:CreateTexture(nil, "ARTWORK", nil, 0)
+    fill:SetTexture(M.white)
+    fill:SetVertexColor(0.25, 0.52, 0.95, 0.78)
+    fill:SetPoint("LEFT", box, "LEFT", 0, 0)
+    fill:SetSize(0, CAST_H)
+    local icon = box:CreateTexture(nil, "OVERLAY", nil, 2)
+    icon:SetSize(CAST_H - 4, CAST_H - 4)
+    icon:SetPoint("LEFT", 2, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local name = W.FS(box, "bodySemi", 12.5, C.white, "", "OUTLINE")
+    name:SetPoint("LEFT", icon, "RIGHT", 7, 0)
+    name:SetWidth(CAST_W - 108)
+    name:SetWordWrap(false)
+    if name.SetDrawLayer then name:SetDrawLayer("OVERLAY", 5) end
+    local time = W.FS(box, "displaySemi", 12.5, C.white, "", "OUTLINE")
+    time:SetPoint("RIGHT", -8, 0)
+    time:SetJustifyH("RIGHT")
+    if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
+    box:Hide()
+    self.cast = { box = box, fill = fill, icon = icon, nameText = name, time = time, active = false, start = 0, dur = 1, channel = false, fallbackName = "", fallbackTex = nil }
+    local ticker = CreateFrame("Frame", nil, UIParent)
+    self.cast.ticker = ticker
+    local acc = 0
+    ticker:SetScript("OnUpdate", function(_, elapsed)
+        if not module.enabled then return end
+        acc = acc + elapsed
+        if acc >= 0.1 then
+            acc = 0
+            module:PollCast()
+        end
+        module:UpdateCast()
+    end)
+end
+
+function module:UpdateCast()
+    local c = self.cast
+    if not c then return end
+    if not c.active then
+        if c.box:IsShown() then c.box:Hide() end
+        return
+    end
+    local rem = c.start + c.dur - GetTime()
+    if rem <= 0 then
+        c.active = false
+        c.box:Hide()
+        return
+    end
+    if not c.box:IsShown() then c.box:Show() end
+    local pct = math.max(0, math.min(1, rem / c.dur))
+    if c.channel then pct = 1 - pct end
+    c.fill:SetWidth(math.max(0, pct) * CAST_W)
+    c.nameText:SetText(c.name or "")
+    c.time:SetText(U.FormatDuration(rem))
+    if c.iconTex then c.icon:SetTexture(c.iconTex) end
+end
+
+function module:StartCast(channel, fallbackSpell)
+    local name, tex, startMS, endMS, spellID = ReadCastInfo(channel)
+    if not name then
+        name = U.SpellName(fallbackSpell)
+        if not name then return end
+        tex = U.SpellTexture(fallbackSpell)
+        spellID = fallbackSpell
+        startMS, endMS = nil, nil
+    end
+    local c = self.cast
+    if not c then return end
+    local nowMS = (GetTime and GetTime() * 1000) or 0
+    local dur = 2.5
+    local start = GetTime()
+    if startMS and endMS and endMS > startMS then
+        dur = (endMS - startMS) / 1000
+        start = GetTime() - math.max(0, (nowMS - startMS) / 1000)
+    end
+    c.active = true
+    c.channel = channel
+    c.start = start
+    c.dur = math.max(0.1, dur)
+    c.name = name
+    c.iconTex = tex or (spellID and U.SpellTexture(spellID)) or 134400
+    if channel then
+        c.fill:SetVertexColor(0.56, 0.42, 0.95, 0.9)
+    else
+        c.fill:SetVertexColor(0.25, 0.52, 0.95, 0.9)
+    end
+    self:UpdateCast()
+end
+
+function module:StopCast()
+    local c = self.cast
+    if not c then return end
+    c.active = false
+    if c.box:IsShown() then c.box:Hide() end
+end
+
+local function ReadUnitCast(unit)
+    if not unit then return nil end
+    if UnitExists then
+        local okE, ex = pcall(UnitExists, unit)
+        if okE and U.Bool(ex) == false then return nil end
+    end
+    if UnitCastingInfo then
+        local ok, name, _, tex, st, en, _, _, notInt = pcall(UnitCastingInfo, unit)
+        name = ok and U.Str(name) or nil
+        st, en = U.Number(st), U.Number(en)
+        if name and st and en and en > st then
+            return name, U.TextureValue(tex), st, en, false, U.Bool(notInt) == true
+        end
+    end
+    if UnitChannelInfo then
+        local ok, name, _, tex, st, en, _, notInt = pcall(UnitChannelInfo, unit)
+        name = ok and U.Str(name) or nil
+        st, en = U.Number(st), U.Number(en)
+        if name and st and en and en > st then
+            return name, U.TextureValue(tex), st, en, true, U.Bool(notInt) == true
+        end
+    end
+    return nil
+end
+
+function module:BuildTargetCastBar()
+    local f = self.groups.targetcast
+    f:SetSize(TARGET_CAST_W, TARGET_CAST_H)
+    local box = CreateFrame("Frame", nil, f)
+    box:SetAllPoints(f)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(box)
+    bg:SetTexture(M.white)
+    bg:SetVertexColor(0.03, 0.045, 0.065, 0.88)
+    local fill = box:CreateTexture(nil, "ARTWORK", nil, 0)
+    fill:SetTexture(M.white)
+    fill:SetVertexColor(0.95, 0.62, 0.25, 0.88)
+    fill:SetPoint("LEFT", box, "LEFT", 0, 0)
+    fill:SetSize(0, TARGET_CAST_H)
+    local icon = box:CreateTexture(nil, "OVERLAY", nil, 2)
+    icon:SetSize(TARGET_CAST_H - 4, TARGET_CAST_H - 4)
+    icon:SetPoint("LEFT", 2, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local name = W.FS(box, "bodySemi", 12, C.white, "", "OUTLINE")
+    name:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    name:SetWidth(TARGET_CAST_W - 96)
+    name:SetWordWrap(false)
+    if name.SetDrawLayer then name:SetDrawLayer("OVERLAY", 5) end
+    local time = W.FS(box, "displaySemi", 12, C.white, "", "OUTLINE")
+    time:SetPoint("RIGHT", -8, 0)
+    time:SetJustifyH("RIGHT")
+    if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
+    box:Hide()
+    self.targetCast = { box = box, fill = fill, icon = icon, nameText = name, time = time, active = false, start = 0, dur = 1, channel = false, key = nil }
+    local ticker = CreateFrame("Frame", nil, UIParent)
+    self.targetCast.ticker = ticker
+    local acc = 0
+    ticker:SetScript("OnUpdate", function(_, elapsed)
+        if not module.enabled then return end
+        acc = acc + elapsed
+        if acc >= 0.1 then acc = 0; module:PollTargetCast() end
+        module:UpdateTargetCast()
+    end)
+end
+
+function module:PollTargetCast()
+    local tc = self.targetCast
+    if not tc then return end
+    if not module.enabled or not self.groups or not GroupEnabled("targetcast") then
+        tc.active = false
+        if tc.box:IsShown() then tc.box:Hide() end
+        return
+    end
+    local name, tex, startMS, endMS, channel, notInt = ReadUnitCast("target")
+    if not name then
+        tc.active = false
+        tc.key = nil
+        if tc.box:IsShown() then tc.box:Hide() end
+        return
+    end
+    local now = GetTime()
+    local dur = math.max(0.1, (endMS - startMS) / 1000)
+    local key = name .. "|" .. tostring(channel)
+    if tc.active and tc.key == key and math.abs(dur - tc.dur) < 0.2 then
+        tc.start = now - math.max(0, (now * 1000 - startMS) / 1000)
+        tc.dur = dur
+    else
+        tc.key = key
+        tc.active = true
+        tc.channel = channel
+        tc.dur = dur
+        tc.start = now - math.max(0, (now * 1000 - startMS) / 1000)
+        tc.name = name
+        tc.iconTex = tex or 134400
+    end
+    if channel then
+        tc.fill:SetVertexColor(0.56, 0.42, 0.95, 0.88)
+    elseif notInt then
+        tc.fill:SetVertexColor(0.78, 0.24, 0.24, 0.88)
+    else
+        tc.fill:SetVertexColor(0.95, 0.62, 0.25, 0.88)
+    end
+    self:UpdateTargetCast()
+end
+
+function module:UpdateTargetCast()
+    local tc = self.targetCast
+    if not tc then return end
+    if not module.enabled or not self.groups or not GroupEnabled("targetcast") or not tc.active then
+        if tc.box:IsShown() then tc.box:Hide() end
+        return
+    end
+    local rem = tc.start + tc.dur - GetTime()
+    if rem <= 0 then
+        tc.active = false
+        if tc.box:IsShown() then tc.box:Hide() end
+        return
+    end
+    if not tc.box:IsShown() then tc.box:Show() end
+    local pct = math.max(0, math.min(1, rem / tc.dur))
+    if tc.channel then pct = 1 - pct end
+    tc.fill:SetWidth(math.max(0, pct) * TARGET_CAST_W)
+    tc.nameText:SetText(tc.name or "")
+    tc.time:SetText(U.FormatDuration(rem))
+    if tc.iconTex then tc.icon:SetTexture(tc.iconTex) end
+end
+
+-- Poll UnitCastingInfo / UnitChannelInfo so tradeskill casts (Skinning, gathering, opening) also show.
+function module:PollCast()
+    if not self.enabled or not self.groups or not GroupEnabled("cast") then return end
+    local c = self.cast
+    if not c then return end
+    local name, tex, startMS, endMS, spellID = ReadCastInfo(false)
+    local channel = false
+    if not name then
+        name, tex, startMS, endMS, spellID = ReadCastInfo(true)
+        channel = true
+    end
+    if not name then return end
+    if c.active and c.name == name and c.channel == channel then
+        if startMS and endMS and endMS > startMS then
+            local now = GetTime()
+            local dur = (endMS - startMS) / 1000
+            if math.abs(dur - c.dur) > 0.05 then c.dur = math.max(0.1, dur) end
+            c.start = now - math.max(0, (now * 1000 - startMS) / 1000)
+        end
+        return
+    end
+    self:StartCast(channel, nil)
+end
+
+local function CastEventHandler(event, unit, spellID)
+    if unit ~= "player" then return end
+    if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_DELAYED" then
+        module:StartCast(false, spellID)
+    elseif event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_CHANNEL_UPDATE" then
+        module:StartCast(true, spellID)
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_FAILED" or event == "UNIT_SPELLCAST_FAILED_QUIET"
+        or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        module:StopCast()
+    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+        local name = U.SpellName(spellID)
+        if spellID == 75 or spellID == 5019 or name == "Auto Shot" or name == "Shoot" then
+            local speed = 2.4
+            if UnitRangedDamage then
+                local ok, s = pcall(UnitRangedDamage, "player")
+                local v = ok and U.Number(s) or nil
+                if v and v >= 0.5 and v <= 6 then speed = v end
+            end
+            module:StartSwing(speed)
+        end
+    end
+end
+
+function module:EnsureSwingBar(slot)
+    -- Kept for compatibility: ranged swings use the swing timer bars now.
+end
+
+function module:StartSwing(speed)
+    -- Kept for compatibility: the shot timer comes from PLAYER_SWING.
+end
+
+local function QueueKindFor(id, token)
+    local allowed = SWING_CLASS_QUEUE[token]
+    if not allowed or not id then return nil end
+    for kind, list in pairs(SWING_QUEUE_IDS) do
+        if allowed[kind] and list[id] then return kind end
+    end
+    local n = U.SpellName(id)
+    if n then
+        n = n:lower()
+        if n == "heroic strike" and allowed.heroic then return "heroic" end
+        if n == "cleave" and allowed.cleave then return "cleave" end
+        if n == "maul" and allowed.maul then return "maul" end
+        if n == "raptor strike" and allowed.raptor then return "raptor" end
+    end
+    return nil
+end
+
+local function AuraRemainingByName(names)
+    local map = U.GetAuraMap("player", "HELPFUL")
+    local now = GetTime()
+    for _, entries in pairs(map) do
+        for _, aura in ipairs(entries) do
+            local nm = aura.name and tostring(aura.name):lower() or nil
+            if nm and names[nm] then
+                local rem = (aura.expirationTime and aura.expirationTime > 0) and (aura.expirationTime - now) or 0
+                if rem > 0 then
+                    local dur = (aura.duration and aura.duration > 0) and aura.duration or rem
+                    return rem, dur
+                end
+            end
+        end
+    end
+    return 0, 0
+end
+
+local function MakeSwingBar(parent, width, height, iconSize)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, height)
+    local bar = CreateFrame("StatusBar", nil, f)
+    bar:SetAllPoints(f)
+    bar:SetStatusBarTexture(M.white)
+    bar:SetMinMaxValues(0, 1)
+    bar:SetValue(0)
+    bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
+    local bg = bar:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(bar)
+    bg:SetTexture(M.white)
+    bg:SetVertexColor(0.04, 0.06, 0.09, 0.85)
+    local stop = bar:CreateTexture(nil, "OVERLAY", nil, 1)
+    stop:SetTexture(M.white)
+    stop:SetVertexColor(0.96, 0.30, 0.30, 0.45)
+    stop:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, 0)
+    stop:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", 0, 0)
+    stop:SetWidth(0)
+    stop:Hide()
+    local icon = bar:CreateTexture(nil, "OVERLAY", nil, 2)
+    icon:SetSize(iconSize, iconSize)
+    icon:SetPoint("LEFT", 2, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local time = W.FS(bar, "bodySemi", height >= 22 and 12 or 10.5, C.white, "", "OUTLINE")
+    time:SetPoint("CENTER", 0, 0)
+    time:SetJustifyH("CENTER")
+    if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
+    local tag = W.FS(bar, "displaySemi", height >= 22 and 12.5 or 10.5, C.text, "", "OUTLINE")
+    tag:SetPoint("RIGHT", -8, 0)
+    tag:SetJustifyH("RIGHT")
+    if tag.SetDrawLayer then tag:SetDrawLayer("OVERLAY", 5) end
+    local zone = bar:CreateTexture(nil, "OVERLAY", nil, 2)
+    zone:SetTexture(M.white)
+    zone:Hide()
+    local mark = bar:CreateTexture(nil, "OVERLAY", nil, 3)
+    mark:SetTexture(M.white)
+    mark:Hide()
+    return { frame = f, bar = bar, icon = icon, time = time, tag = tag, stop = stop, width = width, zone = zone, mark = mark }
+end
+
+function module:BuildSwingBars()
+    if self.swing then return end
+    local sw = { timers = {}, range = {} }
+    sw.ranged = MakeSwingBar(self.groups.ranged, SWING_W, 24, 20)
+    sw.ranged.frame:SetPoint("CENTER", self.groups.ranged, "CENTER", 0, 0)
+    local rangedSpell = (self.classToken == "HUNTER") and 75 or 5019
+    sw.ranged.icon:SetTexture(U.SpellTexture(rangedSpell) or U.SpellTexture(1978) or 132204)
+    sw.main = MakeSwingBar(self.groups.melee, SWING_W, 18, 16)
+    sw.main.frame:SetPoint("TOP", self.groups.melee, "TOP", 0, 0)
+    sw.off = MakeSwingBar(self.groups.melee, SWING_W, 14, 12)
+    sw.off.frame:SetPoint("TOP", sw.main.frame, "BOTTOM", 0, -2)
+    sw.off.frame:Hide()
+    sw.ranged.label = "SHOT"
+    sw.main.label = "MAIN"
+    sw.off.label = "OFF"
+    sw.queued = nil
+    local hbar = CreateFrame("StatusBar", nil, self.groups.melee)
+    hbar:SetStatusBarTexture(M.white)
+    hbar:SetMinMaxValues(0, 1)
+    hbar:SetValue(0)
+    hbar:SetSize(SWING_W, 5)
+    hbar:Hide()
+    sw.helper = { bar = hbar, kind = nil, shown = false }
+    sw.rangeTicker = 0
+    self.swing = sw
+    R:AddEvent("PLAYER_SWING")
+    R:AddEvent("PLAYER_SWING_RANGE_UPDATE")
+    R:AddEvent("PLAYER_TARGET_CHANGED")
+    R:AddEvent("WEAPON_SLOT_CHANGED")
+    R:AddEvent("PLAYER_DEAD")
+    R:AddEvent("PLAYER_ENTERING_WORLD")
+    R:AddEvent("UNIT_SPELLCAST_SENT")
+    R:AddEvent("UNIT_SPELLCAST_FAILED")
+    R:AddEvent("UNIT_SPELLCAST_INTERRUPTED")
+    R:AddEvent("UNIT_SPELLCAST_FAILED_QUIET")
+    if C_SwingTimer and C_SwingTimer.EnableRangeCheck then
+        for st in pairs({ [0] = true, [1] = true, [2] = true }) do pcall(C_SwingTimer.EnableRangeCheck, st, true) end
+    end
+    R:Hook(function(event, a1, a2, a3, a4)
+        local now = GetTime()
+        if event == "PLAYER_SWING" then
+            local dur = U.Number(a1)
+            local st = U.Number(a2)
+            if not dur or not st then return end
+            if dur <= 0.2 or dur > 20 or dur ~= dur then return end
+            sw.timers[st] = { start = now, dur = dur, ends = now + dur }
+            if st == 0 and sw.queued then sw.queued = nil end
+        elseif event == "PLAYER_SWING_RANGE_UPDATE" or event == "PLAYER_TARGET_CHANGED" then
+            if event == "PLAYER_TARGET_CHANGED" then sw.queued = nil end
+            if C_SwingTimer and C_SwingTimer.IsTargetWithinSwingRange then
+                for st in pairs({ [0] = true, [1] = true, [2] = true }) do
+                    local ok, inRange = pcall(C_SwingTimer.IsTargetWithinSwingRange, st)
+                    if ok and type(inRange) == "boolean" and not U.IsSecret(inRange) then sw.range[st] = inRange else sw.range[st] = nil end
+                end
+            end
+        elseif event == "PLAYER_DEAD" then
+            for k in pairs(sw.timers) do sw.timers[k] = nil end
+        elseif event == "PLAYER_ENTERING_WORLD" or event == "WEAPON_SLOT_CHANGED" then
+            for k in pairs(sw.timers) do sw.timers[k] = nil end
+            if GetInventoryItemTexture then
+                local mh = GetInventoryItemTexture("player", 16)
+                sw.main.icon:SetTexture(U.TextureValue(mh) or 132400)
+                local oh = GetInventoryItemTexture("player", 17)
+                sw.off.icon:SetTexture(U.TextureValue(oh) or 132400)
+            end
+        elseif event == "UNIT_SPELLCAST_SENT" then
+            if a1 == "player" then
+                local id = U.Number(a4) or U.Number(a3)
+                local q = QueueKindFor(id, module.classToken)
+                if q then sw.queued = q end
+            end
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_FAILED"
+            or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_FAILED_QUIET" then
+            if a1 == "player" then
+                local id = U.Number(a3) or U.Number(a2)
+                local q = QueueKindFor(id, module.classToken)
+                if q and sw.queued == q then sw.queued = nil end
+            end
+        end
+    end)
+    local ticker = CreateFrame("Frame", nil, UIParent)
+    sw.ticker = ticker
+    ticker:SetScript("OnUpdate", function(_, elapsed)
+        sw.rangeTicker = (sw.rangeTicker or 0) + elapsed
+        if sw.rangeTicker < 0.03 then return end
+        sw.rangeTicker = 0
+        module:UpdateSwingBars()
+    end)
+    local mh = GetInventoryItemTexture and GetInventoryItemTexture("player", 16)
+    sw.main.icon:SetTexture(U.TextureValue(mh) or 132400)
+    local oh = GetInventoryItemTexture and GetInventoryItemTexture("player", 17)
+    if U.TextureValue(oh) and sw.off then sw.off.icon:SetTexture(U.TextureValue(oh)) end
+end
+
+function module:MaxPreview()
+    return WA.profile and WA.profile.hud and WA.profile.hud.previewMax == true
+end
+
+function module:DruidFormKey()
+    if self.classToken ~= "DRUID" then return nil end
+    local id
+    if GetShapeshiftFormID then
+        local ok, v = pcall(GetShapeshiftFormID)
+        if ok then id = U.Number(v) end
+    end
+    if id then
+        if id == 0 then return "caster" end
+        return DRUID_FORM_IDS[id] or "travel"
+    end
+    if GetShapeshiftForm then
+        local ok, idx = pcall(GetShapeshiftForm)
+        if ok then
+            local n = U.Number(idx)
+            if n and n > 0 then return DRUID_FORM_INDEX[n] or "travel" end
+        end
+    end
+    return "caster"
+end
+
+function module:DruidFormAllows(defName)
+    if self.classToken ~= "DRUID" or not defName then return true end
+    if DRUID_ANY_SPELLS[defName] then return true end
+    local form = self:DruidFormKey()
+    if form == "bear" then return DRUID_BEAR_SPELLS[defName] == true end
+    if form == "cat" then return DRUID_CAT_SPELLS[defName] == true end
+    if form == "travel" or form == "aquatic" then return DRUID_TRAVEL_SPELLS[defName] == true end
+    return not DRUID_BEAR_SPELLS[defName] and not DRUID_CAT_SPELLS[defName] and not DRUID_TRAVEL_SPELLS[defName]
+end
+
+function module:SetMaxPreview(on)
+    on = on == true
+    WA.profile.hud = WA.profile.hud or {}
+    WA.profile.hud.previewMax = on
+    WA:Print(on and "Level 60 preview on. Every class pack slot shows for layout." or "Level 60 preview off. Only known spells show.")
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    end
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
+local VERTICAL_KEYS = { "main", "cooldown", "aspects", "buffs", "consumables" }
+
+function module:BarVertical(key)
+    local v = WA.profile and WA.profile.verticalBars
+    if type(v) == "table" and v[key] ~= nil then return v[key] == true end
+    -- Old global setting from a previous version applies until a bar gets its own choice.
+    if WA.profile and WA.profile.vertical == true then return true end
+    return false
+end
+
+function module:SetBarVertical(key, on)
+    on = on == true
+    WA.profile.verticalBars = WA.profile.verticalBars or {}
+    WA.profile.verticalBars[key] = on
+    WA:Print(self:GroupLabel(key) .. (on and " now stacks vertically." or " now runs horizontally."))
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    end
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
+function module:SetAllVertical(on)
+    on = on == true
+    WA.profile.verticalBars = WA.profile.verticalBars or {}
+    for _, key in ipairs(VERTICAL_KEYS) do WA.profile.verticalBars[key] = on end
+    WA:Print(on and "All icon bars now stack vertically." or "All icon bars now run horizontally.")
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    end
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
+function module:SwingOpt(key)
+    local o = WA.profile and WA.profile.swingOpts
+    if type(o) == "table" and o[key] ~= nil then return o[key] == true end
+    return true
+end
+
+function module:SetSwingOpt(key, on)
+    on = on == true
+    WA.profile.swingOpts = WA.profile.swingOpts or {}
+    WA.profile.swingOpts[key] = on
+    self:UpdateSwingBars()
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    end
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
+function module:GetSwingStyle()
+    local st = WA.profile and WA.profile.swingStyle
+    if st == "move" or st == "cast" then return st end
+    return "basic"
+end
+
+function module:SetSwingStyle(style)
+    if style ~= "move" and style ~= "cast" then style = "basic" end
+    WA.profile.swingStyle = style
+    self:UpdateSwingBars()
+    R:RequestRefresh()
+end
+
+function module:UpdateSwingBars()
+    local sw = self.swing
+    if not sw then return end
+    local now = GetTime()
+    local style = self:GetSwingStyle()
+    local classToken = module.classToken
+    local queueOpt = module:SwingOpt("queue") and SWING_CLASS_QUEUE[classToken] ~= nil
+    local function paint(b, t, kind)
+        if not b then return end
+        local left = (t and t.ends) and (t.ends - now) or 0
+        local active = t and left > 0 and left <= t.dur + 0.5
+        if b.zone then b.zone:Hide() end
+        if b.mark then b.mark:Hide() end
+        if active then
+            local frac = 1 - math.max(0, math.min(1, left / t.dur))
+            b.bar:SetValue(frac)
+            b.time:SetText(string.format("%.1f", left))
+            b.frame:SetAlpha(1)
+            local tag, color = b.label or "", nil
+            if kind == "ranged" and style ~= "basic" then
+                local stop = 0.5
+                b.stop:SetWidth(math.max(0, math.min(1, stop / t.dur)) * b.width)
+                b.stop:Show()
+                if left <= stop then
+                    tag = "STOP"; color = { 0.96, 0.36, 0.36, 0.9 }
+                elseif style == "move" then
+                    tag = "MOVE"; color = { 0.40, 0.87, 0.62, 0.9 }
+                else
+                    tag = "CAST"; color = { 0.96, 0.78, 0.42, 0.9 }
+                end
+            else
+                b.stop:Hide()
+            end
+            if kind == "main" and classToken == "WARRIOR" and module:SwingOpt("slam") then
+                local z = math.min(0.1, t.dur * 0.5)
+                if z > 0 then
+                    local zw = math.max(2, z / t.dur * b.width)
+                    b.zone:ClearAllPoints()
+                    b.zone:SetPoint("TOPLEFT", b.bar, "TOPRIGHT", -zw, 0)
+                    b.zone:SetPoint("BOTTOMRIGHT", b.bar, "BOTTOMRIGHT", 0, 0)
+                    b.zone:SetVertexColor(0.90, 0.15, 0.05, 0.9)
+                    b.zone:Show()
+                    if left <= 0.1 and not sw.queued then
+                        tag = "SLAM"; color = { 0.90, 0.15, 0.05, 0.95 }
+                    end
+                end
+            end
+            if kind == "main" and classToken == "PALADIN" and module:SwingOpt("twist") then
+                local sec = 0.4
+                if t.dur > sec then
+                    local x = math.max(0, math.min(b.width, (1 - sec / t.dur) * b.width))
+                    b.mark:ClearAllPoints()
+                    b.mark:SetPoint("TOPLEFT", b.bar, "TOPLEFT", x - 1, 2)
+                    b.mark:SetPoint("BOTTOMRIGHT", b.bar, "BOTTOMRIGHT", x + 1, -2)
+                    b.mark:SetVertexColor(1, 0.996, 0.722, 1)
+                    b.mark:Show()
+                    if left <= sec and not sw.queued then
+                        tag = "TWIST"; color = { 1.0, 0.82, 0.22, 0.95 }
+                    end
+                end
+            end
+            if queueOpt and sw.queued and (kind == "main" or kind == "off") then
+                local qc = SWING_QUEUE_COLORS[sw.queued]
+                if qc then
+                    tag = SWING_QUEUE_LABELS[sw.queued] or tag
+                    color = { qc[1], qc[2], qc[3], 0.9 }
+                end
+            end
+            if color then
+                b.tag:SetText(tag)
+                b.tag:SetTextColor(color[1], color[2], color[3], 1)
+                b.bar:SetStatusBarColor(color[1], color[2], color[3], color[4] or 0.9)
+            else
+                b.tag:SetText(tag)
+                b.tag:SetTextColor(0.96, 0.78, 0.42, 1)
+                b.bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
+            end
+        else
+            b.bar:SetValue(0)
+            b.time:SetText("Ready")
+            b.stop:Hide()
+            b.tag:SetText(b.label or "")
+            b.tag:SetTextColor(0.96, 0.78, 0.42, 1)
+            b.bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
+            b.frame:SetAlpha(0.75)
+        end
+    end
+    paint(sw.ranged, sw.timers[2], "ranged")
+    paint(sw.main, sw.timers[0], "main")
+    local hasOff = module:SwingOpt("off") and sw.timers[1] ~= nil
+    if hasOff ~= sw.off.frame:IsShown() then
+        sw.off.frame:SetShown(hasOff)
+        R:RequestRefresh()
+    end
+    if hasOff then paint(sw.off, sw.timers[1], "off") end
+    local helper = sw.helper
+    if helper then
+        local kind, names
+        if classToken == "WARRIOR" and module:SwingOpt("shield") then kind, names = "shield", SWING_SHIELD_NAMES
+        elseif classToken == "ROGUE" and module:SwingOpt("slice") then kind, names = "slice", SWING_SLICE_NAMES end
+        local rem, dur = 0, 0
+        if kind then rem, dur = AuraRemainingByName(names) end
+        if kind and rem > 0 and dur > 0 then
+            local bar = helper.bar
+            bar:SetMinMaxValues(0, dur)
+            bar:SetValue(math.min(rem, dur))
+            if kind == "shield" then
+                bar:SetStatusBarColor(0.20, 0.55, 1.0, 0.9)
+                bar:SetAlpha(1)
+            else
+                bar:SetStatusBarColor(0.95, 0.82, 0.22, 0.95)
+                bar:SetAlpha(rem <= 4 and (0.55 + 0.45 * math.abs(math.sin(now * 6))) or 1)
+            end
+            bar:ClearAllPoints()
+            if hasOff then bar:SetPoint("TOP", sw.off.frame, "BOTTOM", 0, -3)
+            else bar:SetPoint("TOP", sw.main.frame, "BOTTOM", 0, -3) end
+            bar:Show()
+            helper.kind = kind
+            if not helper.shown then helper.shown = true; R:RequestRefresh() end
+        else
+            helper.kind = nil
+            helper.bar:Hide()
+            if helper.shown then helper.shown = false; R:RequestRefresh() end
+        end
+    end
+    local range = sw.range
+    if range[2] == false then sw.ranged.frame:SetAlpha(0.4) end
+    if range[0] == false and sw.timers[0] then sw.main.frame:SetAlpha(0.4) end
+end
+
+function module:CreateDisplays()
+    if self.groups then return end
+    local groups = {}
+    for _, key in ipairs(WA.GROUPS) do
+        local frame = R:CreateGroupFrame(key)
+        groups[key] = frame
+        WA.Anchors:RegisterGroup(key, frame, self:GroupLabel(key):upper())
+        WA.Anchors:SetGroupEnabled(key, GroupEnabled(key))
+    end
+    self.groups = groups
+
+    -- Aura icon pools
+    self.buffSlots = {}
+    for i = 1, BUFF_POOL do
+        local slot = R:CreateIcon(groups.buffs, { width = 29, height = 25, group = "buffs", isAura = true })
+        slot.frame:Hide()
+        slot.shown = false
+        self.buffSlots[i] = slot
+    end
+    self.itemSlots = {}
+    for i = 1, ITEM_POOL do
+        local slot = R:CreateIcon(groups.consumables, { width = 32, height = 30, group = "consumables" })
+        slot.frame:Hide()
+        slot.shown = false
+        slot.isItem = true
+        self.itemSlots[i] = slot
+    end
+    self.buffIndex = {}
+    for _, cat in ipairs(data.buffs) do self.buffIndex[cat.key] = cat end
+
+    self:BuildResourceBar()
+    self:BuildSwingBars()
+    self:BuildCastBar()
+    self:BuildTargetCastBar()
+    self:BuildPetBar()
+    self:ApplyBarText()
+
+    if not self._hooked then
+        self._hooked = true
+        for _, ev in ipairs({
+            "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED",
+            "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE",
+            "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_TARGET_CHANGED",
+            "UNIT_HEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+            "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
+        }) do R:AddEvent(ev) end
+        R:Hook(function(event, a1, a2)
+            if event:find("^UNIT_SPELLCAST_") then
+                CastEventHandler(event, a1, U.Number(a3) or U.Number(a2))
+                if a1 == "target" then module:PollTargetCast() end
+            elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" then
+                local id = U.Number(a1)
+                if id then
+                    module.overlaySpells = module.overlaySpells or {}
+                    module.overlaySpells[id] = true
+                end
+            elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
+                local id = U.Number(a1)
+                if id then
+                    if module.overlaySpells then module.overlaySpells[id] = nil end
+                else
+                    module.overlaySpells = nil
+                end
+            end
+        end)
+    end
+
+    self:RebuildSpellBars()
+end
+
+function module:RebuildSpellBars()
+    if self._rebuilding or not self.groups then return end
+    self._rebuilding = true
+    local oldLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {}, self.rangedSlots or {} }
+    for _, list in ipairs(oldLists) do
+        for _, slot in ipairs(list) do
+            if WA.Click and WA.Click.Unregister then WA.Click:Unregister(slot) end
+            slot.frame:Hide()
+            slot.shown = false
+            slot.clickSpell = nil
+        end
+    end
+    local function build(key, variant)
+        local out = {}
+        for _, def in ipairs(self:BuildDefs(key, variant)) do
+            local slot = MakeSlot(self.groups[key], def, key)
+            slot.variant = variant
+            out[#out + 1] = slot
+            if CLICK_KEYS[key] then WA.Click:Register(slot, key) end
+        end
+        return out
+    end
+    self.mainNormal = build("main", "bm")
+    self.mainSurvival = build("main", "sv")
+    self.cooldownSlots = build("cooldown")
+    self.aspectSlots = build("aspects")
+    self.rangedSlots = build("ranged")
+    if #self.rangedSlots > 0 then self:EnsureSwingBar(self.rangedSlots[1]) end
+    -- New frames need fresh anchors: slot widths can match the old layout after a reorder.
+    module._layoutSig = {}
+    self._rebuilding = false
+    if self.enabled then
+        self:UpdateAll()
+        if WA.Click then WA.Click:RequestRebuild() end
+    end
+end
+
+-- Bar editing API -------------------------------------------------------------
+function module:AddSpell(groupKey, text)
+    text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" then return false, "Type a spell name or spell ID first." end
+    local id, name
+    local num = tonumber(text)
+    if num and num > 0 then
+        id = math.floor(num)
+        name = U.SpellName(id)
+    else
+        local byId, byName = U.FindSpellIdByName(text)
+        if byId then id = byId; name = byName end
+    end
+    if not id then return false, "Spell not found. Type a spell name you know or a spell ID." end
+    name = name or ("Spell " .. tostring(id))
+    local edits = Edits(groupKey)
+    for _, def in ipairs(self:BaseDefs(groupKey, "bm")) do
+        if def.name == name then return false, name .. " is already on this bar." end
+        for _, sid in ipairs(def.spells or {}) do
+            if sid == id then return false, name .. " is already on this bar." end
+        end
+    end
+    for _, a in ipairs(edits.added) do
+        if a.id == id or a.name == name then return false, name .. " is already on this bar." end
+    end
+    edits.removed[name] = nil
+    edits.added[#edits.added + 1] = { id = id, name = name }
+    self:RebuildSpellBars()
+    return true, "Added " .. name .. " to " .. self:GroupLabel(groupKey) .. "."
+end
+
+function module:AddSpellByID(groupKey, id)
+    id = tonumber(id)
+    if not id or id <= 0 then return false, "That is not a spell." end
+    id = math.floor(id)
+    local name = U.SpellName(id) or ("Spell " .. tostring(id))
+    local edits = Edits(groupKey)
+    for _, def in ipairs(self:BaseDefs(groupKey, "bm")) do
+        if def.name == name then return false, name .. " is already on this bar." end
+        for _, sid in ipairs(def.spells or {}) do
+            if sid == id then return false, name .. " is already on this bar." end
+        end
+    end
+    for _, a in ipairs(edits.added) do
+        if a.id == id or a.name == name then return false, name .. " is already on this bar." end
+    end
+    edits.removed[name] = nil
+    edits.added[#edits.added + 1] = { id = id, name = name }
+    self:RebuildSpellBars()
+    return true, "Added " .. name .. " to " .. self:GroupLabel(groupKey) .. "."
+end
+
+function module:MoveSlot(groupKey, fromName, toName)
+    if not fromName or not toName or fromName == toName then return end
+    local order = self:FullOrder(groupKey)
+    local fromIndex, toIndex
+    for i, n in ipairs(order) do
+        if n == fromName then fromIndex = i end
+        if n == toName then toIndex = i end
+    end
+    if not fromIndex or not toIndex then return end
+    table.remove(order, fromIndex)
+    local insertAt = #order + 1
+    for i, n in ipairs(order) do if n == toName then insertAt = i; break end end
+    if fromIndex < toIndex then insertAt = insertAt + 1 end
+    table.insert(order, math.min(insertAt, #order + 1), fromName)
+    local edits = Edits(groupKey)
+    edits.order = order
+    self:RebuildSpellBars()
+end
+
+function module:MoveSlotStep(groupKey, name, delta)
+    if not name then return false end
+    local step = delta < 0 and -1 or 1
+    local variant = (groupKey == "main" and self.specKey) or "bm"
+    local current = self:BuildDefs(groupKey, variant)
+    local pos
+    for i, def in ipairs(current) do
+        if def.name == name then pos = i; break end
+    end
+    if not pos then return false end
+    local other = current[pos + step]
+    if not other then return false end
+    local order = self:FullOrder(groupKey)
+    local a, b
+    for i, n in ipairs(order) do
+        if n == name then a = i end
+        if n == other.name then b = i end
+    end
+    if not a or not b then return false end
+    order[a], order[b] = order[b], order[a]
+    Edits(groupKey).order = order
+    self:RebuildSpellBars()
+    return true
+end
+
+function module:RemoveSlot(groupKey, name)
+    local edits = Edits(groupKey)
+    edits.removed[name] = true
+    self:RebuildSpellBars()
+end
+
+function module:RestoreSlot(groupKey, name)
+    local edits = Edits(groupKey)
+    edits.removed[name] = nil
+    self:RebuildSpellBars()
+end
+
+function module:DeleteAdded(groupKey, name)
+    local edits = Edits(groupKey)
+    for i = #edits.added, 1, -1 do
+        if edits.added[i].name == name then table.remove(edits.added, i) end
+    end
+    edits.removed[name] = nil
+    self:RebuildSpellBars()
+end
+
+function module:ResetBar(groupKey)
+    WA.profile.bars[groupKey] = { removed = {}, added = {} }
+    self:RebuildSpellBars()
+end
+
+-- Slot update ----------------------------------------------------------------
+local function HideSpellSlot(slot, force)
+    if not force and InCombatLockdown and InCombatLockdown() then return end
+    R:SetSlotVisible(slot, false)
+    slot.clickSpell = nil
+    R:SetSlotActive(slot, false)
+end
+
+local function IsAspectActive(slot)
+    if module.classToken == "DRUID" then
+        local want = DRUID_FORM_SLOTS[slot.name]
+        if want and want == module:DruidFormKey() then return true end
+    end
+    local map = U.GetAuraMap("player", "HELPFUL")
+    local names = {}
+    for _, n in ipairs(slot.lookup or {}) do names[n] = true end
+    if slot.clickName then names[slot.clickName] = true end
+    local ids = {}
+    for _, id in ipairs(slot.spells or {}) do
+        ids[#ids + 1] = id
+        local nm = U.SpellName(id)
+        if nm then names[nm] = true end
+    end
+    for _, id in ipairs(U.ExpandSpellIds(ids)) do
+        if map[id] then return true end
+    end
+    for _, entries in pairs(map) do
+        for _, aura in ipairs(entries) do
+            if aura.name and names[aura.name] then return true end
+        end
+    end
+    return false
+end
+
+function module:TargetDebuff(id)
+    if not U.HasTarget() then return nil end
+    local now = GetTime()
+    local map = U.GetAuraMap("target", "HARMFUL")
+    local entries = map[id]
+    if not entries then
+        for _, rid in ipairs(U.ExpandSpellIds({ id })) do
+            if map[rid] then entries = map[rid]; break end
+        end
+    end
+    if entries and entries[1] then
+        local a = entries[1]
+        if a.expirationTime and a.expirationTime > now and a.duration and a.duration > 0 then return a end
+    end
+    local mem = self.debuffMemory and self.debuffMemory[id]
+    if mem then
+        local okG, raw = pcall(UnitGUID, "target")
+        local guid = okG and U.Str(raw) or nil
+        if guid and mem.guid == guid and now < mem.exp then
+            return { spellId = id, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true }
+        end
+    end
+    return nil
+end
+
+function module:HookDebuffMemory()
+    if self._debuffHooked then return end
+    self._debuffHooked = true
+    self.debuffMemory = self.debuffMemory or {}
+    self.buffMemory = self.buffMemory or {}
+    R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
+    R:AddEvent("UNIT_AURA")
+    local function trackedIds(unit)
+        local out = {}
+        if unit == "target" then
+            for id in pairs(MAIN_DEBUFF_IDS) do out[#out + 1] = id end
+        else
+            for _, cat in ipairs(data.buffs or {}) do
+                if (cat.unit or "player") == "player" then
+                    for _, id in ipairs(cat.ids or {}) do out[#out + 1] = id end
+                end
+            end
+        end
+        return out
+    end
+    local debuffIds = trackedIds("target")
+    local buffIds = trackedIds("player")
+    local function startMemory(unit, id)
+        local now = GetTime()
+        local dur = U.SpellDuration(id)
+        if not dur or dur <= 0 or dur > 86400 then return end
+        if unit == "target" then
+            local okG, raw = pcall(UnitGUID, "target")
+            local guid = okG and U.Str(raw) or nil
+            if not guid then return end
+            module.debuffMemory[id] = { exp = now + dur, dur = dur, guid = guid }
+        else
+            module.buffMemory[id] = { exp = now + dur, dur = dur }
+        end
+    end
+    local function checkAuraChange(unit)
+        local now = GetTime()
+        module.auraChangedAt = module.auraChangedAt or {}
+        module.auraChangedAt[unit] = now
+        local pend = module.pendingAura
+        if pend and pend.unit == unit and now - pend.t <= 1.0 then
+            startMemory(unit, pend.id)
+            module.pendingAura = nil
+        end
+    end
+    R:Hook(function(event, a1, a2, a3)
+        if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" then
+            local sid = U.Number(a3) or U.Number(a2)
+            if sid then
+                local tid = U.MatchTrackedId(sid, debuffIds)
+                local unit = "target"
+                if not tid then tid = U.MatchTrackedId(sid, buffIds); unit = "player" end
+                if tid then
+                    local now = GetTime()
+                    local ch = module.auraChangedAt and module.auraChangedAt[unit]
+                    if ch and now - ch <= 0.6 then
+                        startMemory(unit, tid)
+                    else
+                        module.pendingAura = { id = tid, unit = unit, t = now }
+                    end
+                end
+            end
+        elseif event == "UNIT_AURA" and (a1 == "target" or a1 == "player") then
+            checkAuraChange(a1)
+        end
+    end)
+end
+
+local function UpdateSpellSlot(slot, test)
+    if not slot.spells or #slot.spells == 0 then
+        R:SetSlotVisible(slot, false)
+        return
+    end
+    local preview = (not test) and module:MaxPreview()
+    local chosen
+    if test or preview then
+        chosen = slot.spells[1]
+    else
+        if slot.lastUsed then
+            for _, id in ipairs(slot.spells) do
+                if id == slot.lastUsed then
+                    chosen = U.FindKnownSpell(id, slot.lookup)
+                    if chosen then break end
+                end
+            end
+        end
+        if not chosen then
+            for _, id in ipairs(slot.spells) do
+                local knownId = U.FindKnownSpell(id, slot.lookup)
+                if knownId then chosen = knownId; break end
+            end
+        end
+    end
+    if not chosen then
+        HideSpellSlot(slot)
+        slot.tooltipSpell = nil
+        return
+    end
+    local name, icon = U.SpellInfo(chosen)
+    if not name and slot.lookup then
+        name = slot.lookup[1]
+        if name then name = name:gsub("%s*%[[^%]]*%]%s*$", "") end
+    end
+    slot.tooltipSpell = chosen
+    slot.tooltipTitle = nil
+    slot.tooltipDesc = nil
+    if preview then
+        if slot.clickSpell ~= nil then
+            slot.clickSpell = nil
+            if WA.Click then WA.Click:RequestRebuild() end
+        end
+        slot.clickName = name
+    elseif slot.clickSpell ~= chosen then
+        slot.clickSpell = chosen
+        slot.clickName = name
+        if WA.Click then WA.Click:RequestRebuild() end
+    else
+        slot.clickName = name
+    end
+    R:SetSlotVisible(slot, true)
+
+    local start, dur, _, remaining, _, cdObj = U.Cooldown(chosen, name)
+    if test then
+        if slot.groupKey ~= "aspects" and slot.groupKey ~= "ranged" and (slot.testIndex or 0) % 3 == 1 then
+            R:SetSlotCooldown(slot, GetTime(), 9)
+        else
+            R:SetSlotCooldown(slot, 0, 0)
+        end
+    elseif preview then
+        slot.debuffOnTarget = false
+        R:SetSlotCooldown(slot, 0, 0)
+        remaining = 0
+        start, dur, cdObj = 0, 0, nil
+    else
+        local targetAura = nil
+        if slot.groupKey == "main" then
+            for _, id in ipairs(slot.spells or {}) do
+                if MAIN_DEBUFF_IDS[id] then targetAura = module:TargetDebuff(id) end
+                if targetAura then break end
+            end
+        end
+        if targetAura and targetAura.expirationTime and targetAura.duration and targetAura.duration > 0 then
+            R:SetSlotCooldown(slot, targetAura.expirationTime - targetAura.duration, targetAura.duration)
+            slot.debuffOnTarget = true
+            remaining = 0
+        elseif cdObj then
+            slot.debuffOnTarget = false
+            if not R:SetSlotCooldownObject(slot, cdObj) then R:SetSlotCooldown(slot, 0, 0) end
+            remaining = 1
+        elseif dur and dur > 1.5 then
+            slot.debuffOnTarget = false
+            R:SetSlotCooldown(slot, start, dur)
+        else
+            slot.debuffOnTarget = false
+            R:SetSlotCooldown(slot, 0, 0)
+        end
+    end
+    local charges, maxCharges
+    if not preview then
+        charges, maxCharges = U.Charges(chosen, name)
+    end
+    R:SetSlotStack(slot, charges, maxCharges)
+
+    local tint
+    local active = false
+    if slot.groupKey == "aspects" then
+        if test then
+            active = true
+        elseif IsAspectActive(slot) then
+            active = true
+            module.lastActiveAspect = slot.name
+        elseif (InCombatLockdown and InCombatLockdown()) and module.lastActiveAspect == slot.name and module.classToken ~= "DRUID" then
+            -- Aura data can be hidden in combat. Keep the last known stance lit.
+            active = true
+        elseif module.lastActiveAspect == slot.name then
+            module.lastActiveAspect = nil
+        end
+    end
+    if slot.groupKey ~= "aspects" and not test and not preview and not active then
+        local usable, noMana = U.IsUsable(chosen, name)
+        local inRange = U.HasTarget() and U.InRange(chosen, name)
+        if inRange == false then
+            tint = C.redTint
+        elseif noMana then
+            tint = C.blueTint
+        elseif usable == false and remaining == 0 then
+            tint = C.blueTint
+        end
+    end
+    R:SetSlotIcon(slot, icon, tint)
+    local desat = (not test) and remaining > 0 and slot.groupKey ~= "aspects"
+    R:SetSlotDesaturated(slot, desat)
+    R:SetSlotActive(slot, active)
+end
+
+local function LayoutRow(slots, groupFrame, key, centerY)
+    local vertical = module:BarVertical(key)
+    local total = 0
+    local count = 0
+    local maxH = 0
+    local maxW = 0
+    local sig = key .. "|" .. (vertical and "v" or "h") .. "|" .. tostring(centerY or 0) .. "|"
+    for _, slot in ipairs(slots) do
+        if slot.shown then
+            count = count + 1
+            total = total + (vertical and slot.h or slot.w)
+            if slot.h > maxH then maxH = slot.h end
+            if slot.w > maxW then maxW = slot.w end
+            sig = sig .. tostring(slot.w) .. "x" .. tostring(slot.h) .. ","
+        end
+    end
+    if module._layoutSig and module._layoutSig[key] == sig then return end
+    if count == 0 then
+        module._layoutSig = module._layoutSig or {}
+        module._layoutSig[key] = sig
+        WA.Anchors:SetBounds(key, 24, 24)
+        return
+    end
+    module._layoutSig = module._layoutSig or {}
+    module._layoutSig[key] = sig
+    total = total + (count - 1) * BAR_GAP
+    if vertical then
+        local topY = (centerY or 0) + total / 2
+        for _, slot in ipairs(slots) do
+            if slot.shown then
+                slot.frame:ClearAllPoints()
+                slot.frame:SetPoint("TOPLEFT", groupFrame, "CENTER", -slot.w / 2, topY)
+                topY = topY - slot.h - BAR_GAP
+            end
+        end
+        WA.Anchors:SetBounds(key, maxW, total)
+    else
+        local x = -total / 2
+        for _, slot in ipairs(slots) do
+            if slot.shown then
+                slot.frame:ClearAllPoints()
+                slot.frame:SetPoint("TOPLEFT", groupFrame, "CENTER", x, (centerY or 0) + maxH / 2)
+                x = x + slot.w + BAR_GAP
+            end
+        end
+        WA.Anchors:SetBounds(key, total, maxH)
+    end
+end
+
+-- Aura groups ----------------------------------------------------------------
+local function AuraFilterFor(cat)
+    if cat.filter == "HARMFUL" then return "HARMFUL" end
+    return cat.filter or "HELPFUL"
+end
+
+local function GatherCategoryAuras(cat, test)
+    local map = U.GetAuraMap(cat.unit or "player", AuraFilterFor(cat))
+    local out, seen = {}, {}
+    local unit = cat.unit or "player"
+    local rawList, rawScanned = nil, false
+    local rawAsked = {}
+    local epoch = U.SpellBookEpoch()
+    local idList
+    if cat._expanded and cat._expandedEpoch == epoch and not U.IsSpellBookDirty() then
+        idList = cat._expanded
+    else
+        idList = U.ExpandSpellIds(cat.ids)
+        cat._expanded = idList
+        cat._expandedEpoch = epoch
+    end
+    -- Name match on the raw aura list (fields can be secret in combat).
+    -- Ask once per spell name, not once per known rank.
+    local function RawMatch(want, fallbackId)
+        if not want then return nil end
+        if rawAsked[want] ~= nil then return rawAsked[want] or nil end
+        rawAsked[want] = false
+        if not rawScanned then
+            rawScanned = true
+            rawList = U.GetRawAuras(unit, AuraFilterFor(cat))
+        end
+        if not rawList then return nil end
+        for _, raw in ipairs(rawList) do
+            if type(raw) == "table" then
+                local nm = U.Str(raw.name)
+                local matched = (nm == want)
+                local rid = nil
+                if not U.IsSecret(raw.spellId) then rid = U.Number(raw.spellId) end
+                if not matched and rid then matched = (U.SpellName(rid) == want) end
+                if matched then
+                    local durObj = nil
+                    if C_UnitAuras and C_UnitAuras.GetAuraDuration then
+                        local inst = U.Number(raw.auraInstanceID)
+                        if inst then
+                            local okD, o = pcall(C_UnitAuras.GetAuraDuration, unit, inst)
+                            if okD and o then durObj = o end
+                        end
+                    end
+                    rawAsked[want] = { {
+                        spellId = rid or fallbackId,
+                        expirationTime = U.Number(raw.expirationTime) or 0,
+                        duration = U.Number(raw.duration) or 0,
+                        durationObject = durObj,
+                        stacks = U.Number(raw.applications) or 1,
+                        icon = U.Str(raw.icon),
+                        sourceUnit = U.Str(raw.sourceUnit),
+                        name = nm,
+                    } }
+                    return rawAsked[want]
+                end
+            end
+        end
+        return nil
+    end
+    local function AuraKey(aura)
+        local nm = U.Str(aura.name)
+        return (nm or ("id:" .. tostring(aura.spellId))) .. "|" .. tostring(aura.expirationTime or 0)
+    end
+    for _, id in ipairs(idList) do
+        local entries = map[id]
+        if not entries then
+            entries = RawMatch(U.SpellName(id), id)
+        end
+        if not entries then
+            if unit == "target" then
+                local memId = nil
+                if MAIN_DEBUFF_IDS[id] then memId = id end
+                if not memId then memId = U.MatchTrackedId(id, cat.ids) end
+                local mem = memId and module.debuffMemory and module.debuffMemory[memId]
+                local okG, raw = pcall(UnitGUID, "target")
+                local guid = okG and U.Str(raw) or nil
+                if mem and guid and mem.guid == guid and GetTime() < mem.exp then
+                    entries = { { spellId = memId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = U.SpellName(memId) or U.SpellName(id) } }
+                end
+            elseif unit == "player" then
+                local memId = U.MatchTrackedId(id, cat.ids)
+                local mem = memId and module.buffMemory and module.buffMemory[memId]
+                if mem and GetTime() < mem.exp then
+                    entries = { { spellId = memId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = U.SpellName(memId) or U.SpellName(id) } }
+                end
+            end
+        end
+        if entries then
+            for _, aura in ipairs(entries) do
+                local key = AuraKey(aura)
+                if not seen[key] then
+                    seen[key] = true
+                    out[#out + 1] = aura
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        local ea = (a.expirationTime and a.expirationTime > 0) and a.expirationTime or math.huge
+        local eb = (b.expirationTime and b.expirationTime > 0) and b.expirationTime or math.huge
+        if ea ~= eb then return ea < eb end
+        return (a.spellId or 0) < (b.spellId or 0)
+    end)
+    local limit = math.min(cat.max or 8, #out)
+    local result = {}
+    for i = 1, limit do result[i] = out[i] end
+    if test and #result == 0 then
+        for i = 1, math.min(2, #cat.ids) do
+            local id = cat.ids[i]
+            result[#result + 1] = {
+                spellId = id,
+                icon = U.SpellTexture(id),
+                duration = 15,
+                expirationTime = GetTime() + 6 + i * 2,
+                stacks = i,
+                name = U.SpellName(id),
+            }
+        end
+    end
+    return result
+end
+
+local function DisplayAuraSlot(slot, aura, test)
+    if not aura then
+        R:SetSlotVisible(slot, false)
+        slot.aura = nil
+        return
+    end
+    local icon = U.TextureValue(aura.icon) or U.SpellTexture(aura.spellId)
+    R:SetSlotIcon(slot, icon)
+    slot.tooltipSpell = aura.spellId
+    slot.tooltipItem = nil
+    slot.tooltipTitle = nil
+    slot.aura = aura
+    R:SetSlotVisible(slot, true)
+    if aura.durationObject and R.SetSlotCooldownObject and R:SetSlotCooldownObject(slot, aura.durationObject) then
+        slot.cdEnd = 0
+    elseif aura.expirationTime and aura.expirationTime > 0 and aura.duration and aura.duration > 0 then
+        slot.cdObject = nil
+        slot.cooldown:SetCooldown(aura.expirationTime - aura.duration, aura.duration)
+        slot.timer:SetText(U.FormatDuration(math.max(0, aura.expirationTime - GetTime())))
+        slot.cdEnd = 0
+    else
+        slot.cooldown:SetCooldown(0, 0)
+        slot.timer:SetText("")
+    end
+    R:SetSlotStack(slot, aura.stacks)
+    R:SetSlotDesaturated(slot, false)
+end
+
+local function LayoutAuras(slots, groupFrame, key, width, height, gap)
+    local vertical = module:BarVertical(key)
+    local total = 0
+    local count = 0
+    local maxW = 0
+    for _, slot in ipairs(slots) do
+        if slot.shown then
+            count = count + 1
+            total = total + (vertical and slot.h or slot.w)
+            if slot.w > maxW then maxW = slot.w end
+        end
+    end
+    if count == 0 then
+        WA.Anchors:SetBounds(key, 24, 24)
+        return
+    end
+    total = total + (count - 1) * gap
+    if vertical then
+        local topY = total / 2
+        for _, slot in ipairs(slots) do
+            if slot.shown then
+                slot.frame:ClearAllPoints()
+                slot.frame:SetPoint("TOPLEFT", groupFrame, "CENTER", -slot.w / 2, topY)
+                topY = topY - slot.h - gap
+            end
+        end
+        WA.Anchors:SetBounds(key, maxW, total)
+    else
+        local x = -total / 2
+        for _, slot in ipairs(slots) do
+            if slot.shown then
+                slot.frame:ClearAllPoints()
+                slot.frame:SetPoint("TOPLEFT", groupFrame, "CENTER", x, height / 2)
+                x = x + slot.w + gap
+            end
+        end
+        WA.Anchors:SetBounds(key, total, height)
+    end
+end
+
+function module:UpdateBuffs(test)
+    local cats = data.buffs
+    for _, slot in ipairs(self.buffSlots) do slot._used = false end
+    local idx = 0
+    local hiddenCats = WA.profile.buffs and WA.profile.buffs.hidden or {}
+    local collected = {}
+    local seen = {}
+    local catList = (data and data.buffs) or {}
+    for _, cat in ipairs(catList) do
+        if not hiddenCats[cat.key] then
+            for _, aura in ipairs(GatherCategoryAuras(cat, test)) do
+                local key = U.Str(aura.name) or ("id:" .. tostring(aura.spellId))
+                if not seen[key] then
+                    seen[key] = true
+                    collected[#collected + 1] = aura
+                end
+            end
+        end
+    end
+    for _, aura in ipairs(collected) do
+        idx = idx + 1
+        local slot = self.buffSlots[idx]
+        if not slot then break end
+        DisplayAuraSlot(slot, aura, test)
+        slot._used = true
+    end
+    for _, slot in ipairs(self.buffSlots) do
+        if not slot._used then slot.frame:Hide(); slot.shown = false end
+    end
+    LayoutAuras(self.buffSlots, self.groups.buffs, "buffs", 29, 25, BUFF_GAP)
+end
+
+function module:StanceDefs()
+    return StanceInfo().defs or {}
+end
+
+function module:MissingStance()
+    if module.classToken == "DRUID" then return nil end
+    local stance = StanceInfo()
+    for _, def in ipairs(stance.defs or {}) do
+        local slot = { name = def.name, lookup = def.lookup, spells = def.spells }
+        if not IsAspectActive(slot) then return def end
+    end
+    return nil
+end
+
+local function GetProcAuras(test)
+    local out, seen = {}, {}
+    if not module.generic and data and data.buffs then
+        local map = U.GetAuraMap("player", "HELPFUL")
+        local now = GetTime()
+        local epoch = U.SpellBookEpoch()
+        for ci, cat in ipairs(data.buffs) do
+            if ci <= 2 and (cat.unit or "player") == "player" then
+                local ids
+                if cat._expanded and cat._expandedEpoch == epoch and not U.IsSpellBookDirty() then
+                    ids = cat._expanded
+                else
+                    ids = U.ExpandSpellIds(cat.ids)
+                    cat._expanded = ids
+                    cat._expandedEpoch = epoch
+                end
+                for _, id in ipairs(ids) do
+                    local entries = map[id]
+                    if entries then
+                        for _, aura in ipairs(entries) do
+                            local rem = (aura.expirationTime and aura.expirationTime > 0) and (aura.expirationTime - now) or 0
+                            local dur = (aura.duration and aura.duration > 0) and aura.duration or rem
+                            local sid = aura.spellId or id
+                            if rem > 0 and not seen[sid] then
+                                seen[sid] = true
+                                out[#out + 1] = {
+                                    id = sid,
+                                    icon = U.TextureValue(aura.icon) or U.SpellTexture(sid) or M.hunter,
+                                    name = U.Str(aura.name) or U.SpellName(sid) or "Proc",
+                                    rem = rem,
+                                    dur = math.max(dur, 0.1),
+                                }
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.rem < b.rem end)
+    if test and #out == 0 then
+        local cat = data and data.buffs and data.buffs[1]
+        local id = cat and cat.ids and cat.ids[1] or 3045
+        out[1] = { id = id, icon = U.SpellTexture(id) or M.hunter, name = U.SpellName(id) or "Sample proc", rem = 3.5, dur = 6, sample = true }
+    end
+    return out
+end
+
+function module:UpdateProcGlow(test)
+    local enabled = module.enabled and GroupEnabled("procglow")
+    local active = {}
+    if enabled then
+        for _, a in ipairs(GetProcAuras(test)) do
+            if a.id then active[a.id] = true end
+        end
+        for id in pairs(module.overlaySpells or {}) do active[id] = true end
+    end
+    local lists = { self.mainNormal, self.mainSurvival, self.cooldownSlots, self.aspectSlots }
+    for _, list in ipairs(lists) do
+        for _, slot in ipairs(list or {}) do
+            local on = false
+            if enabled and slot.frame and slot.frame:IsShown() then
+                for _, id in ipairs(slot.spells or {}) do
+                    if active[id] then on = true; break end
+                end
+            end
+            R:SetSlotProcGlow(slot, on)
+        end
+    end
+end
+
+-- Items bar ------------------------------------------------------------------
+local ITEM_HEALTHSTONE = { 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 }
+local ITEM_MANA_POTION = { 13444, 13443, 6149, 3827, 3385, 2455 }
+local ITEM_HEALTH_POTION = { 13446, 13445, 3928, 1710, 929, 858, 118 }
+local ITEM_SOULSTONE = { 16896, 16895, 16893, 16892, 5232 }
+local ITEM_MANA_GEM = { 8008, 8007, 5513, 5514 }
+local ITEM_CONJURED_WATER = { 8079, 8078, 8077, 3772, 2136, 2288, 5350 }
+local ITEM_CONJURED_FOOD = { 22895, 8076, 8075, 1487, 1114, 1113, 5349 }
+
+local function ItemDef(key, name, ids, opts)
+    local d = opts or {}
+    d.key = key
+    d.name = name
+    d.ids = ids
+    return d
+end
+
+function module:ItemDefs()
+    local token = self.classToken or "HUNTER"
+    local defs = {}
+    local function add(def) defs[#defs + 1] = def end
+    if token == "WARLOCK" then
+        add(ItemDef("shards", "Soul Shard", { 6265 }, { keep = true }))
+        add(ItemDef("healthstone", "Healthstone", ITEM_HEALTHSTONE))
+        add(ItemDef("soulstone", "Soulstone", ITEM_SOULSTONE))
+        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
+        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+    elseif token == "MAGE" then
+        add(ItemDef("mana_gem", "Mana Gem", ITEM_MANA_GEM))
+        add(ItemDef("conjured_water", "Conjured Water", ITEM_CONJURED_WATER))
+        add(ItemDef("conjured_food", "Conjured Food", ITEM_CONJURED_FOOD))
+        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
+        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+    elseif token == "HUNTER" then
+        add(ItemDef("ammo", "Ammo", { 2512 }, { ammo = true }))
+        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
+        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+    elseif token == "ROGUE" or token == "DRUID" then
+        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
+        add(ItemDef("tea", "Thistle Tea", { 7676 }))
+    else
+        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
+    end
+    return defs
+end
+
+local function ReadItemInfo(def)
+    local total, best = 0, nil
+    if def.ammo then
+        local slot = INVSLOT_AMMO or 0
+        local okI, id = pcall(GetInventoryItemID, "player", slot)
+        local okC, n = pcall(GetInventoryItemCount, "player", slot)
+        id = okI and U.Number(id) or nil
+        n = okC and U.Number(n) or 0
+        if id then total, best = n, id end
+    else
+        for _, id in ipairs(def.ids or {}) do
+            local n = U.ItemCount(id)
+            if n > 0 then
+                total = total + n
+                best = best or id
+            end
+        end
+    end
+    return total, best
+end
+
+local function ShortCount(n)
+    if n >= 10000 then return tostring(math.floor(n / 1000)) .. "k" end
+    if n >= 1000 then
+        local k = math.floor(n / 100) / 10
+        return (k == math.floor(k) and "%dk" or "%.1fk"):format(k)
+    end
+    return tostring(n)
+end
+
+function module:UpdateItems(test)
+    if not self.itemSlots or not self.groups.consumables then return end
+    local now = GetTime()
+    if not self._itemCache or self._itemCacheDirty or self._itemCacheTest ~= test or now - (self._itemCacheTime or 0) >= 0.5 then
+        local cache = {}
+        for _, def in ipairs(self:ItemDefs()) do
+            local total, best = ReadItemInfo(def)
+            local show = total > 0 or def.keep == true
+            if test and not show then
+                total = math.max(3, 1)
+                best = def.ids and def.ids[1] or nil
+                show = true
+            end
+            cache[#cache + 1] = { def = def, total = total, best = best, show = show }
+        end
+        self._itemCache = cache
+        self._itemCacheTime = now
+        self._itemCacheTest = test
+        self._itemCacheDirty = false
+    end
+    local idx = 0
+    for _, entry in ipairs(self._itemCache) do
+        if entry.show then
+            idx = idx + 1
+            local slot = self.itemSlots[idx]
+            if slot then
+                local def = entry.def
+                local displayId = entry.best or (def.ids and def.ids[1])
+                R:SetSlotIcon(slot, U.ItemIcon(displayId))
+                slot.tooltipItem = displayId
+                slot.tooltipSpell = nil
+                slot.tooltipTitle = nil
+                slot.tooltipDesc = nil
+                R:SetSlotVisible(slot, true)
+                if entry.total > 0 then
+                    slot.stack:SetText(ShortCount(entry.total))
+                else
+                    slot.stack:SetText(def.keep and "0" or "")
+                end
+                local start, dur = U.ItemCooldown(displayId)
+                if start and dur then
+                    R:SetSlotCooldown(slot, start, dur)
+                    R:SetSlotDesaturated(slot, false)
+                else
+                    R:SetSlotCooldown(slot, 0, 0)
+                    R:SetSlotDesaturated(slot, entry.total <= 0)
+                end
+                R:SetSlotActive(slot, false)
+            end
+        end
+    end
+    for i = idx + 1, #self.itemSlots do
+        local slot = self.itemSlots[i]
+        R:SetSlotVisible(slot, false)
+        slot.tooltipItem = nil
+    end
+    LayoutRow(self.itemSlots, self.groups.consumables, "consumables")
+end
+
+-- Resource bar ---------------------------------------------------------------
+local POWER_LABELS = { [0] = "Mana", [1] = "Rage", [2] = "Focus", [3] = "Energy", [6] = "Runic Power", [8] = "Lunar Power", [11] = "Maelstrom", [13] = "Insanity", [17] = "Fury" }
+local POWER_COLORS = {
+    [0] = { 0.25, 0.52, 0.95 }, [1] = { 0.85, 0.25, 0.25 }, [2] = { 0.85, 0.55, 0.25 },
+    [3] = { 0.95, 0.85, 0.25 }, [6] = { 0.15, 0.78, 0.85 }, [8] = { 0.35, 0.55, 0.95 },
+    [11] = { 0.20, 0.65, 0.95 }, [13] = { 0.55, 0.25, 0.75 }, [17] = { 0.80, 0.15, 0.20 },
+}
+
+function module:ResourcePart(part)
+    local res = WA.profile and WA.profile.resource or {}
+    return res[part] ~= false
+end
+
+function module:SetResourcePart(part, on)
+    WA.profile.resource = WA.profile.resource or {}
+    WA.profile.resource[part] = on == true
+    if R then R:RequestRefresh(); if R.RefreshNow then R:RefreshNow() end end
+end
+
+local function ReadHP()
+    local ok, v = pcall(UnitHealth, "player")
+    local n = ok and U.Number(v) or nil
+    if n then return n, false end
+    if UnitHealthPercent then
+        local ok2, p = pcall(UnitHealthPercent, "player", true)
+        local pn = ok2 and U.Number(p) or nil
+        if pn then
+            if pn <= 1 then pn = pn * 100 end
+            return pn, true
+        end
+    end
+    return 0, false
+end
+
+local function ReadPower(ptype)
+    local ok, v = pcall(UnitPower, "player", ptype)
+    local n = ok and U.Number(v) or nil
+    if n then return n, false end
+    local ok2, v2 = pcall(UnitPower, "player", ptype, true)
+    local n2 = ok2 and U.Number(v2) or nil
+    if n2 then return n2, false end
+    if UnitPowerPercent then
+        local ok3, p = pcall(UnitPowerPercent, "player", ptype, false)
+        local pn = ok3 and U.Number(p) or nil
+        if pn then
+            if pn <= 1 then pn = pn * 100 end
+            return pn, true
+        end
+    end
+    return 0, false
+end
+
+local function RawValue(fn, ...)
+    if not fn then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok then return nil end
+    return v
+end
+
+local function healthPct()
+    local curve = CurveConstants and CurveConstants.ScaleTo100
+    if not curve or not UnitHealthPercent then return nil end
+    for _, pred in ipairs({ false, true }) do
+        local ok, v = pcall(UnitHealthPercent, "player", pred, curve)
+        local n = ok and U.Number(v) or nil
+        if n then return n end
+    end
+    return nil
+end
+
+local function powerPct(ptype)
+    local curve = CurveConstants and CurveConstants.ScaleTo100
+    if not curve or not UnitPowerPercent then return nil end
+    local ok, v = pcall(UnitPowerPercent, "player", ptype, false, curve)
+    return ok and U.Number(v) or nil
+end
+
+local function ApplyStatusBar(bar, txt, cur, max, pct)
+    if cur == nil or max == nil then
+        pcall(bar.SetValue, bar, 0)
+        txt:SetText("")
+        return
+    end
+    pcall(bar.SetMinMaxValues, bar, 0, max)
+    pcall(bar.SetValue, bar, cur)
+    local ok = false
+    if pct ~= nil then ok = pcall(txt.SetFormattedText, txt, "%d / %d  (%.0f%%)", cur, max, pct) end
+    if not ok then ok = pcall(txt.SetFormattedText, txt, "%d / %d", cur, max) end
+    if not ok then ok = pcall(txt.SetText, txt, cur) end
+    if not ok then txt:SetText("") end
+end
+
+function module:UpdateResource()
+    local r = self.resource
+    if not r then return end
+    local hpOn, powerOn = self:ResourcePart("health"), self:ResourcePart("power")
+    local both = hpOn and powerOn
+    local barW = RES_W - 4
+    local frameH = both and RES_H or 18
+    self.groups.resource:SetSize(RES_W, frameH)
+    if both then
+        r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 15)
+        r.resBar:ClearAllPoints(); r.resBar:SetPoint("BOTTOMLEFT", 2, 2); r.resBar:SetSize(barW, 13)
+    elseif hpOn then
+        r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 14)
+    elseif powerOn then
+        r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -2); r.resBar:SetSize(barW, 14)
+    end
+    r.hpBar:SetShown(hpOn); r.hpText:SetShown(hpOn)
+    r.resBar:SetShown(powerOn); r.resText:SetShown(powerOn)
+    if hpOn then
+        local hp = RawValue(UnitHealth, "player")
+        local hpMax = RawValue(UnitHealthMax, "player")
+        ApplyStatusBar(r.hpBar, r.hpText, hp, hpMax, healthPct())
+    end
+    if powerOn then
+        local ptype = U.Number(RawValue(UnitPowerType, "player")) or 0
+        local power = RawValue(UnitPower, "player", ptype)
+        local powerMax = RawValue(UnitPowerMax, "player", ptype)
+        pcall(r.resBar.SetStatusBarColor, r.resBar, 0.25, 0.52, 0.95, 1)
+        ApplyStatusBar(r.resBar, r.resText, power, powerMax, ptype == 0 and powerPct(0) or nil)
+        local powerNum = U.Number(power)
+        if ptype == 0 and powerNum then
+            if self.lastMana and powerNum < self.lastMana - 0.5 then self.manaSpendAt = GetTime() end
+            self.lastMana = powerNum
+            if self.manaSpendAt and GetTime() - self.manaSpendAt > 5 then self.manaSpendAt = nil end
+        elseif ptype ~= 0 then
+            self.lastMana = nil
+            self.manaSpendAt = nil
+        end
+    end
+end
+
+-- Full update ----------------------------------------------------------------
+function module:UpdateAll()
+    if not self.enabled then return end
+    if self._rebuilding then return end
+    SyncDefaultCastBar()
+    if self.generic and #(self.mainNormal or {}) == 0 and #U.SpellbookList() > 0 then
+        self:RebuildSpellBars()
+        return
+    end
+    local test = (WA.profile and WA.profile.hud.test == true) or (WA:IsEditMode() == true)
+    local preview = self:MaxPreview()
+    local specIndex = CurrentSpecIndex()
+    self.specKey = (not self.generic and self.classToken == "HUNTER" and specIndex == 3) and "survival" or "bm"
+    self.specName = CurrentSpecName(specIndex)
+    local druid = self.classToken == "DRUID"
+    local function ShowOrHide(slot, active, testNow)
+        local allowed = (not druid) or preview or self:DruidFormAllows(slot.name)
+        if active and allowed then
+            UpdateSpellSlot(slot, testNow)
+        else
+            HideSpellSlot(slot, druid)
+            if not allowed then slot.tooltipSpell = nil end
+        end
+    end
+
+    local mainGroup = GroupEnabled("main")
+    local normalVisible = mainGroup and self.specKey ~= "survival"
+    local svVisible = mainGroup and self.specKey == "survival"
+    for i, slot in ipairs(self.mainNormal) do
+        slot.testIndex = i
+        ShowOrHide(slot, normalVisible, test)
+    end
+    for i, slot in ipairs(self.mainSurvival) do
+        slot.testIndex = i
+        ShowOrHide(slot, svVisible, test)
+    end
+    LayoutRow(self.mainNormal, self.groups.main, "main")
+    if svVisible then
+        LayoutRow(self.mainSurvival, self.groups.main, "main")
+    end
+
+    local cdGroup = GroupEnabled("cooldown")
+    for i, slot in ipairs(self.cooldownSlots) do
+        slot.testIndex = i
+        ShowOrHide(slot, cdGroup, test)
+    end
+    LayoutRow(self.cooldownSlots, self.groups.cooldown, "cooldown")
+
+    local aspGroup = GroupEnabled("aspects")
+    for i, slot in ipairs(self.aspectSlots) do
+        slot.testIndex = i
+        if aspGroup then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
+    end
+    LayoutRow(self.aspectSlots, self.groups.aspects, "aspects")
+
+    if GroupEnabled("consumables") then
+        self.groups.consumables:Show()
+        self:UpdateItems(test)
+    else
+        for _, slot in ipairs(self.itemSlots or {}) do
+            R:SetSlotVisible(slot, false)
+            slot.tooltipItem = nil
+        end
+        WA.Anchors:SetBounds("consumables", 24, 24)
+    end
+
+    for i, slot in ipairs(self.rangedSlots) do
+        slot.testIndex = i
+        HideSpellSlot(slot)
+    end
+    module._layoutSig = module._layoutSig or {}
+    module._layoutSig.ranged = "swing"
+    module._layoutSig.melee = "swing"
+    if GroupEnabled("ranged") then
+        self.groups.ranged:Show()
+        WA.Anchors:SetBounds("ranged", SWING_W, 24)
+    else
+        self.groups.ranged:Hide()
+        WA.Anchors:SetBounds("ranged", 24, 24)
+    end
+    if GroupEnabled("melee") then
+        self.groups.melee:Show()
+        local sw = self.swing
+        local hasOff = sw and sw.off and sw.off.frame:IsShown()
+        local hasHelper = sw and sw.helper and sw.helper.bar and sw.helper.bar:IsShown()
+        local mh = 18
+        if hasOff then mh = mh + 16 end
+        if hasHelper then mh = mh + 8 end
+        WA.Anchors:SetBounds("melee", SWING_W, mh)
+    else
+        self.groups.melee:Hide()
+        WA.Anchors:SetBounds("melee", 24, 24)
+    end
+
+    if GroupEnabled("resource") then
+        self.groups.resource:Show()
+        local hpOn, powerOn = self:ResourcePart("health"), self:ResourcePart("power")
+        local h = (hpOn and powerOn) and RES_H or 18
+        self.groups.resource:SetSize(RES_W, h)
+        WA.Anchors:SetBounds("resource", RES_W, h)
+        self:UpdateResource()
+    else
+        self.groups.resource:Hide()
+        WA.Anchors:SetBounds("resource", 24, 24)
+    end
+    if GroupEnabled("cast") then
+        self.groups.cast:Show()
+        WA.Anchors:SetBounds("cast", CAST_W, CAST_H)
+    else
+        self.groups.cast:Hide()
+        WA.Anchors:SetBounds("cast", 24, 24)
+        if self.cast then self.cast.active = false; self.cast.box:Hide() end
+    end
+
+    if GroupEnabled("targetcast") then
+        self.groups.targetcast:Show()
+        WA.Anchors:SetBounds("targetcast", TARGET_CAST_W, TARGET_CAST_H)
+        self:PollTargetCast()
+    else
+        self.groups.targetcast:Hide()
+        WA.Anchors:SetBounds("targetcast", 24, 24)
+        if self.targetCast then self.targetCast.active = false; self.targetCast.box:Hide() end
+    end
+
+    if GroupEnabled("pet") then
+        self.groups.pet:Show()
+        WA.Anchors:SetBounds("pet", PET_W, PET_H)
+        self:UpdatePet()
+    else
+        self.groups.pet:Hide()
+        WA.Anchors:SetBounds("pet", 24, 24)
+        if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
+    end
+
+    self:UpdateProcGlow(test)
+    if GroupEnabled("buffs") then
+        self:UpdateBuffs(test)
+    else
+        for _, slot in ipairs(self.buffSlots) do slot.frame:Hide(); slot.shown = false end
+        WA.Anchors:SetBounds("buffs", 24, 24)
+    end
+end
+
+-- Module lifecycle -----------------------------------------------------------
+function module:TryEnable()
+    local className, classToken = UnitClass("player")
+    classToken = U.Str(classToken) or "HUNTER"
+    className = U.Str(className)
+    local hasPack = WA.ClassData and WA.ClassData[classToken] ~= nil
+    if hasPack then data = WA.ClassData[classToken]; self.data = data end
+    if WA.HunterData ~= nil and classToken == "HUNTER" then WA.HunterData = data end
+    self.available = true
+    self.classToken = classToken
+    self.generic = not hasPack
+    self.title = className or (self.generic and "Class" or "Hunter")
+    if self.generic then
+        self.icon = M.hunter
+    else
+        self.icon = data.icon
+    end
+    self:Enable()
+    if WA.Options and WA.Options:IsOpen() then
+        WA.Options:UpdateNavActive()
+        WA.Options:RefreshPage()
+    end
+end
+
+function module:Enable()
+    if self.enabled then return end
+    self.enabled = true
+    self:CreateDisplays()
+    self:HookDebuffMemory()
+    for key, frame in pairs(self.groups) do frame:Show() end
+    WA.Anchors:ApplyAll()
+    if not self._updater then
+        self._updater = function() self:UpdateAll() end
+        R:AddUpdater(self._updater)
+    end
+    self:UpdateAll()
+    if WA.Click then WA.Click:RequestRebuild() end
+    if WA.SAO and WA.SAO.ApplyState then WA.SAO:ApplyState() end
+    if WA.Options and WA.Options:IsOpen() then
+        WA.Options:UpdateNavActive()
+    end
+end
+
+function module:Disable()
+    self.enabled = false
+    SyncDefaultCastBar()
+    if self.cast then self.cast.active = false; self.cast.box:Hide() end
+    if self.targetCast then self.targetCast.active = false; self.targetCast.box:Hide() end
+    if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
+    for _, list in ipairs({ self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {} }) do
+        for _, slot in ipairs(list) do R:SetSlotProcGlow(slot, false) end
+    end
+    self.overlaySpells = nil
+    if self.groups then
+        for _, frame in pairs(self.groups) do frame:Hide() end
+    end
+    if WA.Click then WA.Click:Reset() end
+    if WA.SAO and WA.SAO.ApplyState then WA.SAO:ApplyState() end
+end
+
+function module:SetTest(on)
+    on = on == true
+    if not self.enabled then return end
+    R:RefreshAll()
+    if WA.Click then WA.Click:RequestRebuild() end
+end
+
+function module:SetEditMode(on)
+    WA.Anchors:SetEditMode(on)
+    if R and R.RefreshAll then R:RefreshAll() end
+end
+
+function module:OnProfileReset()
+    module.lastActiveAspect = nil
+    if self.groups then
+        WA.Anchors:ApplyAll()
+        for _, slot in ipairs(self.buffSlots or {}) do slot.lastUsed = nil end
+    end
+    WA.profile.bars = {}
+    self:RebuildSpellBars()
+    R:RequestFullRefresh()
+    if WA.Click then WA.Click:Refresh() end
+end
+
+function module:SetGroupEnabled(key, on)
+    WA.profile.groups[key] = on == true
+    WA.Anchors:SetGroupEnabled(key, on == true)
+    local grp = self.groups and self.groups[key]
+    if grp then
+        if on == true and self.enabled then grp:Show() else grp:Hide() end
+    end
+    R:RequestRefresh()
+    if R.RefreshNow then R:RefreshNow() end
+    if WA.Click then WA.Click:Refresh() end
+    if key == "procglow" and WA.SAO and WA.SAO.ApplyState then WA.SAO:ApplyState() end
+end
+
+function module:SetBuffCategory(key, on)
+    WA.profile.buffs.hidden = WA.profile.buffs.hidden or {}
+    WA.profile.buffs.hidden[key] = not on
+    R:RequestRefresh()
+end
+
+function module:IsBuffCategoryEnabled(key)
+    local hidden = WA.profile.buffs and WA.profile.buffs.hidden or {}
+    return not hidden[key]
+end
+
+function module:GetSummary()
+    local slotCount = #(self.mainNormal or {}) + #(self.cooldownSlots or {}) + #(self.aspectSlots or {}) + #(self.rangedSlots or {})
+    local auraCount = 0
+    if not self.generic then
+        for _, cat in ipairs(data.buffs) do auraCount = auraCount + #cat.ids end
+    end
+    return {
+        title = string.upper(self.title or "Hunter"),
+        pack = self.generic and "Generic class preset  ·  editable bars" or ((self.title or "Class") .. " class preset  ·  v" .. tostring(data.version or "1.0")),
+        packShort = self.generic and "Generic preset" or "Class preset",
+        description = "Live cooldown, resource, cast bar, stances and auras, buffs and procs on the WildAuras runtime. All bars are editable in Bars & Spells. Click-to-cast is off by default.",
+        icon = self.generic and M.hunter or data.icon,
+        spec = self.specName,
+        slots = slotCount .. " slots",
+        slotSummary = slotCount .. " slots  ·  " .. auraCount .. " auras",
+        auraCount = auraCount,
+    }
+end
+
+function module:DebugInfo()
+    local lines = {}
+    local _, classToken = UnitClass("player")
+    lines[#lines + 1] = string.format("debug v%s class=%s enabled=%s generic=%s spec=%s", WA.version, tostring(classToken), tostring(self.enabled), tostring(self.generic), tostring(self.specKey))
+    if WA.Minimap and WA.Minimap.DebugInfo then lines[#lines + 1] = WA.Minimap:DebugInfo() end
+    local function report(slot)
+        local parts = {}
+        for _, id in ipairs(slot.spells or {}) do
+            local name = U.SpellName(id)
+            local knownId = U.FindKnownSpell(id, slot.lookup)
+            local tex = U.SpellTexture(knownId or id)
+            parts[#parts + 1] = string.format("%d:%s:known=%s->%s:tex=%s", id, tostring(name), tostring(knownId ~= nil), tostring(knownId), tostring(tex))
+        end
+        lines[#lines + 1] = (slot.name or "?") .. " shown=" .. tostring(slot.shown) .. " " .. table.concat(parts, " | ")
+    end
+    for _, slot in ipairs(self.mainNormal or {}) do report(slot) end
+    for _, slot in ipairs(self.cooldownSlots or {}) do report(slot) end
+    for i = 1, math.min(#lines, 24) do WA:Print(lines[i]) end
+end
+
+-- Pages ----------------------------------------------------------------------
+local function Card(parent, y, height, texture, width)
+    local f = W.Panel(parent, { texture = texture or M.card, margin = 14 })
+    f:SetPoint("TOPLEFT", 0, -y)
+    f:SetSize(width or 800, height)
+    return f
+end
+
+local function Heading(parent, y, kicker, title, desc, width)
+    width = width or 800
+    if kicker and kicker ~= "" then
+        local k = W.FS(parent, "bodySemi", 10, C.accent, string.upper(kicker))
+        k:SetPoint("TOPLEFT", 2, -y)
+        y = y + 18
+    end
+    local t = W.FS(parent, "displaySemi", 19, C.text, title or "")
+    t:SetPoint("TOPLEFT", 0, -y)
+    y = y + 26
+    if desc and desc ~= "" then
+        local d = W.FS(parent, "body", 12.5, C.dim, desc)
+        d:SetPoint("TOPLEFT", 2, -y)
+        d:SetWidth(width - 6)
+        d:SetWordWrap(true)
+        y = y + 16 + 12
+    else
+        y = y + 10
+    end
+    return y
+end
+
+local function InfoPanel(parent, y, text, width)
+    local card = Card(parent, y, 52, M.cardSoft, width)
+    local dot = card:CreateTexture(nil, "ARTWORK")
+    dot:SetTexture(M.white)
+    dot:SetSize(6, 6)
+    dot:SetPoint("LEFT", 18, 0)
+    dot:SetVertexColor(0.31, 0.71, 1, 1)
+    local fs = W.FS(card, "body", 12, C.dim, text)
+    fs:SetPoint("LEFT", 34, 0)
+    fs:SetWidth((width or 800) - 56)
+    fs:SetWordWrap(true)
+    return y + 52
+end
+
+local function RenderMaxPreviewCard(page, y, width)
+    y = Heading(page, y, "Level 60 preview", "Preview max level layout", "Show every slot of your class pack as if you were level 60. Use it to space bars before you learn the spells, then turn it off. In edit mode you can also type /wa maxlevel on or off.", width)
+    local card = Card(page, y, 64 + 12, M.card, width)
+    local row = W.ToggleRow(card, {
+        width = width - 28, height = 64,
+        title = "Show full level 60 pack",
+        desc = "All class pack slots and cooldowns show, even ones you have not learned yet.",
+        on = module:MaxPreview(),
+        onChange = function(on) module:SetMaxPreview(on) end,
+    })
+    row:SetPoint("TOPLEFT", 8, -8)
+    return y + 64 + 12 + 18
+end
+
+local function RenderOverview(page, width)
+    width = width or 800
+    local y = 2
+    local classLabel = module.title or "Hunter"
+    y = Heading(page, y, "Tracked groups", "What shows on your HUD", "Turn whole groups on or off. Icons appear and collapse live as auras and cooldowns change.", width)
+    local rowH = 64
+    local stance = StanceInfo()
+    local hunter = module.classToken == "HUNTER"
+    local groups = {
+        { key = "main", title = "Main Bar", desc = module.generic and "Auto-filled from your known spellbook. Add or remove spells in Bars & Spells." or "Class abilities from your class pack. Only spells you know show." },
+        { key = "cooldown", title = "Cooldown Bar", desc = "All class cooldowns in one bar: basic, defensive and healer abilities. Edit the list in Bars & Spells." },
+        { key = "aspects", title = stance.label, desc = stance.desc },
+        { key = "consumables", title = "Items & Consumables", desc = "Potions, conjured items, ammo and class items, with bag counts." },
+        { key = "ranged", title = hunter and "Ranged Shoot Bar" or "Ranged Swing Bar", desc = hunter and "Auto Shot icon with swing timer. Click-to-cast can toggle it." or "Shoot (wand) icon with swing timer." },
+        { key = "melee", title = "Melee Swing Timers", desc = "Main-hand bar, plus an off-hand bar when you dual wield. Extra class hints live in Bars & Spells." },
+        { key = "resource", title = "Mana & Health Bar", desc = "Health and your class resource (mana, energy, rage, focus)." },
+        { key = "cast", title = "Cast Bar", desc = "Your cast, channel and gather bar with spell icon, name and time left. Replaces the default cast bar." },
+        { key = "targetcast", title = "Target Cast Bar", desc = "Enemy cast and channel bar with spell icon, name and time left." },
+        { key = "pet", title = "Pet Info", desc = "Pet name, health and mana or focus. Hidden when you have no pet." },
+        { key = "procglow", title = "Spell Activation Overlay", desc = "Spell alert icons near your character, glowing action buttons and HUD proc glow." },
+        { key = "buffs", title = "Buffs & Procs", desc = module.generic and "Player and pet buffs and procs." or "Class buffs and procs, consumables, enchants, racials and trinkets." },
+    }
+    local cardH = rowH * #groups + 12
+    local card = Card(page, y, cardH, M.card, width)
+    for i, g in ipairs(groups) do
+        local row = W.ToggleRow(card, {
+            width = width - 28, height = rowH,
+            title = g.title, desc = g.desc,
+            on = GroupEnabled(g.key),
+            onChange = function(on) module:SetGroupEnabled(g.key, on) end,
+        })
+        row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * rowH)
+    end
+    y = y + cardH + 18
+
+    if WA.SAO and WA.SAO:IsAvailable() then
+        y = Heading(page, y, "Spell Activation Overlay", "Proc alerts and button glow", "Spell alert icons pop up near your character when a spell procs. Glowing buttons light up the matching button on your action bars, for example Revenge on a Protection Warrior. Both use the Spell Activation Overlay switch above.", width)
+        local saoH = 64 * 3 + 60
+        local saoCard = Card(page, y, saoH, M.card, width)
+        local saoRows = {
+            { title = "Spell alert icons", desc = "Big proc icons around your character. Move them with the Spell Activation Overlay anchor in edit mode.", on = WA.SAO:AlertEnabled(), onChange = function(on) WA.SAO:SetAlertEnabled(on) end },
+            { title = "Glowing buttons", desc = "Glow the matching ability on your action bars when it procs or is ready to use.", on = WA.SAO:GlowEnabled(), onChange = function(on) WA.SAO:SetGlowEnabled(on) end },
+            { title = "Spell alert sound", desc = "Play the proc sound when a spell alert shows.", on = WA.SAO:SoundEnabled(), onChange = function(on) WA.SAO:SetSoundEnabled(on) end },
+        }
+        for i, r in ipairs(saoRows) do
+            local row = W.ToggleRow(saoCard, {
+                width = width - 28, height = 64,
+                title = r.title, desc = r.desc,
+                on = r.on, onChange = r.onChange,
+            })
+            row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 64)
+        end
+        local saoBtn = W.Button(saoCard, "Open detailed overlay options", { height = 32, width = 240, fontSize = 12, onClick = function()
+            if WA.Options then WA.Options:Close() end
+            if WA.SAO then WA.SAO:OpenOptions() end
+        end })
+        saoBtn:SetPoint("BOTTOMLEFT", 18, 12)
+        local saoHint = W.FS(saoCard, "body", 11.5, C.dim, "Per-spell alert and glow settings for your class.")
+        saoHint:SetPoint("LEFT", saoBtn, "RIGHT", 12, 0)
+        y = y + saoH + 18
+    end
+
+    y = Heading(page, y, "Resource bar", "Health and mana separately", "Show or hide the health bar and the resource bar (mana, energy, rage, focus) on their own.", width)
+    local partCard = Card(page, y, 64 * 2 + 12, M.card, width)
+    local partHealth = W.ToggleRow(partCard, {
+        width = width - 28, height = 64,
+        title = "Health bar", desc = "Green health bar with current and maximum health.",
+        on = module:ResourcePart("health"),
+        onChange = function(on) module:SetResourcePart("health", on) end,
+    })
+    partHealth:SetPoint("TOPLEFT", 8, -8)
+    local partPower = W.ToggleRow(partCard, {
+        width = width - 28, height = 64,
+        title = "Mana / resource bar", desc = "Blue mana bar for Hunters, or your class resource bar.",
+        on = module:ResourcePart("power"),
+        onChange = function(on) module:SetResourcePart("power", on) end,
+    })
+    partPower:SetPoint("TOPLEFT", 8, -8 - 64)
+    y = y + 64 * 2 + 12 + 18
+
+    y = Heading(page, y, "Swing timers", "Basic or with hints", "Pick what the ranged swing timer shows while Auto Shot or a wand Shoot counts down.", width)
+    local swingCard = Card(page, y, 80, M.card, width)
+    local curStyle = module:GetSwingStyle()
+    local styles = {
+        { key = "basic", label = "Basic", desc = "Bar and time only" },
+        { key = "move", label = "Safe Move", desc = "Shows MOVE, then STOP in the last 0.5 s" },
+        { key = "cast", label = "Cast Window", desc = "Shows CAST, then STOP in the last 0.5 s" },
+    }
+    for i, st in ipairs(styles) do
+        local btn = W.Button(swingCard, st.label, { primary = curStyle == st.key, width = 190, height = 34, fontSize = 12, onClick = function()
+            module:SetSwingStyle(st.key)
+            WA:Print("Ranged swing timer style: " .. st.label .. " (" .. st.desc .. ").")
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end })
+        btn:SetPoint("TOPLEFT", 18 + (i - 1) * 200, -14)
+    end
+    local swingHint = W.FS(swingCard, "body", 11, C.dim, "Melee and ranged swing bars use the game's PLAYER_SWING timer. STOP marks the last 0.5 s before Auto Shot or a wand Shoot fires.")
+    swingHint:SetPoint("TOPLEFT", 18, -56)
+    y = y + 80 + 18
+
+    y = RenderMaxPreviewCard(page, y, width)
+
+    y = Heading(page, y, "Actions", "Place, preview and edit", "Move anchors directly on screen, preview every tracker for 15 seconds, or edit bar spells.", width)
+    local act = Card(page, y, 96, M.card, width)
+    local edit = W.Button(act, "Edit layout", { primary = true, height = 36, icon = WA.Icons.edit, onClick = function()
+        if WA.Options then WA.Options:Close() end
+        WA:SetEditMode(true)
+    end })
+    edit:SetPoint("LEFT", 18, 0)
+    local test = W.Button(act, WA.profile.hud.test and "Stop test mode" or "Preview for 15 seconds", { height = 36, icon = WA.Icons.play, onClick = function()
+        local on = not WA.profile.hud.test
+        WA:SetTest(on)
+        test:SetButtonText(on and "Stop test mode" or "Preview for 15 seconds")
+    end })
+    test:SetPoint("LEFT", edit, "RIGHT", 10, 0)
+    local editor = W.Button(act, "Edit bars & spells", { height = 36, icon = WA.Icons.sliders, onClick = function()
+        WA.Options:ShowPage("class-bars")
+    end })
+    editor:SetPoint("LEFT", test, "RIGHT", 10, 0)
+    y = y + 96 + 18
+
+    y = InfoPanel(page, y, "Consumables & Items row: tracks buff auras from potions, food, scrolls, enchants, racials, trinkets and items you use. Each category has its own switch in Layout & Anchors.", width)
+    return y
+end
+
+local function RenderLayout(page, width)
+    width = width or 800
+    local y = 2
+
+    y = Heading(page, y, "Scale", "HUD scale", "Scales every WildAuras group around its anchor. Positions stay unchanged.", width)
+    local scaleCard = Card(page, y, 76, M.card, width)
+    local scaleRow = W.SliderRow(scaleCard, {
+        width = width - 28, height = 68,
+        title = "Global scale", desc = "Master scale for all HUD groups.",
+        min = 0.7, max = 1.5, step = 0.05, value = WA:GetScale(),
+        format = function(v) return string.format("%.2fx", v) end,
+        onChange = function(v)
+            WA.profile.hud.scale = v
+            WA.Anchors:ApplyAll()
+            R:RequestRefresh()
+            if WA.Click then WA.Click:RequestRebuild() end
+        end,
+    })
+    scaleRow:SetPoint("TOPLEFT", 8, -4)
+    y = y + 76 + 18
+
+    y = RenderMaxPreviewCard(page, y, width)
+
+    y = Heading(page, y, "Bar direction", "Vertical or horizontal for each bar", "Pick the direction for every bar separately. Each bar updates right away.", width)
+    local barDirs = {
+        { key = "main", title = "Main Bar" },
+        { key = "cooldown", title = "Cooldown Bar" },
+        { key = "aspects", title = StanceInfo().label },
+        { key = "buffs", title = "Buffs & Procs" },
+        { key = "consumables", title = "Items & Consumables" },
+    }
+    local dirRowH = 58
+    local dirCard = Card(page, y, dirRowH * #barDirs + 12, M.card, width)
+    for i, d in ipairs(barDirs) do
+        local row = W.ToggleRow(dirCard, {
+            width = width - 28, height = dirRowH,
+            title = d.title, desc = "On: icons stack top to bottom. Off: icons run left to right.",
+            on = module:BarVertical(d.key),
+            onChange = function(on) module:SetBarVertical(d.key, on) end,
+        })
+        row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * dirRowH)
+    end
+    y = y + dirRowH * #barDirs + 12 + 18
+
+    y = Heading(page, y, "Placement", "Edit anchors", "Open edit mode to drag every bar on a grid. Positions snap to 32 px and save automatically.", width)
+    local act = Card(page, y, 92, M.card, width)
+    local edit = W.Button(act, "Enter edit mode", { primary = true, height = 36, icon = WA.Icons.edit, onClick = function()
+        WA.Options:Close()
+        WA:SetEditMode(true)
+    end })
+    edit:SetPoint("LEFT", 18, 0)
+    local reset = W.Button(act, "Reset positions", { height = 36, icon = WA.Icons.reset, onClick = function()
+        WA.Anchors:ResetPositions()
+        WA:Print("HUD anchors reset to defaults.")
+    end })
+    reset:SetPoint("LEFT", edit, "RIGHT", 10, 0)
+    local scaleHint = W.FS(act, "body", 11.5, C.dim, "A blue grid and snap guide are shown in edit mode.")
+    scaleHint:SetPoint("RIGHT", -18, 0)
+    y = y + 92 + 18
+
+    local groupDefs = {
+        { key = "main", title = "Main Bar", desc = "Class abilities or generic spellbook preset." },
+        { key = "cooldown", title = "Cooldown Bar", desc = "All class cooldowns in one bar." },
+        { key = "aspects", title = StanceInfo().label, desc = StanceInfo().desc },
+        { key = "consumables", title = "Items & Consumables", desc = "Potions, conjured items, ammo and class items, with bag counts." },
+        { key = "ranged", title = module.classToken == "HUNTER" and "Ranged Shoot Bar" or "Ranged Swing Bar", desc = module.classToken == "HUNTER" and "Auto Shot icon and swing bar." or "Shoot (wand) icon and swing bar." },
+        { key = "melee", title = "Melee Swing Timers", desc = "Main-hand and off-hand swing bars." },
+        { key = "resource", title = "Mana & Health Bar", desc = "Health and class resource." },
+        { key = "cast", title = "Cast Bar", desc = "Your cast, channel and gather bar. Replaces the default cast bar." },
+        { key = "targetcast", title = "Target Cast Bar", desc = "Enemy cast and channel bar with icon and time left." },
+        { key = "pet", title = "Pet Info", desc = "Pet name, health and mana or focus." },
+        { key = "procglow", title = "Spell Activation Overlay", desc = "Spell alert icons, action button glow and HUD proc glow. The overlay widget has its own anchor." },
+        { key = "buffs", title = "Buffs & Procs", desc = "Buff categories, including consumables and items." },
+    }
+    y = Heading(page, y, "Groups", "Visible groups", "Disabled groups stay configured but hide from the HUD and edit mode.", width)
+    local groupRowH = 62
+    local groupCard = Card(page, y, groupRowH * #groupDefs + 12, M.card, width)
+    for i, g in ipairs(groupDefs) do
+        local row = W.ToggleRow(groupCard, {
+            width = width - 28, height = groupRowH,
+            title = g.title, desc = g.desc,
+            on = GroupEnabled(g.key),
+            onChange = function(on) module:SetGroupEnabled(g.key, on) end,
+        })
+        row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * groupRowH)
+    end
+    y = y + groupRowH * #groupDefs + 12 + 18
+
+    if not module.generic then
+        y = Heading(page, y, "Auras", "Buff categories", "Choose which aura categories the Buffs & Procs row tracks.", width)
+        local buffDefs = data.buffs
+        local buffRowH = 58
+        local buffCard = Card(page, y, buffRowH * #buffDefs + 12, M.card, width)
+        for i, cat in ipairs(buffDefs) do
+            local row = W.ToggleRow(buffCard, {
+                width = width - 28, height = buffRowH,
+                title = cat.label,
+                desc = (cat.unit == "pet" and "Pet auras" or "Player buff auras") .. "  ·  " .. #cat.ids .. " tracked IDs  ·  up to " .. (cat.max or 8) .. " icons",
+                on = module:IsBuffCategoryEnabled(cat.key),
+                onChange = function(on) module:SetBuffCategory(cat.key, on) end,
+            })
+            row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * buffRowH)
+        end
+        y = y + buffRowH * #buffDefs + 12 + 8
+    end
+    return y
+end
+
+local function RenderClick(page, width)
+    width = width or 800
+    local y = 2
+    y = Heading(page, y, "Master switch", "Click-to-cast", "Off by default. When enabled, clicking an ability icon casts that spell through a secure button, including during combat.", width)
+
+    local master = Card(page, y, 104, M.cardHero, width)
+    local row = W.ToggleRow(master, {
+        width = width - 28, height = 92,
+        title = "Enable click-to-cast",
+        titleSize = 16,
+        desc = WA:ClickEnabled() and "Click-to-cast is ON. Turn it off to use the HUD as display only." or "Click-to-cast is OFF (default). Turn it on to cast by clicking HUD icons.",
+        on = WA:ClickEnabled(),
+        onChange = function(on)
+            WA:SetClickEnabled(on)
+            if WA.Options then WA.Options:ShowPage("class-click") end
+        end,
+    })
+    row:SetPoint("TOPLEFT", 8, -6)
+    y = y + 104 + 16
+
+    if WA:IsEditMode() then
+        local notice = Card(page, y, 54, M.cardSoft, width)
+        local t = W.FS(notice, "body", 12.5, C.gold, "Edit mode is open. Click overlays stay hidden until you finish edit mode.")
+        t:SetPoint("LEFT", 18, 0)
+        y = y + 54 + 16
+    end
+
+    y = Heading(page, y, "Clickable rows", "Which bars accept clicks", "Each bar has its own switch so you can click core abilities but not utility, or the other way around.", width)
+    local clickRows = {
+        { key = "main", title = "Main Bar clicks", desc = "Cast abilities by clicking their icons." },
+        { key = "cooldown", title = "Cooldown Bar clicks", desc = "Cast utility abilities such as Feign Death and traps by clicking." },
+        { key = "aspects", title = StanceInfo().label .. " clicks", desc = "Switch stances, forms, aspects or armor by clicking their icons." },
+        { key = "ranged", title = "Ranged Bar clicks", desc = module.classToken == "HUNTER" and "Click Auto Shot to toggle ranged auto attack." or "Click Shoot to toggle wand auto attack." },
+    }
+    local clickCard = Card(page, y, #clickRows * 64 + 12, M.card, width)
+    for i, def in ipairs(clickRows) do
+        local r = W.ToggleRow(clickCard, {
+            width = width - 28, height = 64,
+            title = def.title, desc = def.desc,
+            on = WA.profile.click[def.key] == true,
+            onChange = function(on)
+                WA.profile.click[def.key] = on
+                if WA.Click then WA.Click:Refresh() end
+            end,
+        })
+        r:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 64)
+        r:SetEnabled(WA:ClickEnabled())
+    end
+    y = y + #clickRows * 64 + 12 + 18
+
+    y = Heading(page, y, "How it works", "Good to know", nil, width)
+    local info = Card(page, y, 172, M.cardSoft, width)
+    local bullets = {
+        { "Secure buttons", "Clicks use protected action buttons, so they work in combat and respect the spell's normal cooldown and resource cost." },
+        { "Automatic re-arm", "Buttons hide while edit mode or this window is open. They re-arm after you close it or leave combat." },
+        { "Icon colors", "Blue tint means not enough resource. Red tint means the target is out of range." },
+        { "Not clickable", "Buffs and procs are display only. Click settings apply to the spell bars." },
+    }
+    for i, b in ipairs(bullets) do
+        local dot = info:CreateTexture(nil, "ARTWORK")
+        dot:SetTexture(M.white)
+        dot:SetSize(5, 5)
+        dot:SetPoint("TOPLEFT", 20, -21 - (i - 1) * 38)
+        dot:SetVertexColor(0.31, 0.71, 1, 1)
+        local t = W.FS(info, "bodySemi", 12.5, C.text, b[1])
+        t:SetPoint("TOPLEFT", 34, -14 - (i - 1) * 38)
+        local d = W.FS(info, "body", 12, C.dim, b[2])
+        d:SetPoint("TOPLEFT", 150, -14 - (i - 1) * 38)
+        d:SetWidth(width - 180)
+        d:SetWordWrap(true)
+    end
+    y = y + 172
+    return y
+end
+
+local function RenderBarTextSection(page, y, width)
+    y = Heading(page, y, "Bar look", "Bar text", "Turn the text on or off for each bar and pick its color. Text has a dark outline so it stays readable over the bar fill.", width)
+    local rowH = 60
+    local card = Card(page, y, rowH * #BAR_TEXT_DEFS + 12, M.card, width)
+    for i, def in ipairs(BAR_TEXT_DEFS) do
+        local row = CreateFrame("Frame", nil, card)
+        row:SetSize(width - 28, rowH)
+        row:SetPoint("TOPLEFT", 8, -6 - (i - 1) * rowH)
+        local t = W.FS(row, "bodySemi", 14, C.text, def.label)
+        t:SetPoint("TOPLEFT", 12, -11)
+        local d = W.FS(row, "body", 12, C.dim, def.desc)
+        d:SetPoint("TOPLEFT", 12, -30)
+        local show = module:BarText(def.key)
+        local sw = W.Toggle(row, {
+            on = show, width = 54, height = 26,
+            onChange = function(on) module:SetBarTextShow(def.key, on) end,
+            tip = "Show text", tipDesc = "Hide or show the text on this bar.",
+        })
+        sw:SetPoint("RIGHT", -10, 0)
+        local _, color = module:BarText(def.key)
+        for ci, cdef in ipairs(BAR_TEXT_COLORS) do
+            local swatch = CreateFrame("Button", nil, row)
+            swatch:SetSize(22, 22)
+            swatch:SetPoint("LEFT", 286 + (ci - 1) * 30, 0)
+            local bg = swatch:CreateTexture(nil, "ARTWORK")
+            bg:SetAllPoints(swatch)
+            bg:SetTexture(M.white)
+            bg:SetVertexColor(cdef[2][1], cdef[2][2], cdef[2][3], 1)
+            local selected = math.abs(cdef[2][1] - color[1]) < 0.02
+                and math.abs(cdef[2][2] - color[2]) < 0.02
+                and math.abs(cdef[2][3] - color[3]) < 0.02
+            local mark = swatch:CreateTexture(nil, "OVERLAY")
+            mark:SetTexture(M.white)
+            mark:SetSize(18, 3)
+            mark:SetPoint("BOTTOM", swatch, "BOTTOM", 0, -4)
+            mark:SetVertexColor(0.31, 0.71, 1, 1)
+            mark:SetShown(selected)
+            W.Tip(swatch, cdef[1], "Set the text color to " .. string.lower(cdef[1]) .. ".")
+            swatch:SetScript("OnClick", function()
+                module:SetBarTextColor(def.key, cdef[2])
+                if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+            end)
+        end
+    end
+    return y + rowH * #BAR_TEXT_DEFS + 12 + 18
+end
+
+local function RenderSwingSection(page, y, width)
+    width = width or 800
+    y = Heading(page, y, "Swing timers", "Bars, hints and class helpers", "Turn each swing bar on or off and pick the hint style for ranged shots. Applies to Auto Shot and wand Shoot.", width)
+    local rows = {}
+    rows[#rows + 1] = { title = "Ranged swing timer", desc = "Hunter Auto Shot or wand Shoot. Shows range and the MOVE / CAST / STOP window.", on = GroupEnabled("ranged"), onChange = function(on) module:SetGroupEnabled("ranged", on) end }
+    rows[#rows + 1] = { title = "Melee swing timer", desc = "Main-hand swing bar. At level 20 dual wield adds a second off-hand bar when you swing with it.", on = GroupEnabled("melee"), onChange = function(on) module:SetGroupEnabled("melee", on) end }
+    rows[#rows + 1] = { title = "Off-hand swing bar", desc = "Show the off-hand melee bar when you dual wield. Turn off to keep only the main-hand bar.", on = module:SwingOpt("off"), onChange = function(on) module:SetSwingOpt("off", on) end }
+    local cls = module.classToken
+    if cls == "WARRIOR" then
+        rows[#rows + 1] = { title = "Slam window", desc = "Red window at the end of the main-hand swing for Slam timing, with a SLAM tag.", on = module:SwingOpt("slam"), onChange = function(on) module:SetSwingOpt("slam", on) end }
+        rows[#rows + 1] = { title = "Shield Block helper bar", desc = "Blue bar under the melee swing bars with the time left on Shield Block.", on = module:SwingOpt("shield"), onChange = function(on) module:SetSwingOpt("shield", on) end }
+    elseif cls == "PALADIN" then
+        rows[#rows + 1] = { title = "Seal twist marker", desc = "Yellow line 0.4 s before the main-hand swing for seal twisting, with a TWIST tag.", on = module:SwingOpt("twist"), onChange = function(on) module:SetSwingOpt("twist", on) end }
+    elseif cls == "ROGUE" then
+        rows[#rows + 1] = { title = "Slice & Dice helper bar", desc = "Yellow bar under the melee swing bars with the time left on Slice & Dice.", on = module:SwingOpt("slice"), onChange = function(on) module:SetSwingOpt("slice", on) end }
+    end
+    if cls == "WARRIOR" or cls == "DRUID" or cls == "HUNTER" then
+        local qdesc
+        if cls == "WARRIOR" then qdesc = "Color the melee bars when Heroic Strike or Cleave is queued."
+        elseif cls == "DRUID" then qdesc = "Color the melee bars when Maul is queued."
+        else qdesc = "Color the melee bars when Raptor Strike is queued." end
+        rows[#rows + 1] = { title = "Queued attack color", desc = qdesc, on = module:SwingOpt("queue"), onChange = function(on) module:SetSwingOpt("queue", on) end }
+    end
+    local rowH = 58
+    local card = Card(page, y, rowH * #rows + 12, M.card, width)
+    for i, r in ipairs(rows) do
+        local row = W.ToggleRow(card, { width = width - 28, height = rowH, title = r.title, desc = r.desc, on = r.on, onChange = r.onChange })
+        row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * rowH)
+    end
+    y = y + rowH * #rows + 12 + 16
+
+    local styleCard = Card(page, y, 80, M.card, width)
+    local curStyle = module:GetSwingStyle()
+    local styles = {
+        { key = "basic", label = "Basic", desc = "Bar and time only" },
+        { key = "move", label = "Safe Move", desc = "Shows MOVE, then STOP in the last 0.5 s" },
+        { key = "cast", label = "Cast Window", desc = "Shows CAST, then STOP in the last 0.5 s" },
+    }
+    for i, st in ipairs(styles) do
+        local btn = W.Button(styleCard, st.label, { primary = curStyle == st.key, width = 190, height = 34, fontSize = 12, onClick = function()
+            module:SetSwingStyle(st.key)
+            WA:Print("Ranged swing timer style: " .. st.label .. " (" .. st.desc .. ").")
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end })
+        btn:SetPoint("TOPLEFT", 18 + (i - 1) * 200, -14)
+    end
+    local hint = W.FS(styleCard, "body", 11, C.dim, "Style hints apply to the ranged bar for Hunters and wand classes (Mage, Priest, Warlock).")
+    hint:SetPoint("TOPLEFT", 18, -56)
+    y = y + 80 + 18
+    return y
+end
+
+local function RenderBars(page, width)
+    width = width or 800
+    local y = 2
+    y = Heading(page, y, "Bars", "Bars & Spells", "Add, remove or reorder abilities on each bar, and change the bar text below. Drag a row to change order. Drag a spell from your spellbook onto a bar card to add it.", width)
+    y = RenderSwingSection(page, y, width)
+    y = RenderBarTextSection(page, y, width)
+    y = Heading(page, y, "Spells on each bar", "Edit spells", "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook here.", width)
+
+    local function dropSpell(key)
+        if not GetCursorInfo then return end
+        local kind, a, b = GetCursorInfo()
+        if kind ~= "spell" then return end
+        local id = tonumber(b) or tonumber(a)
+        if not id then return end
+        if ClearCursor then pcall(ClearCursor) end
+        local ok, msg = module:AddSpellByID(key, id)
+        WA:Print(msg)
+        if ok and WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+    end
+
+    local variant = module.specKey or "bm"
+
+    for _, key in ipairs(EDIT_GROUPS) do
+        local edits = Edits(key)
+        local byName, names = {}, {}
+        for _, def in ipairs(module:BaseDefs(key, variant)) do
+            if not byName[def.name] then
+                byName[def.name] = { name = def.name, id = def.spells[1], added = false }
+                names[#names + 1] = def.name
+            end
+        end
+        for _, a in ipairs(edits.added) do
+            if not byName[a.name] then
+                byName[a.name] = { name = a.name, id = a.id, added = true }
+                names[#names + 1] = a.name
+            end
+        end
+        local rows, used = {}, {}
+        for _, n in ipairs(module:FullOrder(key)) do
+            local r = byName[n]
+            if r and not used[n] then
+                used[n] = true
+                rows[#rows + 1] = { name = r.name, id = r.id, added = r.added, removed = edits.removed[n] == true }
+            end
+        end
+        for _, n in ipairs(names) do
+            local r = byName[n]
+            if r and not used[n] then
+                used[n] = true
+                rows[#rows + 1] = { name = r.name, id = r.id, added = r.added, removed = edits.removed[n] == true }
+            end
+        end
+        local anyEdit = #edits.added > 0 or next(edits.removed) ~= nil or edits.order ~= nil
+        local rowH = 36
+        local cardH = 46 + math.max(1, #rows) * rowH + 78
+        local card = Card(page, y, cardH, M.card, width)
+        card:EnableMouse(true)
+        card:SetScript("OnReceiveDrag", function() dropSpell(key) end)
+
+        local title = W.FS(card, "displaySemi", 16, C.text, module:GroupLabel(key))
+        title:SetPoint("TOPLEFT", 18, -12)
+        local count = W.FS(card, "body", 11, C.dim, tostring(#rows) .. " slots  ·  on-screen: " .. tostring(module:ScreenshownCount(key)))
+        count:SetPoint("LEFT", title, "RIGHT", 12, 0)
+        if anyEdit then
+            local resetBtn = W.Button(card, "Reset bar", { width = 112, height = 26, fontSize = 11, icon = WA.Icons.reset, onClick = function()
+                module:ResetBar(key)
+                WA:Print(module:GroupLabel(key) .. " reset to the default list.")
+                if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+            end })
+            resetBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -16, -10)
+        end
+        if #rows == 0 then
+            local empty = W.FS(card, "body", 12, C.dim, "No spells on this bar yet. Add one below or drop one from your spellbook.")
+            empty:SetPoint("TOPLEFT", 20, -48)
+        end
+
+        for i, r in ipairs(rows) do
+            local ry = -42 - (i - 1) * rowH
+            local removed = r.removed
+            local gkey, sname, isAdded = key, r.name, r.added
+            local row = CreateFrame("Button", nil, card)
+            row:SetSize(width - 32, rowH - 2)
+            row:SetPoint("TOPLEFT", 16, ry)
+            row._barRowName = r.name
+            local rowBg = row:CreateTexture(nil, "BACKGROUND")
+            rowBg:SetAllPoints(row)
+            rowBg:SetTexture(M.pillSoft)
+            W.Slice(rowBg, 10)
+            rowBg:SetAlpha(0)
+            row:SetScript("OnEnter", function(self)
+                rowBg:SetAlpha(0.7)
+                local d = WA.Options and WA.Options._barDrag
+                if d and d.group == key and d.name ~= r.name then d.target = r.name end
+            end)
+            row:SetScript("OnLeave", function() rowBg:SetAlpha(0) end)
+            row:SetScript("OnDragStart", function(self)
+                if WA.Options then WA.Options._barDrag = { group = key, name = r.name } end
+                self:SetAlpha(0.5)
+            end)
+            row:SetScript("OnDragStop", function(self)
+                self:SetAlpha(1)
+                local d = WA.Options and WA.Options._barDrag
+                if WA.Options then WA.Options._barDrag = nil end
+                if GetMouseFocus then
+                    local focus = GetMouseFocus()
+                    if focus and focus._barRowName and focus._barRowName ~= r.name then
+                        if d and d.group == key then d.target = focus._barRowName end
+                    end
+                end
+                if d and d.group == key and d.target and d.target ~= d.name then
+                    module:MoveSlot(key, d.name, d.target)
+                    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                end
+            end)
+            row:RegisterForDrag("LeftButton")
+            row:SetScript("OnReceiveDrag", function() dropSpell(key) end)
+
+            local name = W.FS(row, "bodySemi", 13, removed and C.faint or C.text, r.name)
+            name:SetPoint("LEFT", 14, 0)
+            local idText = W.FS(row, "body", 11, C.faint, "#" .. tostring(r.id) .. (isAdded and "  ·  custom" or ""))
+            idText:SetPoint("LEFT", name, "RIGHT", 10, 0)
+
+            local btn
+            if removed then
+                btn = W.Button(row, "Restore", { width = 92, height = 24, fontSize = 11, onClick = function()
+                    module:RestoreSlot(gkey, sname)
+                    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                end })
+            elseif isAdded then
+                btn = W.Button(row, "Remove", { width = 92, height = 24, fontSize = 11, danger = true, onClick = function()
+                    module:DeleteAdded(gkey, sname)
+                    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                end })
+            else
+                btn = W.Button(row, "Remove", { width = 92, height = 24, fontSize = 11, danger = true, onClick = function()
+                    module:RemoveSlot(gkey, sname)
+                    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                end })
+            end
+            if removed then
+                btn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+            else
+                local downBtn = W.Button(row, "v", { width = 28, height = 24, fontSize = 12, onClick = function()
+                    if module:MoveSlotStep(gkey, sname, 1) then
+                        WA:Print("Moved " .. sname .. " down.")
+                        if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                    end
+                end, tip = "Move down", tipDesc = "Move " .. sname .. " one slot later." })
+                downBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+                local upBtn = W.Button(row, "^", { width = 28, height = 24, fontSize = 12, onClick = function()
+                    if module:MoveSlotStep(gkey, sname, -1) then
+                        WA:Print("Moved " .. sname .. " up.")
+                        if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                    end
+                end, tip = "Move up", tipDesc = "Move " .. sname .. " one slot earlier." })
+                upBtn:SetPoint("RIGHT", downBtn, "LEFT", -6, 0)
+                btn:SetPoint("RIGHT", upBtn, "LEFT", -6, 0)
+            end
+        end
+
+        -- drop target + add row
+        local dropBtn = W.Button(card, "Drop spell here", { width = 150, height = 30, fontSize = 11.5, icon = WA.Icons.spell, onClick = function()
+            WA:Print("Drag a spell from your spellbook and drop it on this card or button.")
+        end })
+        dropBtn:SetPoint("BOTTOMLEFT", 18, 12)
+        dropBtn:SetScript("OnReceiveDrag", function() dropSpell(key) end)
+
+        local eb = CreateFrame("EditBox", nil, card)
+        eb:SetSize(250, 30)
+        eb:SetPoint("BOTTOMLEFT", 180, 12)
+        eb:SetAutoFocus(false)
+        eb:SetFont(M.fonts.body, 12, "")
+        eb:SetTextColor(W.Color(C.text))
+        eb:SetTextInsets(12, 12, 0, 0)
+        eb:SetMaxLetters(60)
+        local ebBg = eb:CreateTexture(nil, "BACKGROUND")
+        ebBg:SetAllPoints(eb)
+        ebBg:SetTexture(M.pillSoft)
+        W.Slice(ebBg, 10)
+        eb:SetText("")
+        local function submit()
+            local ok, msg = module:AddSpell(key, eb:GetText() or "")
+            WA:Print(msg)
+            if ok then
+                eb:SetText("")
+                eb:ClearFocus()
+                if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+            end
+        end
+        eb:SetScript("OnEnterPressed", function() submit() end)
+        eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+        local addBtn = W.Button(card, "Add to bar", { primary = true, width = 104, height = 30, fontSize = 12, onClick = submit })
+        addBtn:SetPoint("LEFT", eb, "RIGHT", 10, 0)
+        local hint = W.FS(card, "body", 11, C.dim, "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook here.")
+        hint:SetPoint("BOTTOMLEFT", 20, 52)
+
+        y = y + cardH + 16
+    end
+
+    y = InfoPanel(page, y, "Rows show the preset spell ID. WildAuras uses your highest known rank even when that ID is a higher rank. Removed spells, custom additions and row order are saved for this character only. Use Reset bar to restore a bar, or /wa reset to reset every bar. Druid: Main Bar and Cooldown Bar show the spells for your current form and change live when you shift, including in combat. Level 60 preview shows every preset slot.", width)
+    return y
+end
+
+function module:ScreenshownCount(key)
+    local n = 0
+    local lists = { main = (module.specKey == "survival") and module.mainSurvival or module.mainNormal, cooldown = module.cooldownSlots, aspects = module.aspectSlots, ranged = module.rangedSlots }
+    for _, slot in ipairs(lists[key] or {}) do
+        if slot.shown then n = n + 1 end
+    end
+    return n
+end
+
+module.pages = {
+    { key = "class-overview", label = "Class HUD", title = "Class HUD", subtitle = "Class module overview, tracked groups and quick actions.", icon = WA.Icons["class"], render = RenderOverview },
+    { key = "class-layout", label = "Layout & Anchors", title = "Layout & Anchors", subtitle = "Scale, place and preview each HUD group.", icon = WA.Icons.layout, render = RenderLayout },
+    { key = "class-bars", label = "Bars & Spells", title = "Bars & Spells", subtitle = "Add or remove spells on every bar.", icon = WA.Icons.sliders, render = RenderBars },
+    { key = "class-click", label = "Click to Cast", title = "Click to Cast", subtitle = "Display only by default. Enable clickable icons here.", icon = WA.Icons.click, render = RenderClick },
+}

@@ -1,0 +1,310 @@
+-- WildAuras - movable HUD anchors and on-screen edit mode.
+local _, WA = ...
+local W = WA.Widgets
+local C = WA.Colors
+local M = WA.Media
+local A = { groups = {}, order = {} }
+WA.Anchors = A
+
+local SNAP_STEP = 32
+local ACCENT = { 0.310, 0.706, 1.000 }
+function A:Snap(value)
+    return math.floor(value / SNAP_STEP + 0.5) * SNAP_STEP
+end
+
+local function EnsureHud()
+    if WA.Runtime then WA.Runtime:CreateHud() end
+    return WA.Hud
+end
+
+function A:RegisterGroup(key, frame, label)
+    local edit = CreateFrame("Button", nil, EnsureHud())
+    edit:SetFrameStrata("MEDIUM")
+    edit:SetFrameLevel(90)
+    edit:SetSize(180, 70)
+    -- Light translucent fill so the real widgets stay visible under the box.
+    local bg = edit:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(edit)
+    bg:SetTexture(M.white)
+    bg:SetVertexColor(0.05, 0.12, 0.20, 0.16)
+    edit.bg = bg
+    -- Thin blue border around the group.
+    local border = {}
+    for i = 1, 4 do
+        local line = edit:CreateTexture(nil, "ARTWORK")
+        line:SetTexture(M.white)
+        line:SetVertexColor(ACCENT[1], ACCENT[2], ACCENT[3], 0.9)
+        border[i] = line
+    end
+    border[1]:SetPoint("TOPLEFT", 0, 0); border[1]:SetPoint("TOPRIGHT", 0, 0); border[1]:SetHeight(2)
+    border[2]:SetPoint("BOTTOMLEFT", 0, 0); border[2]:SetPoint("BOTTOMRIGHT", 0, 0); border[2]:SetHeight(2)
+    border[3]:SetPoint("TOPLEFT", 0, 0); border[3]:SetPoint("BOTTOMLEFT", 0, 0); border[3]:SetWidth(2)
+    border[4]:SetPoint("TOPRIGHT", 0, 0); border[4]:SetPoint("BOTTOMRIGHT", 0, 0); border[4]:SetWidth(2)
+    edit.border = border
+    -- Small name chip that sits above the group (the drag handle).
+    local bar = edit:CreateTexture(nil, "OVERLAY")
+    bar:SetTexture(M.pill)
+    bar:SetSize(120, 22)
+    W.Slice(bar, 8)
+    bar:SetVertexColor(0.04, 0.07, 0.11, 0.95)
+    edit.bar = bar
+    local dot = edit:CreateTexture(nil, "OVERLAY")
+    dot:SetTexture(M.white)
+    dot:SetSize(4, 12)
+    dot:SetPoint("LEFT", bar, "LEFT", 6, 0)
+    dot:SetVertexColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    edit.dot = dot
+    local text = W.FS(edit, "displaySemi", 12, C.white, label or key, "OUTLINE")
+    text:SetPoint("CENTER", bar, "CENTER", 4, 0)
+    text:SetJustifyH("CENTER")
+    edit.label = text
+    edit:EnableMouse(false)
+    edit:Hide()
+
+    local grp = { key = key, label = label or key, frame = frame, edit = edit, w = 180, h = 32, enabled = true }
+    self.groups[key] = grp
+    self.order[#self.order + 1] = key
+
+    edit:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" or not WA:IsEditMode() then return end
+        local px, py = GetCursorPosition()
+        local anchor = WA.profile.anchors[key]
+        edit._drag = { px = px, py = py, x = anchor.x, y = anchor.y, moved = false }
+        edit:SetScript("OnUpdate", function()
+            local drag = edit._drag
+            if not drag then return end
+            if not IsMouseButtonDown("LeftButton") then
+                edit._drag = nil
+                edit:SetScript("OnUpdate", nil)
+                if WA.Click then WA.Click:RequestRebuild() end
+                return
+            end
+            local mx, my = GetCursorPosition()
+            local scale = UIParent:GetEffectiveScale() or 1
+            local dx = (mx - drag.px) / scale
+            local dy = (my - drag.py) / scale
+            if math.abs(dx) + math.abs(dy) > 0 then drag.moved = true end
+            local nx = math.max(-3000, math.min(3000, drag.x + dx))
+            local ny = math.max(-3000, math.min(3000, drag.y + dy))
+            nx = self:Snap(nx)
+            ny = self:Snap(ny)
+            if WA.profile.anchors[key].x ~= nx or WA.profile.anchors[key].y ~= ny then
+                WA.profile.anchors[key].x = nx
+                WA.profile.anchors[key].y = ny
+                self:ApplyGroup(key)
+            end
+        end)
+    end)
+    edit:SetScript("OnMouseUp", function()
+        edit._drag = nil
+        edit:SetScript("OnUpdate", nil)
+        if WA.Click then WA.Click:RequestRebuild() end
+    end)
+    edit:SetScript("OnEnter", function()
+        if GameTooltip then
+            GameTooltip:SetOwner(edit, "ANCHOR_TOP")
+            GameTooltip:AddLine(grp.label, 0.95, 0.97, 1, true)
+            GameTooltip:AddLine("Drag to move this module. It snaps to the 32 px grid. Positions are saved per character.", 0.62, 0.70, 0.80, true)
+            GameTooltip:Show()
+        end
+    end)
+    edit:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    self:ApplyGroup(key)
+    return grp
+end
+
+function A:GetAnchor(key)
+    local anchors = WA.profile and WA.profile.anchors
+    return anchors and anchors[key] or { x = 0, y = 0 }
+end
+
+function A:SetGroupEnabled(key, enabled)
+    local grp = self.groups[key]
+    if not grp then return end
+    grp.enabled = enabled ~= false
+    if not grp.enabled then
+        grp.edit:Hide()
+        grp.edit:EnableMouse(false)
+    elseif WA:IsEditMode() then
+        grp.edit:Show()
+        grp.edit:EnableMouse(true)
+    end
+end
+
+function A:IsGroupEnabled(key)
+    local grp = self.groups[key]
+    return grp == nil or grp.enabled ~= false
+end
+
+function A:ApplyGroup(key)
+    local grp = self.groups[key]
+    if not grp then return end
+    local anchor = self:GetAnchor(key)
+    local scale = WA:GetScale()
+    grp.frame:ClearAllPoints()
+    grp.frame:SetPoint("CENTER", UIParent, "CENTER", anchor.x, anchor.y)
+    grp.frame:SetScale(scale)
+    grp.edit:ClearAllPoints()
+    grp.edit:SetPoint("CENTER", UIParent, "CENTER", anchor.x, anchor.y)
+    grp.edit:SetSize(math.max(44, grp.w * scale + 18), math.max(44, grp.h * scale + 18))
+    local labelW = grp.edit.label:GetStringWidth() or 60
+    local chipW = math.max(56, labelW + 26)
+    grp.edit.bar:SetSize(chipW, 22)
+    grp.edit.bar:ClearAllPoints()
+    grp.edit.bar:SetPoint("BOTTOM", grp.edit, "TOP", 0, 3)
+end
+
+function A:ApplyAll()
+    for key in pairs(self.groups) do
+        self:ApplyGroup(key)
+    end
+end
+
+function A:SetBounds(key, width, height)
+    local grp = self.groups[key]
+    if not grp then return end
+    width = math.max(24, width or 24)
+    height = math.max(24, height or 24)
+    if grp.w == width and grp.h == height then return end
+    grp.w, grp.h = width, height
+    self:ApplyGroup(key)
+end
+
+function A:ResetPositions()
+    local def = WA.DefaultProfile().anchors
+    for key in pairs(self.groups) do
+        if def[key] then
+            WA.profile.anchors[key] = { x = def[key].x, y = def[key].y }
+        end
+    end
+    self:ApplyAll()
+    if WA.Runtime then WA.Runtime:RequestRefresh() end
+    if WA.Click then WA.Click:RequestRebuild() end
+end
+
+function A:EnsureBanner()
+    if self.banner then return self.banner end
+    local b = CreateFrame("Frame", "WildAurasEditBanner", UIParent)
+    b:SetSize(460, 46)
+    b:SetPoint("TOP", UIParent, "TOP", 0, -64)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(120)
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(b)
+    bg:SetTexture(M.pill)
+    W.Slice(bg, 12)
+    local dot = b:CreateTexture(nil, "ARTWORK")
+    dot:SetTexture(M.white)
+    dot:SetSize(8, 8)
+    dot:SetPoint("LEFT", 18, 0)
+    dot:SetVertexColor(0.31, 0.71, 1, 1)
+    local title = W.FS(b, "displaySemi", 14, C.text, "EDIT MODE")
+    title:SetPoint("LEFT", 32, 0)
+    local desc = W.FS(b, "body", 12, C.dim, "· Drag a module to move it · snaps to 32 px grid")
+    desc:SetPoint("LEFT", title, "RIGHT", 8, 0)
+    local done = W.Button(b, "Done", { primary = true, height = 28, fontSize = 12, onClick = function()
+        WA:SetEditMode(false)
+    end })
+    done:SetPoint("RIGHT", -10, 0)
+    b:Hide()
+    self.banner = b
+    return b
+end
+
+local function CreateLine(grid, horizontal)
+    local line = grid:CreateTexture(nil, "BACKGROUND")
+    line:SetTexture(M.white)
+    if horizontal then
+        line:SetHeight(1)
+        line:SetVertexColor(0.31, 0.71, 1, 0.10)
+    else
+        line:SetWidth(1)
+        line:SetVertexColor(0.31, 0.71, 1, 0.10)
+    end
+    return line
+end
+
+function A:EnsureGrid()
+    if self.grid then return self.grid end
+    local grid = CreateFrame("Frame", "WildAurasEditGrid", UIParent)
+    grid:SetAllPoints(UIParent)
+    grid:SetFrameStrata("LOW")
+    grid:SetFrameLevel(1)
+    grid:EnableMouse(false)
+    grid.hLines, grid.vLines = {}, {}
+    for i = 1, 140 do grid.hLines[i] = CreateLine(grid, true) end
+    for i = 1, 80 do grid.vLines[i] = CreateLine(grid, false) end
+    grid:Hide()
+    self.grid = grid
+    return grid
+end
+
+function A:UpdateGrid()
+    local grid = self:EnsureGrid()
+    local w = UIParent:GetWidth() or 1920
+    local h = UIParent:GetHeight() or 1080
+    local cx, cy = w / 2, h / 2
+    local horizon = math.floor(cy / SNAP_STEP)
+    for i, line in ipairs(grid.hLines) do
+        local k = i - horizon
+        local y = k * SNAP_STEP
+        if i <= horizon * 2 + 1 then
+            line:ClearAllPoints()
+            line:SetPoint("CENTER", grid, "CENTER", 0, y)
+            line:SetWidth(w)
+            line:SetVertexColor(0.31, 0.71, 1, k == 0 and 0.22 or 0.10)
+            line:Show()
+        else
+            line:Hide()
+        end
+    end
+    local vert = math.floor(cx / SNAP_STEP)
+    for i, line in ipairs(grid.vLines) do
+        local k = i - vert
+        local x = k * SNAP_STEP
+        if i <= vert * 2 + 1 then
+            line:ClearAllPoints()
+            line:SetPoint("CENTER", grid, "CENTER", x, 0)
+            line:SetHeight(h)
+            line:SetVertexColor(0.31, 0.71, 1, k == 0 and 0.22 or 0.10)
+            line:Show()
+        else
+            line:Hide()
+        end
+    end
+end
+
+function A:SetEditMode(on)
+    on = on == true
+    local grid = self:EnsureGrid()
+    if on then
+        self:UpdateGrid()
+        grid:Show()
+    else
+        grid:Hide()
+        if self.grid then self.grid:Hide() end
+    end
+    for key in pairs(self.groups) do
+        local grp = self.groups[key]
+        if on then
+            self:ApplyGroup(key)
+            if self:IsGroupEnabled(key) then
+                grp.edit:Show()
+                grp.edit:EnableMouse(true)
+            else
+                grp.edit:Hide()
+                grp.edit:EnableMouse(false)
+            end
+        else
+            grp.edit._drag = nil
+            grp.edit:SetScript("OnUpdate", nil)
+            grp.edit:Hide()
+            grp.edit:EnableMouse(false)
+        end
+    end
+    local banner = self:EnsureBanner()
+    if on then banner:Show() else banner:Hide() end
+    if WA.Click then WA.Click:RequestRebuild() end
+end

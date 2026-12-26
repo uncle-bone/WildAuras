@@ -1,0 +1,838 @@
+-- WildAuras - safe game API helpers (spells, cooldowns, auras, secret values).
+local _, WA = ...
+local U = {}
+WA.Util = U
+
+local function secret(v)
+    return issecretvalue and issecretvalue(v) and true or false
+end
+U.IsSecret = secret
+
+function U.Number(v)
+    if secret(v) then return nil end
+    if type(v) == "number" and v == v then return v end
+    return nil
+end
+
+function U.Str(v)
+    if secret(v) then return nil end
+    if type(v) == "string" and v ~= "" then return v end
+    return nil
+end
+
+function U.Bool(v)
+    if secret(v) then return nil end
+    if v == true then return true end
+    if v == false then return false end
+    return nil
+end
+
+function U.FormatTime(rem)
+    rem = tonumber(rem) or 0
+    if rem <= 0 then return "" end
+    if rem >= 60 then
+        local m = math.floor(rem / 60)
+        local s = math.floor(rem % 60)
+        return string.format("%d:%02d", m, s)
+    elseif rem >= 10 then
+        return tostring(math.ceil(rem))
+    else
+        return string.format("%.1f", rem)
+    end
+end
+
+function U.FormatDuration(rem)
+    rem = tonumber(rem) or 0
+    if rem <= 0 then return "" end
+    if rem >= 60 then
+        return string.format("%d:%02d", math.floor(rem / 60), math.floor(rem % 60))
+    elseif rem >= 3 then
+        return tostring(math.ceil(rem))
+    else
+        return string.format("%.1f", rem)
+    end
+end
+
+-- Spells ---------------------------------------------------------------------
+function U.SpellName(id)
+    if not id then return nil end
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, id)
+        if ok then return U.Str(name) end
+    end
+    if GetSpellInfo then
+        local ok, name = pcall(GetSpellInfo, id)
+        if ok then return U.Str(name) end
+    end
+    return nil
+end
+
+local function TextureValue(tex)
+    if secret(tex) then return nil end
+    -- Modern clients return a fileID number; older ones return a path string.
+    if type(tex) == "number" and tex > 0 then return tex end
+    if type(tex) == "string" and tex ~= "" then return tex end
+    return nil
+end
+U.TextureValue = TextureValue
+
+function U.SpellTexture(id)
+    if not id then return nil end
+    if C_Spell and C_Spell.GetSpellTexture then
+        local ok, tex = pcall(C_Spell.GetSpellTexture, id)
+        if ok then
+            local v = TextureValue(tex)
+            if v then return v end
+        end
+    end
+    if GetSpellTexture then
+        local ok, tex = pcall(GetSpellTexture, id)
+        if ok then
+            local v = TextureValue(tex)
+            if v then return v end
+        end
+    end
+    return nil
+end
+
+function U.SpellInfo(id)
+    local name = U.SpellName(id)
+    local icon = U.SpellTexture(id)
+    return name, icon
+end
+
+local spellBook = {
+    byName = {}, rankOf = {}, ids = {}, list = {}, names = {}, ranksByName = {}, entryByName = {},
+    dirty = true,
+}
+local spellBookEpoch = 0
+
+function U.InvalidateSpellBook()
+    spellBook.dirty = true
+end
+
+function U.SpellBookEpoch()
+    return spellBookEpoch
+end
+
+function U.IsSpellBookDirty()
+    return spellBook.dirty == true
+end
+
+local function PlayerBank()
+    if Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player ~= nil then
+        return Enum.SpellBookSpellBank.Player
+    end
+    return "player"
+end
+
+local function ParseRank(v)
+    if type(v) == "number" then return v end
+    if type(v) == "string" then return tonumber(v:match("(%d+)")) end
+    return nil
+end
+
+-- Read one spellbook slot. Forever exposes the item name through GetSpellBookItemName
+-- while the spell ID may come from several APIs.
+local function ItemInfo(slot, bank)
+    local name, rank, id, passive, offSpec
+    if C_SpellBook and C_SpellBook.GetSpellBookItemName then
+        local ok, n, sub = pcall(C_SpellBook.GetSpellBookItemName, slot, bank)
+        if ok then name = U.Str(n); rank = ParseRank(sub) end
+    end
+    if C_SpellBook and C_SpellBook.GetSpellBookItemInfo then
+        local ok, a, b = pcall(C_SpellBook.GetSpellBookItemInfo, slot, bank)
+        if ok and type(a) == "table" then
+            id = U.Number(a.spellID)
+            if a.isPassive == true then passive = true end
+            if a.isOffSpec == true then offSpec = true end
+            if not name then name = U.Str(a.name) end
+            if not rank then rank = ParseRank(a.rank) end
+        elseif ok and type(a) ~= "table" then
+            id = U.Number(b) or (type(a) == "number" and U.Number(a) or nil)
+        end
+    end
+    if not id and C_SpellBook and C_SpellBook.GetSpellBookItemSpellID then
+        local ok, sid = pcall(C_SpellBook.GetSpellBookItemSpellID, slot, bank)
+        if ok then id = U.Number(sid) end
+    end
+    if not id and C_SpellBook and C_SpellBook.GetSpellBookItemType then
+        local ok, a, b = pcall(C_SpellBook.GetSpellBookItemType, slot, bank)
+        if ok then id = U.Number(b) or U.Number(a) end
+    end
+    if not name and id then name = U.SpellName(id) end
+    return name, rank, id, passive, offSpec
+end
+
+local function AddKnown(name, rank, id, skip)
+    if skip then return end
+    name = U.Str(name)
+    if not name then return end
+    spellBook.names[name] = true
+    local entry = spellBook.entryByName[name]
+    if not entry then
+        entry = { name = name, id = id }
+        spellBook.entryByName[name] = entry
+        spellBook.list[#spellBook.list + 1] = entry
+        spellBook.byName[name] = id
+        spellBook.rankOf[name] = rank
+    elseif id then
+        local oldRank = spellBook.rankOf[name]
+        local replace = false
+        if not entry.id then
+            replace = true
+        elseif rank and oldRank then
+            replace = rank >= oldRank
+        elseif rank then
+            replace = true
+        elseif oldRank == nil then
+            replace = true
+        end
+        if replace then
+            entry.id = id
+            spellBook.byName[name] = id
+            if rank then spellBook.rankOf[name] = rank end
+        end
+    end
+    if id then
+        spellBook.ids[id] = true
+        local ranks = spellBook.ranksByName[name]
+        if not ranks then ranks = {}; spellBook.ranksByName[name] = ranks end
+        local dup = false
+        for _, rid in ipairs(ranks) do if rid == id then dup = true; break end end
+        if not dup then ranks[#ranks + 1] = id end
+    end
+end
+
+local function ScanSpellBook()
+    if not spellBook.dirty then return end
+    spellBook.dirty = false
+    spellBook.byName = {}
+    spellBook.rankOf = {}
+    spellBook.ids = {}
+    spellBook.list = {}
+    spellBook.names = {}
+    spellBook.ranksByName = {}
+    spellBook.entryByName = {}
+    local found = false
+    local add = function(name, rank, id, skip)
+        if skip then return end
+        if name or id then found = true end
+        AddKnown(name, rank, id, false)
+    end
+    local bank = PlayerBank()
+    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines
+        and (C_SpellBook.GetSpellBookItemName or C_SpellBook.GetSpellBookItemInfo) then
+        pcall(function()
+            local lines = 1
+            local okN, n = pcall(C_SpellBook.GetNumSpellBookSkillLines)
+            if okN and U.Number(n) then lines = n end
+            local scanned = 0
+            for line = 1, lines do
+                local offset, count = (line - 1) * 12, 12
+                if C_SpellBook.GetSpellBookSkillLineInfo then
+                    local okL, li = pcall(C_SpellBook.GetSpellBookSkillLineInfo, line)
+                    if okL and type(li) == "table" then
+                        local off = U.Number(li.itemIndexOffset)
+                        if off then offset = off end
+                        local c = U.Number(li.numSpellBookItems) or U.Number(li.numSpells)
+                        if c and c > 0 then count = c end
+                    end
+                end
+                for slot = offset + 1, offset + count do
+                    if slot > 0 and slot <= 1400 then
+                        local name, rank, id, passive, offSpec = ItemInfo(slot, bank)
+                        if name or id then
+                            add(name, rank, id, offSpec or passive)
+                            scanned = scanned + 1
+                        end
+                    end
+                end
+                if scanned > 1200 then break end
+            end
+        end)
+    end
+    if not found then
+        local legacyNames = GetSpellBookItemName
+        if legacyNames then
+            pcall(function()
+                for i = 1, 1400 do
+                    local ok, nm, sub = pcall(legacyNames, i, "spell")
+                    if not ok or not U.Str(nm) then break end
+                    local id
+                    if GetSpellBookItemInfo then
+                        local ok2, a, b = pcall(GetSpellBookItemInfo, i, "spell")
+                        if ok2 then
+                            if type(a) == "table" then id = U.Number(a.spellID)
+                            else id = U.Number(b) or (type(a) == "number" and U.Number(a) or nil) end
+                        end
+                    end
+                    if not id and C_SpellBook and C_SpellBook.GetSpellBookItemType then
+                        local okT, ta, tb = pcall(C_SpellBook.GetSpellBookItemType, i, bank)
+                        if okT then id = U.Number(tb) or U.Number(ta) end
+                    end
+                    add(nm, ParseRank(sub), id, false)
+                end
+            end)
+        end
+    end
+    spellBookEpoch = spellBookEpoch + 1
+end
+
+local function DirectSpellKnown(id)
+    if C_SpellBook then
+        if C_SpellBook.IsSpellKnownOrOverridesKnown then
+            local ok, known = pcall(C_SpellBook.IsSpellKnownOrOverridesKnown, id)
+            if ok and U.Bool(known) == true then return true end
+        end
+        if C_SpellBook.IsSpellKnown then
+            local ok, known = pcall(C_SpellBook.IsSpellKnown, id)
+            if ok and U.Bool(known) == true then return true end
+            local ok2, known2 = pcall(C_SpellBook.IsSpellKnown, id, PlayerBank())
+            if ok2 and U.Bool(known2) == true then return true end
+        end
+        if C_SpellBook.IsSpellKnownIncludingPet then
+            local ok, known = pcall(C_SpellBook.IsSpellKnownIncludingPet, id)
+            if ok and U.Bool(known) == true then return true end
+        end
+    end
+    if IsPlayerSpell then
+        local ok, known = pcall(IsPlayerSpell, id)
+        if ok and U.Bool(known) == true then return true end
+    end
+    if IsSpellKnown then
+        local ok, known = pcall(IsSpellKnown, id)
+        if ok and U.Bool(known) == true then return true end
+    end
+    return false
+end
+
+local function CleanSpellName(name)
+    if type(name) ~= "string" then return nil end
+    local s = name
+    s = s:gsub("%s*%[[^%]]*%]%s*$", "")
+    s = s:gsub("^%s*%d+%.%s*", "")
+    s = s:gsub("^%s+", ""):gsub("%s+$", "")
+    if s == "" or s == name then return nil end
+    return s
+end
+
+local function NameCandidates(id, names)
+    local out, seen = {}, {}
+    local function add(n)
+        if type(n) ~= "string" then return end
+        n = n:gsub("^%s+", ""):gsub("%s+$", "")
+        if n == "" or seen[n] then return end
+        seen[n] = true
+        out[#out + 1] = n
+    end
+    if id then
+        add(U.SpellName(id))
+    end
+    if names then
+        for _, n in ipairs(names) do
+            add(n)
+            add(CleanSpellName(n))
+        end
+        if id then
+            local real = U.SpellName(id)
+            local cleaned = CleanSpellName(real)
+            if cleaned then add(cleaned) end
+        end
+    end
+    return out
+end
+
+-- Returns the spell ID to use (highest known rank with the same name), or nil.
+-- names: optional list of fallback spell names (used when an unlearned rank has no spell data yet).
+function U.FindKnownSpell(id, names)
+    if not id and not (names and #names > 0) then return nil end
+    if spellBook.dirty then ScanSpellBook() end
+    local candidates = NameCandidates(id, names)
+    for _, n in ipairs(candidates) do
+        local known = spellBook.byName[n]
+        if known then return known end
+    end
+    if id and spellBook.ids[id] then return id end
+    for _, n in ipairs(candidates) do
+        if spellBook.names[n] then
+            if id then return id end
+            break
+        end
+    end
+    if id and DirectSpellKnown(id) then return id end
+    return nil
+end
+
+function U.KnownRanks(name)
+    if spellBook.dirty then ScanSpellBook() end
+    if not name then return {} end
+    return spellBook.ranksByName[name] or {}
+end
+
+function U.ExpandSpellIds(ids)
+    if spellBook.dirty then ScanSpellBook() end
+    local out, seen = {}, {}
+    local function add(id)
+        if id and not seen[id] then seen[id] = true; out[#out + 1] = id end
+    end
+    for _, id in ipairs(ids or {}) do
+        add(id)
+        local name = U.SpellName(id)
+        if name then
+            local ranks = spellBook.ranksByName[name]
+            if ranks then for _, rid in ipairs(ranks) do add(rid) end end
+        end
+    end
+    return out
+end
+
+-- Map a cast spell ID (any rank) to a tracked spell ID with the same name.
+function U.MatchTrackedId(castId, ids)
+    if not castId then return nil end
+    for _, id in ipairs(ids or {}) do
+        if id == castId then return id end
+    end
+    local name = U.SpellName(castId)
+    if not name then return nil end
+    for _, id in ipairs(ids or {}) do
+        if U.SpellName(id) == name then return id end
+    end
+    return nil
+end
+
+function U.IsSpellKnown(id, names)
+    return U.FindKnownSpell(id, names) ~= nil
+end
+
+function U.SpellbookList()
+    if spellBook.dirty then ScanSpellBook() end
+    return spellBook.list
+end
+
+function U.FindSpellIdByName(text)
+    if type(text) ~= "string" then return nil end
+    local query = text:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if query == "" then return nil end
+    if spellBook.dirty then ScanSpellBook() end
+    for name, id in pairs(spellBook.byName) do
+        if name:lower() == query then return id, name end
+    end
+    for name, id in pairs(spellBook.byName) do
+        if name:lower():find(query, 1, true) then return id, name end
+    end
+    return nil
+end
+
+-- Cooldowns ------------------------------------------------------------------
+function U.Cooldown(id, fallbackName)
+    local start, dur, enabled, modRate = 0, 0, nil, 1
+    local name = U.SpellName(id) or fallbackName
+    local function readInfo(arg)
+        if not (C_Spell and C_Spell.GetSpellCooldown) then return false end
+        local ok, cd = pcall(C_Spell.GetSpellCooldown, arg)
+        if ok and type(cd) == "table" then
+            local s0, d0 = U.Number(cd.startTime), U.Number(cd.duration)
+            if d0 and d0 > 0 then
+                start, dur = s0 or 0, d0
+                enabled = U.Bool(cd.isEnabled) or enabled
+                modRate = U.Number(cd.modRate) or modRate
+                return true
+            end
+        end
+        return false
+    end
+    if not readInfo(id) then
+        if name then readInfo(name) end
+    end
+    if dur == 0 and GetSpellCooldown then
+        local ok, s0, d0, e0, r0 = pcall(GetSpellCooldown, id)
+        if ok then
+            start = U.Number(s0) or start
+            dur = U.Number(d0) or dur
+            enabled = U.Bool(e0) or enabled
+            modRate = U.Number(r0) or modRate
+        end
+        if dur == 0 and name then
+            local ok2, s1, d1, e1, r1 = pcall(GetSpellCooldown, name)
+            if ok2 then
+                start = U.Number(s1) or start
+                dur = U.Number(d1) or dur
+                enabled = U.Bool(e1) or enabled
+                modRate = U.Number(r1) or modRate
+            end
+        end
+    end
+    local now = GetTime()
+    local remaining = 0
+    if start and dur and dur > 0 then
+        remaining = math.max(0, start + dur - now)
+    end
+    local obj = nil
+    if dur <= 1.5 and C_Spell and C_Spell.GetSpellCooldownDuration then
+        local args = { id }
+        if name then args[2] = name end
+        for i = 1, #args do
+            local okD, o = pcall(C_Spell.GetSpellCooldownDuration, args[i], true)
+            if okD and o then
+                local running = true
+                local okZ, z = pcall(function() return o:IsZero() end)
+                if okZ and not secret(z) then running = (z == false) end
+                if running then obj = o; break end
+            end
+        end
+    end
+    return start, dur, enabled, remaining, modRate, obj
+end
+
+-- Spell duration in seconds, read from the spell tooltip (works for every rank).
+local durationCache = {}
+function U.SpellDuration(id)
+    if not id then return nil end
+    if durationCache[id] ~= nil then return durationCache[id] or nil end
+    local secs = nil
+    if C_TooltipInfo and C_TooltipInfo.GetSpellByID then
+        local ok, data = pcall(C_TooltipInfo.GetSpellByID, id)
+        if ok and type(data) == "table" and type(data.lines) == "table" then
+            for _, line in ipairs(data.lines) do
+                local txt = U.Str(line.leftText)
+                if txt then
+                    local m = txt:match("(%d+)%s*sec")
+                    local mn = txt:match("(%d+)%s*min")
+                    if m then secs = tonumber(m); break end
+                    if mn then secs = tonumber(mn) * 60; break end
+                end
+            end
+        end
+    end
+    if not secs then
+        local defaults = { [1978] = 15, [3043] = 15, [3044] = 15, [3045] = 15, [14269] = 15 }
+        secs = defaults[id]
+    end
+    durationCache[id] = secs or false
+    return secs
+end
+
+function U.Charges(id, fallbackName)
+    local charges, maxCharges, start, dur
+    local name = U.SpellName(id) or fallbackName
+    local function apply(tbl)
+        if type(tbl) ~= "table" then return end
+        charges = U.Number(tbl.currentCharges)
+        maxCharges = U.Number(tbl.maxCharges)
+        start = U.Number(tbl.cooldownStartTime)
+        dur = U.Number(tbl.cooldownDuration)
+    end
+    if C_Spell and C_Spell.GetSpellCharges then
+        local ok, tbl = pcall(C_Spell.GetSpellCharges, id)
+        if ok then apply(tbl) end
+        if charges == nil and name then
+            local ok2, tbl2 = pcall(C_Spell.GetSpellCharges, name)
+            if ok2 then apply(tbl2) end
+        end
+    end
+    if charges == nil and GetSpellCharges then
+        local ok, c, m, s, d = pcall(GetSpellCharges, id)
+        if ok then
+            charges, maxCharges, start, dur = U.Number(c), U.Number(m), U.Number(s), U.Number(d)
+        end
+        if charges == nil and name then
+            local ok2, c1, m1, s1, d1 = pcall(GetSpellCharges, name)
+            if ok2 then
+                charges, maxCharges, start, dur = U.Number(c1), U.Number(m1), U.Number(s1), U.Number(d1)
+            end
+        end
+    end
+    return charges, maxCharges, start, dur
+end
+
+function U.IsUsable(id, fallbackName)
+    local name = U.SpellName(id) or fallbackName
+    local function attempt(arg)
+        if C_Spell and C_Spell.IsSpellUsable then
+            local ok, usable, noMana = pcall(C_Spell.IsSpellUsable, arg)
+            if ok then
+                local u = U.Bool(usable)
+                local nm = U.Bool(noMana)
+                if u ~= nil then return u, nm end
+            end
+        end
+        if IsUsableSpell then
+            local ok, usable, noMana = pcall(IsUsableSpell, arg)
+            if ok then
+                local u = U.Bool(usable)
+                local nm = U.Bool(noMana)
+                if u ~= nil then return u, nm end
+            end
+        end
+        return nil, nil
+    end
+    local u, nm = attempt(id)
+    if u ~= nil then return u, nm end
+    if name then
+        u, nm = attempt(name)
+        if u ~= nil then return u, nm end
+    end
+    return true, false
+end
+
+function U.InRange(id, fallbackName)
+    local name = U.SpellName(id) or fallbackName
+    local function attempt(arg)
+        local value
+        if C_Spell and C_Spell.IsSpellInRange then
+            local ok, res = pcall(C_Spell.IsSpellInRange, arg, "target")
+            if ok then value = U.Bool(res) end
+        end
+        if value == nil and IsSpellInRange then
+            local ok, res = pcall(IsSpellInRange, arg, "target")
+            if ok then value = U.Bool(res) end
+        end
+        return value
+    end
+    local value = attempt(id)
+    if value == nil and name then value = attempt(name) end
+    return value
+end
+
+function U.HasTarget()
+    if not UnitExists then return false end
+    local ok, exists = pcall(UnitExists, "target")
+    return ok and U.Bool(exists) == true
+end
+
+function U.HasPet()
+    if not UnitExists then return false end
+    local ok, exists = pcall(UnitExists, "pet")
+    if not (ok and U.Bool(exists)) then return false end
+    if UnitIsDeadOrGhost then
+        local ok2, dead = pcall(UnitIsDeadOrGhost, "pet")
+        if ok2 and U.Bool(dead) then return false end
+    end
+    return true
+end
+
+-- Auras ----------------------------------------------------------------------
+local function ReadableAura(aura)
+    if type(aura) ~= "table" then return nil end
+    if secret(aura) then return nil end
+    local spellId = U.Number(aura.spellId)
+    if not spellId then return nil end
+    local expiration = U.Number(aura.expirationTime) or 0
+    local duration = U.Number(aura.duration) or 0
+    local now = GetTime()
+    if expiration > 0 then
+        -- Midnight can return large "secret-safe" timestamps; ignore absurd values.
+        if expiration > now + 86400 * 30 then expiration = 0 end
+    end
+    local stack = U.Number(aura.applications) or 0
+    local charges = U.Number(aura.charges) or 0
+    return {
+        spellId = spellId,
+        name = U.Str(aura.name),
+        icon = U.Str(aura.icon),
+        expirationTime = expiration,
+        duration = duration,
+        stacks = stack > 0 and stack or charges,
+        sourceUnit = U.Str(aura.sourceUnit),
+        isHelpful = U.Bool(aura.isHelpful),
+    }
+end
+
+-- Raw aura list (may hold secret fields); used for name matching in combat.
+local rawCache = {}
+function U.GetRawAuras(unit, filter)
+    local key = tostring(unit) .. "|" .. tostring(filter)
+    if rawCache[key] ~= nil then return rawCache[key] end
+    local list = nil
+    if C_UnitAuras and C_UnitAuras.GetUnitAuras then
+        local ok, res = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
+        if ok and type(res) == "table" then list = res end
+    end
+    rawCache[key] = list or false
+    return rawCache[key] or nil
+end
+
+function U.CollectAuras(unit, filter)
+    local out = {}
+    local seen = {}
+    if not unit then return out end
+    local got = false
+    if C_UnitAuras and C_UnitAuras.GetUnitAuras then
+        local ok, list = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
+        if ok and type(list) == "table" then
+            got = true
+            for _, aura in ipairs(list) do
+                local a = ReadableAura(aura)
+                if a and not seen[a.spellId] then
+                    seen[a.spellId] = true
+                    out[#out + 1] = a
+                end
+            end
+        end
+    end
+    if not got then
+        local getter = (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) or UnitAura
+        if getter then
+            for i = 1, 255 do
+                local ok, aura = pcall(getter, unit, i, filter)
+                if not ok or aura == nil then break end
+                local a = ReadableAura(aura)
+                if a and not seen[a.spellId] then
+                    seen[a.spellId] = true
+                    out[#out + 1] = a
+                end
+            end
+        end
+    end
+    return out
+end
+
+-- Cache of active auras per unit/filter, rebuilt once per refresh pass.
+local auraCache = {}
+function U.ResetAuraCache()
+    auraCache = {}
+    rawCache = {}
+end
+
+function U.GetAuraMap(unit, filter)
+    local key = tostring(unit) .. "|" .. tostring(filter)
+    local map = auraCache[key]
+    if map then return map end
+    map = {}
+    local playerOnly = filter:find("|PLAYER") ~= nil
+    local list = U.CollectAuras(unit, filter)
+    if playerOnly and #list == 0 then
+        -- Some clients reject combined filters; scan the base filter and filter by source below.
+        list = U.CollectAuras(unit, (filter:gsub("|PLAYER", "")))
+    end
+    for _, aura in ipairs(list) do
+        if not playerOnly or aura.sourceUnit == nil or aura.sourceUnit == "player" then
+            map[aura.spellId] = map[aura.spellId] or {}
+            table.insert(map[aura.spellId], aura)
+        end
+    end
+    for _, entries in pairs(map) do
+        table.sort(entries, function(a, b)
+            local ea = a.expirationTime > 0 and a.expirationTime or math.huge
+            local eb = b.expirationTime > 0 and b.expirationTime or math.huge
+            if ea ~= eb then return ea < eb end
+            return (a.spellId or 0) < (b.spellId or 0)
+        end)
+    end
+    auraCache[key] = map
+    return map
+end
+
+function U.AuraRemaining(aura)
+    if not aura or not aura.expirationTime or aura.expirationTime <= 0 then return 0, 0 end
+    local now = GetTime()
+    local rem = math.max(0, aura.expirationTime - now)
+    local dur = aura.duration or 0
+    if dur <= 0 and rem > 0 then dur = rem end
+    return rem, dur
+end
+
+-- Tooltip helpers ------------------------------------------------------------
+function U.ShowSpellTooltip(owner, spellID)
+    if not spellID or not GameTooltip then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    local shown = false
+    if GameTooltip.SetSpellByID then
+        local ok = pcall(GameTooltip.SetSpellByID, GameTooltip, spellID)
+        shown = ok
+    end
+    if not shown then
+        local name = U.SpellName(spellID) or ("Spell #" .. tostring(spellID))
+        GameTooltip:SetText(name, 1, 1, 1)
+    end
+    GameTooltip:Show()
+end
+
+function U.HideTooltip()
+    if GameTooltip then GameTooltip:Hide() end
+end
+
+-- Items (consumables, ammo, shards) -------------------------------------------
+function U.ItemCount(id)
+    if not id then return 0 end
+    if C_Item and C_Item.GetItemCount then
+        local ok, n = pcall(C_Item.GetItemCount, id)
+        n = ok and U.Number(n) or nil
+        if n then return n end
+    end
+    if GetItemCount then
+        local ok, n = pcall(GetItemCount, id, true)
+        n = ok and U.Number(n) or nil
+        if n then return n end
+    end
+    return 0
+end
+
+function U.ItemIcon(id)
+    if not id then return nil end
+    if C_Item and C_Item.GetItemIconByID then
+        local ok, tex = pcall(C_Item.GetItemIconByID, id)
+        if ok then
+            local v = TextureValue(tex)
+            if v then return v end
+        end
+    end
+    if GetItemIcon then
+        local ok, tex = pcall(GetItemIcon, id)
+        if ok then
+            local v = TextureValue(tex)
+            if v then return v end
+        end
+    end
+    if GetItemInfo then
+        local ok, _, _, _, _, _, _, _, _, _, tex = pcall(GetItemInfo, id)
+        if ok then
+            local v = TextureValue(tex)
+            if v then return v end
+        end
+    end
+    return nil
+end
+
+function U.ItemCooldown(id)
+    if not id then return nil end
+    local now = GetTime()
+    local function Check(ok, start, dur)
+        if not ok then return nil end
+        start, dur = U.Number(start), U.Number(dur)
+        if start and dur and dur > 1.5 and start + dur > now then return start, dur end
+        return nil
+    end
+    if C_Container and C_Container.GetItemCooldown then
+        local s, d = Check(pcall(C_Container.GetItemCooldown, id))
+        if s then return s, d end
+    end
+    if C_Item and C_Item.GetItemCooldown then
+        local s, d = Check(pcall(C_Item.GetItemCooldown, id))
+        if s then return s, d end
+    end
+    if GetItemCooldown then
+        local s, d = Check(pcall(GetItemCooldown, id))
+        if s then return s, d end
+    end
+    return nil
+end
+
+function U.ShowItemTooltip(owner, itemID)
+    if not itemID or not GameTooltip then return end
+    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    local shown = false
+    if GameTooltip.SetItemByID then
+        shown = pcall(GameTooltip.SetItemByID, GameTooltip, itemID)
+    end
+    if not shown then
+        local name = nil
+        if C_Item and C_Item.GetItemNameByID then
+            local ok, n = pcall(C_Item.GetItemNameByID, itemID)
+            if ok then name = U.Str(n) end
+        end
+        GameTooltip:SetText(name or ("Item #" .. tostring(itemID)), 1, 1, 1)
+    end
+    GameTooltip:Show()
+end

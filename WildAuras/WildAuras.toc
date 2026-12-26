@@ -1,0 +1,95 @@
+## Interface: 16001
+## Title: |cff4fb4ffWild|r|cffffffffAuras|r
+## Notes: Native class HUD packs for World of Warcraft: Forever.
+## Author: Uncle_Bone
+## Version: 0.1.0
+## SavedVariables: WildAurasDB, WildAurasSAODB
+## IconTexture: Interface\AddOns\WildAuras\Media\textures\minimap.tga
+## AddonCompartmentFunc: WildAuras_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: WildAuras_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: WildAuras_OnAddonCompartmentLeave
+## Category: Interface Enhancements
+## X-SAO-Build: forever
+## OptionalDeps: Blizzard_AuraContainer
+
+Core\Init.lua
+Core\Util.lua
+Core\Widgets.lua
+Core\Click.lua
+Core\Runtime.lua
+Core\Anchors.lua
+Core\Host.lua
+Core\Options.lua
+Core\Minimap.lua
+Classes\Hunter\data.lua
+Classes\ClassData.lua
+Classes\Hunter\module.lua
+Raid\RaidData.lua
+Raid\DungeonData.lua
+Raid\module.lua
+Raid\Pull.lua
+Raid\Tools.lua
+Raid\Extras.lua
+
+# Spell Activation Overlay engine (bundled, runs in WA.SAOCore)
+SpellActivationOverlay\libs\LibStub\LibStub.lua
+SpellActivationOverlay\libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+SpellActivationOverlay\libs\LibButtonGlow-1.0\LibButtonGlow-1.0.lua
+
+SpellActivationOverlay\components\constants.lua
+SpellActivationOverlay\components\project.lua
+SpellActivationOverlay\components\util.lua
+SpellActivationOverlay\components\aura.lua
+SpellActivationOverlay\components\auracontainer.lua
+SpellActivationOverlay\components\bucket.lua
+SpellActivationOverlay\components\display.lua
+SpellActivationOverlay\components\effect.lua
+SpellActivationOverlay\components\events.lua
+SpellActivationOverlay\components\glow.lua
+SpellActivationOverlay\components\hash.lua
+SpellActivationOverlay\components\item.lua
+SpellActivationOverlay\components\overlay.lua
+SpellActivationOverlay\components\rune.lua
+SpellActivationOverlay\components\shutdown.lua
+SpellActivationOverlay\components\sound.lua
+SpellActivationOverlay\components\spell.lua
+SpellActivationOverlay\components\tr.lua
+SpellActivationOverlay\components\trigger.lua
+SpellActivationOverlay\components\variable.lua
+
+SpellActivationOverlay\variables\actionusable.lua
+SpellActivationOverlay\variables\aurastacks.lua
+SpellActivationOverlay\variables\custom.lua
+SpellActivationOverlay\variables\execute.lua
+SpellActivationOverlay\variables\itemset.lua
+SpellActivationOverlay\variables\nativesao.lua
+SpellActivationOverlay\variables\stance.lua
+SpellActivationOverlay\variables\talent.lua
+
+SpellActivationOverlay\textures\texname.lua
+
+SpellActivationOverlay\classes\common.lua
+SpellActivationOverlay\classes\druid.lua
+SpellActivationOverlay\classes\hunter.lua
+SpellActivationOverlay\classes\mage.lua
+SpellActivationOverlay\classes\paladin.lua
+SpellActivationOverlay\classes\priest.lua
+SpellActivationOverlay\classes\rogue.lua
+SpellActivationOverlay\classes\shaman.lua
+SpellActivationOverlay\classes\warlock.lua
+SpellActivationOverlay\classes\warrior.lua
+
+SpellActivationOverlay\options\defaults.lua
+SpellActivationOverlay\options\db.lua
+SpellActivationOverlay\options\questions.lua
+SpellActivationOverlay\options\variables.lua
+SpellActivationOverlay\options\InterfaceOptionsPanels.lua
+SpellActivationOverlay\options\InterfaceOptionsPanels.xml
+SpellActivationOverlay\options\classoptions.lua
+SpellActivationOverlay\options\glowoptions.lua
+SpellActivationOverlay\options\overlayoptions.lua
+SpellActivationOverlay\options\variants.lua
+
+SpellActivationOverlay\SpellActivationOverlay.lua
+Core\SAO.lua
+SpellActivationOverlay\SpellActivationOverlay.xml

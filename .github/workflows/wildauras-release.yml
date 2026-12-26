@@ -1,0 +1,71 @@
+name: Build and publish WildAuras stable release
+
+on:
+  push:
+    branches: [main, "release/**"]
+    paths:
+      - ".github/workflows/wildauras-release.yml"
+      - ".github/releases/v*.md"
+      - "README.md"
+      - "WildAuras/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wildauras-stable-release
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out WildAuras
+        uses: actions/checkout@v4
+
+      - name: Read the version and the release notes
+        id: release
+        run: |
+          set -eu
+          VERSION="$(sed -n 's/^## Version: //p' WildAuras/WildAuras.toc | head -n 1 | tr -d '\r')"
+          test -n "$VERSION"
+          TAG="v$VERSION"
+          test -f ".github/releases/$TAG.md"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Package WildAuras
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euxo pipefail
+          mkdir -p dist/stage/WildAuras
+          cp -a WildAuras/. dist/stage/WildAuras/
+          cd dist/stage
+          zip -qr "../WildAuras-$VERSION.zip" WildAuras
+          cd ..
+          unzip -Z1 "WildAuras-$VERSION.zip" | grep -qx 'WildAuras/WildAuras.toc'
+          unzip -Z1 "WildAuras-$VERSION.zip" | grep -qx 'WildAuras/Core/Minimap.lua'
+          unzip -Z1 "WildAuras-$VERSION.zip" | grep -qx 'WildAuras/Core/SAO.lua'
+          unzip -Z1 "WildAuras-$VERSION.zip" | grep -qx 'WildAuras/SpellActivationOverlay/SpellActivationOverlay.lua'
+          unzip -p "WildAuras-$VERSION.zip" WildAuras/WildAuras.toc | grep -Fx "## Version: $VERSION"
+          test "$(unzip -Z1 "WildAuras-$VERSION.zip" | awk -F/ '{print $1}' | sort -u)" = "WildAuras"
+
+      - name: Publish the stable GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -eu
+          ZIP="dist/WildAuras-$VERSION.zip"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "WildAuras $VERSION - Stable release" \
+              --notes-file ".github/releases/$TAG.md" --latest
+          else
+            gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" \
+              --title "WildAuras $VERSION - Stable release" \
+              --notes-file ".github/releases/$TAG.md" --target "$GITHUB_SHA" --latest
+          fi

@@ -1,0 +1,4 @@
+# Local build output
+WildAuras.zip
+tools/__pycache__/
+*.pyc

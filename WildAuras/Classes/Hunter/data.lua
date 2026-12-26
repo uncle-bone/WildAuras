@@ -1,0 +1,66 @@
+-- Generated Hunter class data for WildAuras. Native WildAuras data format.
+-- Hunter class preset: abilities, aspects, ranged and aura tracking lists.
+local addonName, WA = ...
+WA.HunterData = {
+  name = "Hunter",
+  class = "HUNTER",
+  pack = "Hunter Class Pack",
+  version = "1.1.6",
+  revision = 26,
+  icon = "Interface\\AddOns\\WildAuras\\Media\\textures\\hunter.tga",
+  main = {
+    bm = {
+      { name = "Arcane Shot / Summon Hawk", spells = { 14287, 1293527 }, lookup = { "Arcane Shot", "Summon Hawk" }, width = 34, height = 32 },
+      { name = "Arcane Shot", spells = { 14287 }, lookup = { "Arcane Shot" }, width = 34, height = 32 },
+      { name = "Aimed Shot / Multi-Shot", spells = { 20904, 2643 }, lookup = { "Aimed Shot", "Multi-Shot" }, width = 34, height = 32 },
+      { name = "Serpent Sting", spells = { 1978 }, lookup = { "Serpent Sting" }, width = 34, height = 32 },
+      { name = "Raptor Strike", spells = { 14266 }, lookup = { "Raptor Strike" }, width = 34, height = 32 },
+      { name = "Sniper Shot", spells = { 1310786 }, lookup = { "Sniper Shot" }, width = 34, height = 32 },
+      { name = "Strider Kick", spells = { 1317257 }, lookup = { "Strider Kick" }, width = 34, height = 32 },
+      { name = "Bestial Wrath", spells = { 19574 }, lookup = { "Bestial Wrath" }, width = 34, height = 32 },
+      { name = "Rapid Fire", spells = { 3045 }, lookup = { "Rapid Fire" }, width = 34, height = 32 },
+      { name = "Explosive Trap / Immolation Trap", spells = { 14317, 14305 }, lookup = { "Explosive Trap", "Immolation Trap" }, width = 34, height = 32 },
+      { name = "Volley", spells = { 14295 }, lookup = { "Volley" }, width = 34, height = 32 },
+    },
+    survival = {
+      { name = "Raptor Strike", spells = { 14266 }, lookup = { "Raptor Strike" }, width = 34, height = 32 },
+      { name = "Mongoose Bite", spells = { 14271 }, lookup = { "Mongoose Bite" }, width = 34, height = 32 },
+      { name = "Strider Kick", spells = { 1317257 }, lookup = { "Strider Kick" }, width = 34, height = 32 },
+      { name = "Serpent Sting", spells = { 1978 }, lookup = { "Serpent Sting" }, width = 34, height = 32 },
+      { name = "Arcane Shot / Summon Hawk", spells = { 14287, 1293527 }, lookup = { "Arcane Shot", "Summon Hawk" }, width = 34, height = 32 },
+      { name = "Rapid Fire", spells = { 3045 }, lookup = { "Rapid Fire" }, width = 34, height = 32 },
+      { name = "Explosive Trap / Immolation Trap", spells = { 14317, 14305 }, lookup = { "Explosive Trap", "Immolation Trap" }, width = 34, height = 32 },
+      { name = "Volley", spells = { 14295 }, lookup = { "Volley" }, width = 34, height = 32 },
+    },
+  },
+  cooldown = {
+      { name = "Feign Death", spells = { 5384 }, lookup = { "Feign Death" }, width = 32, height = 30 },
+      { name = "Concussive Shot", spells = { 5116 }, lookup = { "Concussive Shot" }, width = 32, height = 30 },
+      { name = "Scatter Shot", spells = { 19503 }, lookup = { "Scatter Shot" }, width = 32, height = 30 },
+      { name = "Freezing Trap / Frost Trap", spells = { 14311, 13809 }, lookup = { "Freezing Trap", "Frost Trap" }, width = 32, height = 30 },
+      { name = "Tranquilizing Shot", spells = { 19801 }, lookup = { "Tranquilizing Shot" }, width = 32, height = 30 },
+      { name = "Deterrence", spells = { 19263 }, lookup = { "Deterrence" }, width = 32, height = 30 },
+      { name = "Intimidation", spells = { 19577 }, lookup = { "Intimidation" }, width = 32, height = 30 },
+      { name = "Counterattack", spells = { 20910 }, lookup = { "Counterattack" }, width = 32, height = 30 },
+      { name = "Scare Beast", spells = { 14327 }, lookup = { "Scare Beast" }, width = 32, height = 30 },
+      { name = "Flare", spells = { 1543 }, lookup = { "Flare" }, width = 32, height = 30 },
+      { name = "Enchanted Flare", spells = { 1221404 }, lookup = { "Enchanted Flare" }, width = 32, height = 30 },
+      { name = "Trickster's Dance", spells = { 1310612 }, lookup = { "Trickster's Dance" }, width = 32, height = 30 },
+      { name = "Disengage", spells = { 14273 }, lookup = { "Disengage" }, width = 32, height = 30 },
+      { name = "Distracting Shot", spells = { 15632 }, lookup = { "Distracting Shot" }, width = 32, height = 30 },
+  },
+  buffs = {
+    { key = "class", label = "Class", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 3045, 19263, 5384, 1242512, 1242688, 1317257, 6150, 1310786, 415407, 1299448 } },
+    { key = "consumables", label = "Consumables", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 1251986, 1135, 433, 167152, 18071, 1251932, 1251931, 1251940, 1251938, 1251948, 1251947, 1252558, 1250889, 17528, 2379, 11392, 3680, 16322 } },
+    { key = "enchants", label = "Enchants", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 1248808, 1299796, 1231162, 20007 } },
+    { key = "items", label = "Items", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 5024, 6298, 8191, 8348, 8892, 9175, 9632, 9774, 9800, 10351, 10618, 11826, 11841, 12438, 12561, 12686, 13141, 13494, 13533, 15494, 15602, 16470, 16551, 16560, 16621, 16916, 17152, 17154, 17252, 17330, 17351, 17352, 17447, 17484, 18364, 18787, 18803, 18820, 18826, 18828, 18956, 18957, 19634, 20631, 21153, 21165, 22640, 22863, 23719, 25768, 25907, 28804, 1265304, 1297357, 1297448, 1297762, 1298231, 1299351, 1300180, 1301625, 1291908, 1302362, 23060, 1294071, 1225987, 27499, 1261483, 1299746, 1321558, 1324683, 1291797, 1293673, 1324308, 1301124, 1324315, 27775, 16939, 1292598, 28758, 1300140, 1302707, 27784, 1294065, 1293700, 1293345, 1294058, 22850, 1294243, 11657, 1291782, 18264, 26121 } },
+    { key = "racial", label = "Racial", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 20554, 20572, 20578, 20580, 20594, 20600, 1259416, 1259688, 1259799, 1259812, 1259813, 1259817, 1259821, 1259823, 1260270, 1270842, 1299026 } },
+    { key = "trinkets_defensive", label = "Trinkets [Defensive]", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 1315844, 1314412, 13744, 1301167, 25750, 26464, 26467, 1291097, 1291105, 1302874, 1293820, 1300752, 26168, 12733, 28773, 23131, 17275, 23725, 28778, 21956, 1287808, 29506, 10368, 23780, 23506, 1318318, 24575, 18946, 23132, 23097 } },
+    { key = "trinkets_offensive", label = "Trinkets [Offensive]", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 12766, 4079, 12257, 13183, 13278, 14530, 10342, 15595, 15601, 15604, 15646, 19638, 20587, 21970, 23271, 23684, 23721, 23723, 23724, 23726, 23733, 23734, 24268, 24352, 24353, 24389, 24427, 24498, 24499, 24542, 24543, 24544, 24546, 24610, 24659, 24865, 24884, 24998, 25891, 26166, 26400, 26480, 27675, 28200, 28204, 28777, 28779, 28780, 28862, 28866, 29275, 29602, 30167, 363881, 1249110, 1249113, 1249119, 1287571, 1287840, 1287842, 1291101, 1291103, 1295233, 1295661, 1300364, 1301168, 1316048, 1302205, 1302206, 1302264, 1302356, 1302833, 1302834, 1302875, 1309551, 1309728, 1318930, 29604, 26481, 24662, 1315878 } },
+    { key = "pet_buffs", label = "Pet Buffs", unit = "pet", filter = "HELPFUL", max = 3, width = 29, height = 25, ids = { 19574, 19615, 1310612 } },
+  },
+  debuffs = {
+    { key = "debuffs", label = "Hunter Debuffs", unit = "target", filter = "HARMFUL", max = 8, width = 30, height = 26, ids = { 1978, 14268, 14309, 13810, 14327, 24394, 19503, 20910, 14301, 14315, 5116, 25295, 1310536 } },
+  },
+}
+return WA.HunterData
