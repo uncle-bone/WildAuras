@@ -1065,7 +1065,7 @@ local function RenderSettings(page, width)
     return y
 end
 
--- Boss Journal: instances, bosses, drops and quests ------------------------------
+-- Boss Journal: dungeons, raids, bosses, loot and quests ----------------------
 local JOURNAL_QUALITY = {
     [0] = { 0.64, 0.64, 0.64 },
     [1] = { 0.66, 0.66, 0.66 },
@@ -1081,10 +1081,24 @@ local function JournalQualityColor(quality)
     return JOURNAL_QUALITY[quality] or JOURNAL_QUALITY[1]
 end
 
-local function JournalChance(chance)
+local function JournalChance(chance, source)
     chance = tonumber(chance)
     if not chance or chance <= 0 then return nil end
-    return string.format("%g%%", chance)
+    local text = string.format("%g%%", chance)
+    if source and source ~= "observed" then text = "~" .. text end
+    return text
+end
+
+local function JournalChanceNote(source, sample)
+    if source == "wowhead" then return "Estimated from Wowhead Forever tooltip data." end
+    if source == "icyveins" then return "Estimated from Icy Veins Forever loot data." end
+    if source == "community" or source == "estimate" then return "Estimated from community loot data." end
+    if source == "observed" then
+        sample = tonumber(sample)
+        if sample and sample > 0 then return "Observed in " .. tostring(sample) .. " kills (LibForeverLoot)." end
+        return "Observed drop data."
+    end
+    return nil
 end
 
 local function JournalSpellName(id)
@@ -1220,7 +1234,13 @@ local function JournalItemTooltip(row, item, sourceName, sourceLabel)
         end
         GameTooltip:AddLine("Item ID: " .. tostring(item[1]), 0.62, 0.70, 0.80)
         if item[5] and item[5] ~= "" then GameTooltip:AddLine(tostring(item[5]), 0.85, 0.89, 0.95, true) end
-        if item[6] then GameTooltip:AddLine("Drop chance: " .. tostring(JournalChance(item[6]) or item[6]), 0.62, 0.70, 0.80) end
+        if item[6] then
+            local estimated = item[8] and item[8] ~= "observed"
+            local label = estimated and "Estimated drop chance: " or "Drop chance: "
+            GameTooltip:AddLine(label .. tostring(JournalChance(item[6], item[8]) or item[6]), 0.62, 0.70, 0.80)
+            local note = JournalChanceNote(item[8], item[7])
+            if note then GameTooltip:AddLine(note, 0.50, 0.58, 0.68, true) end
+        end
         if sourceName and sourceName ~= "" then GameTooltip:AddLine((sourceLabel or "Drops from") .. ": " .. tostring(sourceName), 0.62, 0.70, 0.80, true) end
         GameTooltip:Show()
     end)
@@ -1229,7 +1249,576 @@ local function JournalItemTooltip(row, item, sourceName, sourceLabel)
     end)
 end
 
-local function JournalAddDrops(card, cy, x0, innerW, loot, bossName)
+local function JournalItemIcon(row, itemID, size)
+    size = size or 14
+    local tex = row:CreateTexture(nil, "ARTWORK")
+    tex:SetSize(size, size)
+    tex:SetPoint("LEFT", 0, 0)
+    local path
+    if C_Item and type(C_Item.GetItemIconByID) == "function" then
+        local ok, res = pcall(C_Item.GetItemIconByID, itemID)
+        if ok and type(res) == "string" and res ~= "" then path = res end
+    end
+    if path then
+        tex:SetTexture(path)
+    else
+        tex:SetTexture(M.white)
+        W.SetColor(tex, C.faint, 0.30)
+    end
+    return tex
+end
+
+local function JournalPortraitTexture(parent, displayID, size, x, y)
+    local tex = parent:CreateTexture(nil, "ARTWORK")
+    tex:SetSize(size, size)
+    tex:SetPoint("TOPLEFT", x, -y)
+    local done = false
+    if displayID and displayID > 0 then
+        if type(SetPortraitTextureFromCreatureDisplayID) == "function" then
+            done = pcall(SetPortraitTextureFromCreatureDisplayID, tex, displayID)
+        end
+        if not done and type(SetPortraitTexture) == "function" then
+            done = false
+        end
+    end
+    if not done then
+        tex:SetTexture(M.white)
+        W.SetColor(tex, C.accent, 0.22)
+    end
+    return tex
+end
+
+local function JournalButtonRow(parent, text, width, opts)
+    opts = opts or {}
+    local btn = CreateFrame("Button", nil, parent)
+    btn:SetSize(width, opts.height or 22)
+    btn:EnableMouse(true)
+    local bg = btn:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(btn)
+    local function paint(selected, hover)
+        if selected then
+            bg:SetTexture(M.btnHover)
+            W.SetColor(bg, C.accent, 0.16)
+        elseif hover then
+            bg:SetTexture(M.btnHover)
+            W.SetColor(bg, C.white, 0.40)
+        else
+            bg:SetTexture(M.white)
+            W.SetColor(bg, C.white, 0.0)
+        end
+    end
+    paint(opts.selected, false)
+    local padLeft = opts.padLeft or 6
+    local padRight = opts.padRight or 6
+    local labelText = JournalFit(text, math.floor((width - padLeft - padRight) / 5.9))
+    local fs = W.FS(btn, opts.font or "body", opts.size or 11.5, opts.color or C.text, labelText)
+    fs:SetPoint("LEFT", padLeft, 0)
+    fs:SetWidth(width - padLeft - padRight)
+    fs:SetWordWrap(false)
+    btn.label = fs
+    if opts.onClick then
+        btn:SetScript("OnClick", function(self) opts.onClick(self) end)
+    else
+        btn:EnableMouse(false)
+    end
+    btn:SetScript("OnEnter", function(self)
+        if opts.onClick then paint(opts.selected, true) end
+        if opts.tip and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(opts.tip, 0.95, 0.97, 1, true)
+            if opts.tipDesc and opts.tipDesc ~= "" then GameTooltip:AddLine(opts.tipDesc, 0.62, 0.70, 0.80, true) end
+            GameTooltip:Show()
+        end
+    end)
+    btn:SetScript("OnLeave", function()
+        paint(opts.selected, false)
+        if opts.tip and GameTooltip then GameTooltip:Hide() end
+    end)
+    return btn
+end
+
+local function JournalState()
+    local s = info.journal
+    if type(s) ~= "table" then s = { pack = nil, tab = "overview" }; info.journal = s end
+    return s
+end
+
+local function JournalHome()
+    local h = info.journalHome
+    if type(h) ~= "table" then h = { kind = "all", filter = "all", query = "" }; info.journalHome = h end
+    if h.kind ~= "dungeon" and h.kind ~= "raid" then h.kind = "all" end
+    if h.filter ~= "level" then h.filter = "all" end
+    h.query = type(h.query) == "string" and h.query or ""
+    return h
+end
+
+local function JournalRefresh()
+    if WA.Options then WA.Options:ShowPage("boss-journal") end
+end
+
+local function JournalOpen(packKey, tab, extra)
+    local state = { pack = packKey, tab = tab or "overview" }
+    if type(extra) == "table" then for k, v in pairs(extra) do state[k] = v end end
+    info.journal = state
+    JournalRefresh()
+end
+
+local function LootBrowserState()
+    local b = info.lootBrowser
+    if type(b) ~= "table" then b = { query = "", kind = "all", quality = "all" }; info.lootBrowser = b end
+    if b.kind ~= "dungeon" and b.kind ~= "raid" and b.kind ~= "tier" then b.kind = "all" end
+    if b.quality ~= "epic" and b.quality ~= "rare" and b.quality ~= "uncommon" and b.quality ~= "other" then b.quality = "all" end
+    b.query = type(b.query) == "string" and b.query or ""
+    if type(b.queryDraft) ~= "string" then b.queryDraft = b.query end
+    if type(b.setIndex) ~= "number" then b.setIndex = nil end
+    return b
+end
+
+local function LootBrowserRefresh()
+    if WA.Options then WA.Options:ShowPage("boss-loot") end
+end
+
+local function JournalPackCounts(j)
+    local bosses, entries, loot = 0, 0, 0
+    for _, b in ipairs(j.bosses or {}) do
+        entries = entries + 1
+        if not b.trash then bosses = bosses + 1 end
+        loot = loot + #(b.loot or {})
+    end
+    return bosses, entries, loot, #(j.quests or {})
+end
+
+local function JournalPackRange(pack, j)
+    local lo, hi = tonumber(j.minLevel), tonumber(j.maxLevel)
+    if not lo or not hi then
+        local a, b = tostring(j.level or ""):match("^(%d+)%s*%-%s*(%d+)")
+        if a and b then lo, hi = tonumber(a), tonumber(b) else lo = tonumber(j.level) or 1; hi = lo end
+    end
+    return lo, hi
+end
+
+local function JournalPlayerLevel()
+    if type(UnitLevel) == "function" then
+        local ok, level = pcall(UnitLevel, "player")
+        if ok and tonumber(level) and tonumber(level) > 0 then return tonumber(level) end
+    end
+    return nil
+end
+
+local function JournalLockoutText(pack, j)
+    if j.kind ~= "raid" then return nil end
+    if type(GetNumSavedInstances) ~= "function" or type(GetSavedInstanceInfo) ~= "function" then return nil end
+    local ok, count = pcall(GetNumSavedInstances)
+    if not ok or type(count) ~= "number" then return nil end
+    local baseName = tostring(pack.name or j.name or "")
+    local targets = { JournalNorm(pack.name), JournalNorm(j.name), JournalNorm((baseName:gsub("^The%s+", ""))) }
+    for i = 1, count do
+        local ok2, name, id, reset, difficulty, locked = pcall(GetSavedInstanceInfo, i)
+        if ok2 and type(name) == "string" and locked ~= false then
+            local nn = JournalNorm(name)
+            local match = false
+            for _, tn in ipairs(targets) do
+                if tn ~= "" and (nn == tn or nn:find(tn, 1, true) or tn:find(nn, 1, true)) then match = true; break end
+            end
+            if match then
+                reset = tonumber(reset)
+                if reset and reset > 0 and type(U.FormatTime) == "function" then
+                    return "Raid lockout active  \194\183  resets in " .. tostring(U.FormatTime(reset))
+                end
+                return "Raid lockout active"
+            end
+        end
+    end
+    return nil
+end
+
+local function JournalQuestStatus(q)
+    local id = tonumber(q and q.id)
+    if not id then return nil, nil end
+    local log = C_QuestLog
+    if log and type(log.IsQuestFlaggedCompleted) == "function" then
+        local ok, done = pcall(log.IsQuestFlaggedCompleted, id)
+        if ok and done == true then return "Completed", C.faint end
+        if ok and done == false then
+            if type(log.IsOnQuest) == "function" then
+                local ok2, on = pcall(log.IsOnQuest, id)
+                if ok2 and on == true then return "In quest log", C.accent end
+            end
+            return "Not completed", C.dim
+        end
+    elseif type(IsQuestFlaggedCompleted) == "function" then
+        local ok, done = pcall(IsQuestFlaggedCompleted, id)
+        if ok and done == true then return "Completed", C.faint end
+    end
+    return nil, nil
+end
+
+local function JournalRosterTag(b)
+    if type(b.tag) == "string" and b.tag ~= "" then return "  (" .. string.lower(b.tag) .. ")" end
+    if b.trash then return "  (trash)" end
+    if b.rare then return "  (" .. string.lower(tostring(b.rareLabel or "rare spawn")) .. ")" end
+    if b.optional then return "  (optional)" end
+    if b.chest then return "  (" .. string.lower(tostring(b.chestLabel or "tribute chest")) .. ")" end
+    return ""
+end
+
+local function JournalBossFlags(b)
+    local flags = {}
+    if b.level then flags[#flags + 1] = "Level " .. tostring(b.level) end
+    if b.trash and not b.tag then flags[#flags + 1] = "Trash drops" end
+    if type(b.tag) == "string" and b.tag ~= "" then flags[#flags + 1] = b.tag end
+    if b.chest then flags[#flags + 1] = b.chestLabel or "Tribute chest" end
+    if b.rare then flags[#flags + 1] = b.rareLabel or "Rare spawn" end
+    if b.optional then flags[#flags + 1] = "Optional" end
+    if b.npc then flags[#flags + 1] = "NPC " .. tostring(b.npc) end
+    return flags
+end
+
+-- Search ----------------------------------------------------------------------
+local function JournalSearchMatches(query, packs, J, allowed)
+    local qlow = tostring(query or ""):lower()
+    local qnorm = JournalNorm(query)
+    local numeric = qlow:match("^%d+$") ~= nil
+    local function matches(text)
+        if type(text) ~= "string" or text == "" then return false end
+        if text:lower():find(qlow, 1, true) then return true end
+        if #qnorm >= 3 and JournalNorm(text):find(qnorm, 1, true) then return true end
+        return false
+    end
+    local results, matchingPacks = {}, {}
+    local function add(kind, pack, name, sub, extra, color)
+        if #results < 200 then
+            results[#results + 1] = { kind = kind, packKey = pack.key, packName = pack.name or "", name = name, sub = sub, extra = extra, color = color }
+        end
+    end
+    for _, pack in ipairs(packs) do
+        local j = J[pack.key]
+        if j and (not allowed or allowed[pack.key]) then
+            local hitPack = matches(pack.name) or matches(j.name) or matches(j.location) or matches(j.description)
+            local kindName = j.kind == "raid" and "Raid" or "Dungeon"
+            for idx, b in ipairs(j.bosses or {}) do
+                local hit = matches(b.name)
+                if not hit then
+                    for _, a in ipairs(b.aliases or {}) do if matches(a) then hit = true; break end end
+                end
+                if hit then
+                    add("Boss", pack, b.name or "Boss", kindName, { boss = idx }, C.accent)
+                    hitPack = true
+                end
+                for _, row in ipairs(b.loot or {}) do
+                    local itemHit = matches(row[2]) or (numeric and (tostring(row[1]) == qlow or tostring(row[1]):find(qlow, 1, true) ~= nil))
+                    if itemHit then
+                        local sub = tostring(b.name or "Drops")
+                        if row[6] then sub = sub .. "  \194\183  " .. tostring(JournalChance(row[6], row[8])) end
+                        local qcol = JournalQualityColor(row[4])
+                        add("Item", pack, row[2] or ("Item " .. tostring(row[1])), sub, { boss = idx }, qcol)
+                        hitPack = true
+                    end
+                end
+            end
+            for _, q in ipairs(j.quests or {}) do
+                if matches(q.name) then
+                    local sub = "Quest " .. tostring(q.id or "")
+                    if q.level then sub = sub .. "  \194\183  Level " .. tostring(q.level) end
+                    add("Quest", pack, q.name or "Quest", sub, { quest = tonumber(q.id) }, C.gold)
+                    hitPack = true
+                end
+            end
+            if hitPack then matchingPacks[#matchingPacks + 1] = pack end
+        end
+    end
+    return results, matchingPacks
+end
+
+-- Home ------------------------------------------------------------------------
+local function RenderJournalHomeCard(page, y, width, pack, j)
+    local bc, entries, drops, quests = JournalPackCounts(j)
+    local descText = j.description or "No overview text is listed for this instance yet."
+    local textX = 88
+    local buttonW = 126
+    local descW = width - textX - buttonW - 28
+    local descH = JournalWrappedHeight(descText, descW, 11.5)
+    local cardH = math.max(112, 54 + descH + 6 + 22 + 10)
+    local card = Card(page, y, cardH, M.card, width)
+    local portraitBoss = nil
+    for _, b in ipairs(j.bosses or {}) do
+        if not b.trash and tonumber(b.portrait) and tonumber(b.portrait) > 0 then portraitBoss = b; break end
+    end
+    if not portraitBoss then
+        for _, b in ipairs(j.bosses or {}) do if tonumber(b.portrait) and tonumber(b.portrait) > 0 then portraitBoss = b; break end end
+    end
+    if portraitBoss then
+        JournalPortraitTexture(card, portraitBoss.portrait, 54, 18, 18)
+    else
+        local ph = card:CreateTexture(nil, "ARTWORK")
+        ph:SetSize(54, 54); ph:SetPoint("TOPLEFT", 18, -18)
+        ph:SetTexture(M.white); W.SetColor(ph, C.accent, 0.18)
+    end
+    local nm = W.FS(card, "displaySemi", 17, C.text, pack.name or j.name or "Instance")
+    nm:SetPoint("TOPLEFT", textX, -11)
+    nm:SetWidth(descW + 10)
+    nm:SetWordWrap(false)
+    local bits = { j.kind == "raid" and "Raid" or "Dungeon" }
+    if j.kind == "raid" and j.size then bits[#bits + 1] = tostring(j.size) .. "-player" end
+    if j.level then bits[#bits + 1] = "Level " .. tostring(j.level) end
+    if j.location then bits[#bits + 1] = j.location end
+    local meta = W.FS(card, "bodySemi", 10.5, C.accent, table.concat(bits, "  \194\183  "))
+    meta:SetPoint("TOPLEFT", textX, -35)
+    meta:SetWidth(descW + 10)
+    meta:SetWordWrap(false)
+    local desc = W.FS(card, "body", 11.5, C.dim, descText)
+    desc:SetPoint("TOPLEFT", textX, -54)
+    desc:SetWidth(descW)
+    desc:SetWordWrap(true)
+    desc:SetJustifyH("LEFT")
+    local counts = W.FS(card, "body", 10.5, C.faint, tostring(bc) .. " bosses  \194\183  " .. tostring(drops) .. " drops  \194\183  " .. tostring(quests) .. " quests")
+    counts:SetPoint("TOPLEFT", textX, -(54 + descH + 6))
+    local open = W.Button(card, "Open journal", { primary = false, height = 32, width = buttonW, fontSize = 12, onClick = function()
+        JournalOpen(pack.key, "overview")
+    end })
+    open:SetPoint("RIGHT", -16, 0)
+    card:EnableMouse(true)
+    card:SetScript("OnMouseUp", function(_, button)
+        if button == "LeftButton" then JournalOpen(pack.key, "overview") end
+    end)
+    card:SetScript("OnEnter", function()
+        card.bg:SetTexture(M.cardSoft)
+        W.Slice(card.bg, 14)
+    end)
+    card:SetScript("OnLeave", function()
+        card.bg:SetTexture(M.card)
+        W.Slice(card.bg, 14)
+    end)
+    return y + cardH + 8
+end
+
+local function RenderJournalHomeSearch(card, width, home, hint, refresh)
+    refresh = refresh or JournalRefresh
+    local box = CreateFrame("EditBox", nil, card)
+    local btnW, clearW = 82, 66
+    local boxW = width - 36 - btnW - clearW - 16
+    box:SetSize(boxW, 30)
+    box:SetPoint("TOPLEFT", 18, -10)
+    box:SetAutoFocus(false)
+    box:EnableKeyboard(true)
+    box:SetMaxLetters(60)
+    box:SetFont(M.fonts.body, 12)
+    box:SetTextInsets(10, 10, 0, 0)
+    box:SetText(home.query or "")
+    box:SetTextColor(0.92, 0.95, 1)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(box)
+    bg:SetTexture(M.white)
+    W.SetColor(bg, C.white, 0.06)
+    if hint then
+        hint:SetPoint("LEFT", box, "LEFT", 12, 0)
+        if (home.query or "") == "" and (box:GetText() or "") == "" then hint:Show() else hint:Hide() end
+        box:SetScript("OnEditFocusGained", function() hint:Hide() end)
+        box:SetScript("OnEditFocusLost", function(self)
+            if (self:GetText() or "") == "" then hint:Show() end
+        end)
+    end
+    local function commit()
+        home.query = box:GetText() or ""
+        home.queryDraft = home.query
+        refresh()
+    end
+    local searchBtn = W.Button(card, "Search", { primary = true, height = 30, width = btnW, fontSize = 12, onClick = commit })
+    searchBtn:SetPoint("TOPLEFT", 18 + boxW + 8, -10)
+    local clearBtn = W.Button(card, "Clear", { height = 30, width = clearW, fontSize = 12, onClick = function()
+        home.query = ""
+        home.queryDraft = ""
+        box:SetText("")
+        if hint then hint:Show() end
+        refresh()
+    end })
+    clearBtn:SetPoint("TOPLEFT", 18 + boxW + 8 + btnW + 6, -10)
+    box:SetScript("OnTextChanged", function(self)
+        home.queryDraft = self:GetText() or ""
+        if hint then
+            if home.queryDraft == "" then hint:Show() else hint:Hide() end
+        end
+    end)
+    box:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        commit()
+    end)
+    box:SetScript("OnEscapePressed", function(self)
+        home.query = ""
+        home.queryDraft = ""
+        self:SetText("")
+        if hint then hint:Show() end
+        refresh()
+    end)
+    return box
+end
+
+local function RenderJournalHome(page, width)
+    local y = 2
+    local J = WA.JournalData or {}
+    local home = JournalHome()
+    local packs, bosses, loot, quests = info:JournalCounts()
+    local raidCount, dungeonCount = 0, 0
+    for _, pack in ipairs(WA.RaidData and WA.RaidData.packs or {}) do
+        local j = J[pack.key]
+        if j then
+            if j.kind == "raid" then raidCount = raidCount + 1 else dungeonCount = dungeonCount + 1 end
+        end
+    end
+    y = Heading(page, y, "Boss Journal", "Dungeons, raids, bosses, loot and quests", tostring(packs) .. " instances: " .. tostring(raidCount) .. " raids and " .. tostring(dungeonCount) .. " dungeons with " .. tostring(bosses) .. " bosses, " .. tostring(loot) .. " drops and " .. tostring(quests) .. " quests. Search everything, browse by instance, or open the loot browser.", width)
+    local statCard = Card(page, y, 56, M.cardSoft, width)
+    local stats = {
+        { tostring(packs), "Instances" },
+        { tostring(raidCount), "Raids" },
+        { tostring(bosses), "Bosses" },
+        { tostring(loot), "Drops" },
+        { tostring(quests), "Quests" },
+    }
+    local sw = math.floor((width - 36) / #stats)
+    for i, s in ipairs(stats) do
+        local num = W.FS(statCard, "displaySemi", 18, C.text, s[1])
+        num:SetPoint("TOPLEFT", 18 + (i - 1) * sw, -8)
+        local lab = W.FS(statCard, "bodySemi", 9.5, C.dim, string.upper(s[2]))
+        lab:SetPoint("TOPLEFT", 18 + (i - 1) * sw, -34)
+    end
+    y = y + 56 + 12
+
+    local searchCard = Card(page, y, 94, M.card, width)
+    local hint = W.FS(searchCard, "body", 12, C.faint, "Search dungeons, bosses, loot or quests...")
+    local box = RenderJournalHomeSearch(searchCard, width, home, hint)
+    local function commitDraft()
+        local text = box:GetText() or ""
+        if text ~= "" then home.query = text end
+    end
+    local fx = 18
+    local function filterButton(label, selected, w, onClick)
+        local btn = W.Button(searchCard, label, { primary = selected, height = 28, width = w, fontSize = 11.5, onClick = function()
+            commitDraft()
+            onClick()
+            JournalRefresh()
+        end })
+        btn:SetPoint("TOPLEFT", fx, -52)
+        fx = fx + w + 6
+    end
+    filterButton("All", home.kind == "all", 56, function() home.kind = "all" end)
+    filterButton("Dungeons", home.kind == "dungeon", 86, function() home.kind = "dungeon" end)
+    filterButton("Raids", home.kind == "raid", 68, function() home.kind = "raid" end)
+    fx = fx + 14
+    filterButton("All levels", home.filter ~= "level", 88, function() home.filter = "all" end)
+    filterButton("My level", home.filter == "level", 82, function() home.filter = "level" end)
+    local lootBtn = W.Button(searchCard, "Loot browser", { height = 28, width = 142, fontSize = 11.5, onClick = function()
+        commitDraft()
+        WA.Options:ShowPage("boss-loot")
+    end })
+    lootBtn:SetPoint("TOPLEFT", width - 18 - 142, -52)
+    y = y + 94 + 14
+
+    local allPacks = {}
+    for _, pack in ipairs(WA.RaidData and WA.RaidData.packs or {}) do
+        if J[pack.key] then allPacks[#allPacks + 1] = pack end
+    end
+    local playerLevel = JournalPlayerLevel()
+    local function passes(pack, j)
+        if home.kind == "raid" and j.kind ~= "raid" then return false end
+        if home.kind == "dungeon" and j.kind == "raid" then return false end
+        if home.filter == "level" and playerLevel then
+            local lo, hi = JournalPackRange(pack, j)
+            if playerLevel < lo or playerLevel > hi then return false end
+        end
+        return true
+    end
+    local allowed = {}
+    for _, pack in ipairs(allPacks) do
+        local j = J[pack.key]
+        if passes(pack, j) then allowed[pack.key] = true end
+    end
+    local query = tostring(home.query or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if query ~= "" then
+        local results, matchingPacks = JournalSearchMatches(query, allPacks, J, allowed)
+        if #results > 0 then
+            local showN = math.min(#results, 20)
+            local hasMore = #results > showN
+            local resH = 34 + showN * 22 + (hasMore and 18 or 0) + 8
+            local resCard = Card(page, y, resH, M.card, width)
+            local hd = W.FS(resCard, "bodySemi", 9.5, C.accent, "SEARCH RESULTS (" .. tostring(#results) .. ")")
+            hd:SetPoint("TOPLEFT", 18, -12)
+            local sub = W.FS(resCard, "bodySemi", 9.5, C.dim, "Bosses, items and quests matching \"" .. query .. "\"")
+            sub:SetPoint("TOPRIGHT", -18, -12)
+            sub:SetJustifyH("RIGHT")
+            for i = 1, showN do
+                local r = results[i]
+                local label = r.kind .. ": " .. tostring(r.name) .. "  \194\183  " .. tostring(r.packName)
+                if r.sub and r.sub ~= "" then label = label .. "  \194\183  " .. tostring(r.sub) end
+                local row = JournalButtonRow(resCard, label, width - 36, {
+                    height = 20, size = 11.5, padLeft = 4, color = r.color or C.text,
+                    onClick = function()
+                        if r.kind == "Quest" then
+                            JournalOpen(r.packKey, "quests", { quest = r.extra and r.extra.quest })
+                        elseif r.kind == "Boss" or r.kind == "Item" then
+                            JournalOpen(r.packKey, "bosses", { boss = r.extra and r.extra.boss })
+                        else
+                            JournalOpen(r.packKey, "overview")
+                        end
+                    end,
+                })
+                row:SetPoint("TOPLEFT", 18, -(30 + (i - 1) * 22))
+            end
+            if hasMore then
+                local more = W.FS(resCard, "body", 10.5, C.faint, "Showing the first " .. tostring(showN) .. " matches. Add more text to narrow the search.")
+                more:SetPoint("TOPLEFT", 22, -(30 + showN * 22))
+            end
+            y = y + resH + 10
+        end
+        if #matchingPacks == 0 and #results == 0 then
+            y = Info(page, y, "No instances, bosses, items or quests match \"" .. query .. "\". Try another word or clear the search.", width)
+        else
+            local heading = query ~= "" and ("Instances matching \"" .. query .. "\"") or "Instances"
+            local countInfo = W.FS(page, "bodySemi", 10, C.accent, "INSTANCES (" .. tostring(#matchingPacks) .. ")")
+            countInfo:SetPoint("TOPLEFT", 2, -y)
+            y = y + 20
+            for _, pack in ipairs(matchingPacks) do
+                local j = J[pack.key]
+                if j then y = RenderJournalHomeCard(page, y, width, pack, j) end
+            end
+        end
+    else
+        local groups
+        if home.kind == "raid" then
+            groups = { { kind = "raid", kicker = "Raid journal", title = "Raids", blurb = "Raid bosses, drops, tier sets and quests." } }
+        elseif home.kind == "dungeon" then
+            groups = { { kind = "dungeon", kicker = "Dungeon journal", title = "Dungeons", blurb = "Dungeon bosses, rare spawns, chests, shared drops, trash drops and quests." } }
+        else
+            groups = {
+                { kind = "raid", kicker = "Raid journal", title = "Raids", blurb = "Raid bosses, drops, tier sets and quests." },
+                { kind = "dungeon", kicker = "Dungeon journal", title = "Dungeons", blurb = "Dungeon bosses, rare spawns, chests, shared drops, trash drops and quests." },
+            }
+        end
+        local anyShown = false
+        for _, group in ipairs(groups) do
+            local list = {}
+            for _, pack in ipairs(allPacks) do
+                local j = J[pack.key]
+                if j and j.kind == group.kind and allowed[pack.key] then list[#list + 1] = { pack = pack, j = j } end
+            end
+            if #list > 0 then
+                anyShown = true
+                y = Heading(page, y, group.kicker, group.title, group.blurb .. " " .. tostring(#list) .. (group.kind == "raid" and " raids." or " dungeons."), width)
+                for _, entry in ipairs(list) do
+                    y = RenderJournalHomeCard(page, y, width, entry.pack, entry.j)
+                end
+                y = y + 6
+            end
+        end
+        if not anyShown then
+            y = Info(page, y, "No instances match this filter.", width)
+        end
+    end
+    y = Info(page, y, "Drop chance rows marked with ~ are estimates from community loot data. Hover a drop for its chance, source and sample. All loot rows and quests are local data and need no internet connection.", width)
+    return y
+end
+
+-- Boss detail ------------------------------------------------------------------
+local function RenderJournalDrops(card, cy, x0, innerW, loot, bossName)
     local n = #loot
     if n == 0 then return cy end
     local kicker = W.FS(card, "bodySemi", 9.5, C.accent, "DROPS (" .. tostring(n) .. ")")
@@ -1244,43 +1833,59 @@ local function JournalAddDrops(card, cy, x0, innerW, loot, bossName)
         local row = CreateFrame("Frame", nil, card)
         row:SetSize(colW, 16)
         row:SetPoint("TOPLEFT", x0 + col * (colW + gap), -(cy + rowIndex * 17))
+        JournalItemIcon(row, item[1], 14)
         local colr = JournalQualityColor(item[4])
-        local text = "\226\128\162 " .. tostring(item[2] or "Item")
-        if item[3] and item[3] ~= "" then text = text .. "  |cff6c7f91" .. tostring(item[3]) .. "|r" end
-        if item[6] then text = text .. "  |cff8f9aa8" .. tostring(JournalChance(item[6]) or item[6]) .. "|r" end
-        local fs = W.FS(row, "body", 11, colr, text)
-        fs:SetPoint("LEFT", 0, 0)
+        local chanceW = item[6] and 50 or 0
+        local nameW = colW - 18 - chanceW - 4
+        local nameText = JournalFit(item[2] or "Item", math.max(6, math.floor(nameW / 6.0)))
+        local fs = W.FS(row, "body", 11, colr, nameText)
+        fs:SetPoint("LEFT", 19, 0)
+        fs:SetWidth(math.max(20, nameW))
+        fs:SetWordWrap(false)
+        if item[6] then
+            local ch = W.FS(row, "bodySemi", 10, C.dim, tostring(JournalChance(item[6], item[8]) or item[6]))
+            ch:SetPoint("RIGHT", -2, 0)
+            ch:SetWidth(48)
+            ch:SetJustifyH("RIGHT")
+        end
         JournalItemTooltip(row, item, bossName)
     end
     return cy + rows * 17 + 4
 end
 
-local function RenderJournalBoss(page, y, width, pack, jboss)
-    local card = Card(page, y, 80, M.card, width)
-    local innerW = width - 36
-    local cy = 11
-    local title = W.FS(card, "bodySemi", 14, C.text, tostring(jboss.name or "Boss"))
-    title:SetPoint("TOPLEFT", 18, -cy)
-    title:SetWidth(innerW - 220)
-    title:SetWordWrap(false)
-    local flags = {}
-    if jboss.trash and not jboss.tag then flags[#flags + 1] = "Trash drops" end
-    if jboss.tag then flags[#flags + 1] = jboss.tag end
-    if jboss.chest then flags[#flags + 1] = jboss.chestLabel or "Tribute chest" end
-    if jboss.rare then flags[#flags + 1] = jboss.rareLabel or "Rare spawn" end
-    if jboss.optional then flags[#flags + 1] = "Optional" end
-    if jboss.npc then flags[#flags + 1] = "NPC " .. tostring(jboss.npc) end
-    if #flags > 0 then
-        local flagColor = jboss.rare and C.gold or (jboss.optional and C.accent2 or C.faint)
-        local fl = W.FS(card, "bodySemi", 10, flagColor, table.concat(flags, "  \194\183  "))
-        fl:SetPoint("TOPRIGHT", -18, -(cy + 2))
-        fl:SetJustifyH("RIGHT")
+local function RenderJournalBoss(parent, width, pack, jboss)
+    local card = Card(parent, 0, 80, M.card, width)
+    local hasPortrait = tonumber(jboss.portrait) and tonumber(jboss.portrait) > 0
+    local contentX = 18
+    if hasPortrait then
+        JournalPortraitTexture(card, jboss.portrait, 56, 16, 12)
+        contentX = 82
     end
+    local innerW = width - contentX - 18
+    local cy = 12
+    local title = W.FS(card, "bodySemi", 15, C.text, tostring(jboss.name or "Boss"))
+    title:SetPoint("TOPLEFT", contentX, -cy)
+    title:SetWidth(innerW)
+    title:SetWordWrap(true)
+    title:SetJustifyH("LEFT")
     cy = cy + 21
+    local flags = JournalBossFlags(jboss)
+    if #flags > 0 then
+        local flagText = table.concat(flags, "  \194\183  ")
+        local flagColor = jboss.rare and C.gold or (jboss.optional and C.accent2 or C.faint)
+        local fl = W.FS(card, "bodySemi", 10, flagColor, flagText)
+        fl:SetPoint("TOPLEFT", contentX, -cy)
+        fl:SetWidth(innerW)
+        fl:SetWordWrap(true)
+        fl:SetJustifyH("LEFT")
+        cy = cy + math.max(14, JournalWrappedHeight(flagText, innerW, 10)) + 5
+    else
+        cy = cy + 2
+    end
     local desc = jboss.desc
     if type(desc) == "string" and desc ~= "" then
         local fs = W.FS(card, "body", 12, C.dim, desc)
-        fs:SetPoint("TOPLEFT", 18, -cy)
+        fs:SetPoint("TOPLEFT", contentX, -cy)
         fs:SetWidth(innerW)
         fs:SetWordWrap(true)
         fs:SetJustifyH("LEFT")
@@ -1300,10 +1905,10 @@ local function RenderJournalBoss(page, y, width, pack, jboss)
     end
     if tip and tip ~= desc then
         local k = W.FS(card, "bodySemi", 9.5, C.accent, "BOSS TIP")
-        k:SetPoint("TOPLEFT", 18, -cy)
+        k:SetPoint("TOPLEFT", contentX, -cy)
         cy = cy + 14
         local fs = W.FS(card, "body", 12, C.text, tip)
-        fs:SetPoint("TOPLEFT", 18, -cy)
+        fs:SetPoint("TOPLEFT", contentX, -cy)
         fs:SetWidth(innerW)
         fs:SetWordWrap(true)
         fs:SetJustifyH("LEFT")
@@ -1311,7 +1916,7 @@ local function RenderJournalBoss(page, y, width, pack, jboss)
     end
     if jboss.spells and #jboss.spells > 0 then
         local k = W.FS(card, "bodySemi", 9.5, C.accent, "ABILITIES (" .. tostring(#jboss.spells) .. ")")
-        k:SetPoint("TOPLEFT", 18, -cy)
+        k:SetPoint("TOPLEFT", contentX, -cy)
         cy = cy + 14
         for _, spellID in ipairs(jboss.spells) do
             local spellName = JournalSpellName(spellID)
@@ -1319,7 +1924,7 @@ local function RenderJournalBoss(page, y, width, pack, jboss)
             local rowH = math.max(16, JournalWrappedHeight(lineText, innerW - 12, 11.5))
             local row = CreateFrame("Frame", nil, card)
             row:SetSize(innerW - 4, rowH)
-            row:SetPoint("TOPLEFT", 22, -cy)
+            row:SetPoint("TOPLEFT", contentX + 4, -cy)
             local fs = W.FS(row, "body", 11.5, C.dim, lineText)
             fs:SetPoint("TOPLEFT", 0, 0)
             fs:SetWidth(innerW - 12)
@@ -1333,12 +1938,12 @@ local function RenderJournalBoss(page, y, width, pack, jboss)
     local timers = enc and enc.timers or {}
     if #timers > 0 then
         local k = W.FS(card, "bodySemi", 9.5, C.accent, "TRACKED ABILITIES (" .. tostring(#timers) .. ")")
-        k:SetPoint("TOPLEFT", 18, -cy)
+        k:SetPoint("TOPLEFT", contentX, -cy)
         cy = cy + 14
         for _, td in ipairs(timers) do
             local line = JournalAbilityLine(td)
             local fs = W.FS(card, "body", 11.5, C.dim, "\226\128\162 " .. line)
-            fs:SetPoint("TOPLEFT", 22, -cy)
+            fs:SetPoint("TOPLEFT", contentX + 4, -cy)
             fs:SetWidth(innerW - 4)
             fs:SetWordWrap(true)
             fs:SetJustifyH("LEFT")
@@ -1348,7 +1953,7 @@ local function RenderJournalBoss(page, y, width, pack, jboss)
     end
     if type(jboss.note) == "string" and jboss.note ~= "" then
         local fs = W.FS(card, "bodySemi", 11, C.gold, jboss.note)
-        fs:SetPoint("TOPLEFT", 18, -cy)
+        fs:SetPoint("TOPLEFT", contentX, -cy)
         fs:SetWidth(innerW)
         fs:SetWordWrap(true)
         fs:SetJustifyH("LEFT")
@@ -1356,50 +1961,269 @@ local function RenderJournalBoss(page, y, width, pack, jboss)
     end
     local loot = jboss.loot or {}
     if #loot > 0 then
-        cy = JournalAddDrops(card, cy, 18, innerW, loot, jboss.name)
+        cy = RenderJournalDrops(card, cy, contentX, innerW, loot, jboss.name)
     elseif not jboss.trash then
         local fs = W.FS(card, "body", 11, C.faint, "No drops listed.")
-        fs:SetPoint("TOPLEFT", 18, -cy)
+        fs:SetPoint("TOPLEFT", contentX, -cy)
         cy = cy + 17
     end
     local cardH = cy + 7
     card:SetHeight(cardH)
-    return y + cardH + 6
+    return cardH
 end
 
+local function JournalSelectBoss(j, state)
+    local bosses = j.bosses or {}
+    local idx = tonumber(state and state.boss)
+    if idx and bosses[idx] then return idx, bosses[idx] end
+    for i, b in ipairs(bosses) do if not b.trash then return i, b end end
+    if bosses[1] then return 1, bosses[1] end
+    return nil, nil
+end
+
+local function RenderJournalBossList(parent, width, pack, j, state, selectedIdx)
+    local bosses = j.bosses or {}
+    local listH = 38 + #bosses * 31 + 8
+    local card = Card(parent, 0, listH, M.card, width)
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "BOSS LIST (" .. tostring(#bosses) .. ")")
+    hd:SetPoint("TOPLEFT", 10, -12)
+    for i, b in ipairs(bosses) do
+        local selected = i == selectedIdx
+        local row = CreateFrame("Button", nil, card)
+        row:SetSize(width - 12, 30)
+        row:SetPoint("TOPLEFT", 6, -(36 + (i - 1) * 31))
+        row:EnableMouse(true)
+        local bg = row:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(row)
+        local function paint(hover)
+            if selected then
+                bg:SetTexture(M.btnHover); W.SetColor(bg, C.accent, 0.18)
+            elseif hover then
+                bg:SetTexture(M.btnHover); W.SetColor(bg, C.white, 0.38)
+            else
+                bg:SetTexture(M.white); W.SetColor(bg, C.white, 0.0)
+            end
+        end
+        paint(false)
+        local ptex = row:CreateTexture(nil, "ARTWORK")
+        ptex:SetSize(24, 24)
+        ptex:SetPoint("LEFT", 5, 0)
+        local shown = false
+        if tonumber(b.portrait) and tonumber(b.portrait) > 0 and type(SetPortraitTextureFromCreatureDisplayID) == "function" then
+            shown = pcall(SetPortraitTextureFromCreatureDisplayID, ptex, tonumber(b.portrait))
+        end
+        if not shown then
+            ptex:SetTexture(M.white)
+            W.SetColor(ptex, b.trash and C.faint or C.accent, b.trash and 0.30 or 0.28)
+        end
+        local nameColor = selected and C.text or (b.trash and C.dim or (b.rare and C.gold or C.text))
+        local levelW = b.level and 28 or 0
+        local nameW = width - 12 - 36 - levelW - 8
+        local fs = W.FS(row, "body", 11, nameColor, JournalFit(b.name or "Boss", math.floor(nameW / 5.4)))
+        fs:SetPoint("LEFT", 36, 0)
+        fs:SetWidth(nameW)
+        fs:SetWordWrap(false)
+        if b.level then
+            local lf = W.FS(row, "bodySemi", 9.5, C.faint, tostring(b.level))
+            lf:SetPoint("RIGHT", -7, 0)
+            lf:SetJustifyH("RIGHT")
+        end
+        row:SetScript("OnEnter", function() paint(true) end)
+        row:SetScript("OnLeave", function() paint(false) end)
+        row:SetScript("OnClick", function()
+            local st = JournalState()
+            st.boss = i
+            JournalRefresh()
+        end)
+    end
+    return listH
+end
+
+local function RenderJournalBossTab(page, y, width, pack, j, state)
+    local selectedIdx, selectedBoss = JournalSelectBoss(j, state)
+    local leftW = 236
+    local gap = 12
+    local rightW = width - leftW - gap
+    local left = CreateFrame("Frame", nil, page)
+    left:SetPoint("TOPLEFT", 0, -y)
+    left:SetSize(leftW, 10)
+    local right = CreateFrame("Frame", nil, page)
+    right:SetPoint("TOPLEFT", leftW + gap, -y)
+    right:SetSize(rightW, 10)
+    local leftY = RenderJournalBossList(left, leftW, pack, j, state, selectedIdx)
+    local rightY = 0
+    if selectedBoss then
+        rightY = RenderJournalBoss(right, rightW, pack, selectedBoss)
+    else
+        rightY = 60
+    end
+    return y + math.max(leftY, rightY) + 8
+end
+
+-- Loot browser -----------------------------------------------------------------
+local function JournalLootFilterName(key)
+    if key == "epic" then return "Epic" end
+    if key == "rare" then return "Rare" end
+    if key == "uncommon" then return "Uncommon" end
+    if key == "other" then return "Other" end
+    return "All"
+end
+
+local function JournalLootPasses(row, filter)
+    local q = tonumber(row[4]) or 1
+    if filter == "epic" then return q >= 4 end
+    if filter == "rare" then return q == 3 end
+    if filter == "uncommon" then return q == 2 end
+    if filter == "other" then return q <= 1 end
+    return true
+end
+
+local function RenderJournalLootTab(page, y, width, pack, j, state)
+    local filter = state.lootQuality
+    if filter == "all" then filter = nil end
+    local entries = {}
+    for bi, b in ipairs(j.bosses or {}) do
+        for _, row in ipairs(b.loot or {}) do
+            if JournalLootPasses(row, filter) then
+                entries[#entries + 1] = { bossIndex = bi, bossName = b.name or "Boss", row = row, quality = tonumber(row[4]) or 1 }
+            end
+        end
+    end
+    table.sort(entries, function(a, b)
+        if a.quality ~= b.quality then return a.quality > b.quality end
+        local an, bn = tostring(a.row[2] or ""), tostring(b.row[2] or "")
+        if an ~= bn then return an < bn end
+        return tostring(a.bossName) < tostring(b.bossName)
+    end)
+    local filterCard = Card(page, y, 86, M.cardSoft, width)
+    local title = W.FS(filterCard, "bodySemi", 9.5, C.accent, "LOOT BROWSER")
+    title:SetPoint("TOPLEFT", 18, -11)
+    local count = W.FS(filterCard, "body", 10.5, C.dim, tostring(#entries) .. " items  \194\183  " .. tostring(#(j.bosses or {})) .. " sources")
+    count:SetPoint("TOPRIGHT", -18, -11)
+    count:SetJustifyH("RIGHT")
+    local hint = W.FS(filterCard, "body", 11.5, C.dim, "All drops in this instance, best quality first. Click an item to open its source. Hover for its tooltip.")
+    hint:SetPoint("TOPLEFT", 18, -27)
+    hint:SetWidth(width - 36)
+    hint:SetWordWrap(false)
+    local fx = 18
+    local function filterBtn(label, key, w)
+        local btn = W.Button(filterCard, label, { primary = (filter == key) or (key == nil and filter == nil), height = 26, width = w, fontSize = 11, onClick = function()
+            local st = JournalState()
+            st.lootQuality = key
+            JournalRefresh()
+        end })
+        btn:SetPoint("TOPLEFT", fx, -50)
+        fx = fx + w + 6
+    end
+    filterBtn("All", nil, 54)
+    filterBtn("Epic", "epic", 60)
+    filterBtn("Rare", "rare", 60)
+    filterBtn("Uncommon", "uncommon", 88)
+    filterBtn("Other", "other", 62)
+    y = y + 86 + 10
+    if #entries == 0 then
+        return Info(page, y, "No items match this loot filter.", width)
+    end
+    local innerW = width - 36
+    local gap = 14
+    local colW = math.floor((innerW - gap) / 2)
+    local rows = math.ceil(#entries / 2)
+    local cardH = 36 + rows * 24 + 8
+    local card = Card(page, y, cardH, M.card, width)
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "LOOT (" .. tostring(#entries) .. ")  \194\183  " .. string.upper(JournalLootFilterName(filter or "all")))
+    hd:SetPoint("TOPLEFT", 18, -12)
+    for idx, e in ipairs(entries) do
+        local col, r
+        if idx <= rows then col, r = 0, idx - 1 else col, r = 1, idx - rows - 1 end
+        local row = CreateFrame("Button", nil, card)
+        row:SetSize(colW, 22)
+        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 24))
+        row:EnableMouse(true)
+        local bg = row:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(row)
+        bg:SetTexture(M.white)
+        W.SetColor(bg, C.white, 0.0)
+        JournalItemIcon(row, e.row[1], 14)
+        local chanceText = e.row[6] and tostring(JournalChance(e.row[6], e.row[8]) or "") or ""
+        local sourceW = 76
+        local chanceW = 48
+        local nameW = colW - 22 - sourceW - chanceW - 6
+        local nameText = JournalFit(e.row[2] or "Item", math.max(6, math.floor(nameW / 6.0)))
+        local fs = W.FS(row, "body", 11.5, JournalQualityColor(e.row[4]), nameText)
+        fs:SetPoint("LEFT", 20, 0)
+        fs:SetWidth(math.max(20, nameW))
+        fs:SetWordWrap(false)
+        row.label = fs
+        local src = W.FS(row, "body", 9.5, C.faint, JournalFit(e.bossName, 12))
+        src:SetPoint("RIGHT", -(chanceW + 4), 0)
+        src:SetWidth(sourceW)
+        src:SetJustifyH("RIGHT")
+        if chanceText ~= "" then
+            local ch = W.FS(row, "bodySemi", 10, C.dim, chanceText)
+            ch:SetPoint("RIGHT", -2, 0)
+            ch:SetWidth(chanceW - 2)
+            ch:SetJustifyH("RIGHT")
+        end
+        row:SetScript("OnEnter", function() W.SetColor(bg, C.white, 0.07) end)
+        row:SetScript("OnLeave", function() W.SetColor(bg, C.white, 0.0) end)
+        JournalItemTooltip(row, e.row, e.bossName)
+        row:SetScript("OnClick", function()
+            local st = JournalState()
+            st.boss = e.bossIndex
+            st.tab = "bosses"
+            JournalRefresh()
+        end)
+    end
+    return y + cardH + 8
+end
+
+-- Quests -----------------------------------------------------------------------
 local function JournalQuestRewardRow(card, cy, innerW, item, source)
     local row = CreateFrame("Frame", nil, card)
     row:SetSize(innerW, 16)
     row:SetPoint("TOPLEFT", 22, -cy)
+    JournalItemIcon(row, item[1], 14)
     local col = JournalQualityColor(item[3])
-    local text = "\226\128\162 " .. tostring(item[2] or "Item") .. "  |cff6c7f91(item " .. tostring(item[1]) .. ")|r"
+    local text = JournalFit(tostring(item[2] or "Item") .. "  (item " .. tostring(item[1]) .. ")", math.floor((innerW - 22) / 6.0))
     local fs = W.FS(row, "body", 11.5, col, text)
-    fs:SetPoint("LEFT", 0, 0)
+    fs:SetPoint("LEFT", 19, 0)
+    fs:SetWidth(innerW - 19)
+    fs:SetWordWrap(false)
     JournalItemTooltip(row, { item[1], item[2], "", item[3] }, source, "Reward for")
     return cy + 17
 end
 
-local function RenderJournalQuest(page, y, width, pack, q)
-    local card = Card(page, y, 80, M.card, width)
+local function RenderJournalQuest(parent, width, pack, q)
+    local card = Card(parent, 0, 80, M.card, width)
     local innerW = width - 36
     local cy = 11
     local nameText = tostring(q.name or "Quest")
-    local nameW = innerW - 220
-    local lines = EstimateLines(nameText, JournalChars(nameW, 14))
+    local meta = {}
+    if q.faction and q.faction ~= "Both" then meta[#meta + 1] = q.faction end
+    if q.level then meta[#meta + 1] = "Level " .. tostring(q.level) .. (q.requires and (" (needs " .. tostring(q.requires) .. ")") or "") end
+    if q.repeatable then meta[#meta + 1] = "Repeatable" end
+    if q.id then meta[#meta + 1] = "Quest " .. tostring(q.id) end
+    local metaText = table.concat(meta, "  \194\183  ")
+    local metaW = math.min(innerW, math.max(120, #metaText * 6))
+    local nameW = math.max(120, innerW - metaW - 12)
+    local nameLines = EstimateLines(nameText, JournalChars(nameW, 14))
     local title = W.FS(card, "bodySemi", 14, C.text, nameText)
     title:SetPoint("TOPLEFT", 18, -cy)
     title:SetWidth(nameW)
     title:SetWordWrap(true)
     title:SetJustifyH("LEFT")
-    local meta = {}
-    if q.faction then meta[#meta + 1] = q.faction end
-    if q.level then meta[#meta + 1] = "Level " .. tostring(q.level) .. (q.requires and (" (needs " .. tostring(q.requires) .. ")") or "") end
-    if q.repeatable then meta[#meta + 1] = "Repeatable" end
-    if q.id then meta[#meta + 1] = "Quest " .. tostring(q.id) end
-    local metaFS = W.FS(card, "bodySemi", 10, C.accent, table.concat(meta, "  \194\183  "))
+    local metaFS = W.FS(card, "bodySemi", 10, C.accent, metaText)
     metaFS:SetPoint("TOPRIGHT", -18, -(cy + 2))
+    metaFS:SetWidth(metaW)
     metaFS:SetJustifyH("RIGHT")
-    cy = cy + math.max(20, lines * 17 + 2)
+    metaFS:SetWordWrap(true)
+    cy = cy + math.max(20, nameLines * 17 + 2)
+    local status, statusColor = JournalQuestStatus(q)
+    if status then
+        local sfs = W.FS(card, "bodySemi", 10, statusColor or C.dim, "Status: " .. status)
+        sfs:SetPoint("TOPLEFT", 18, -cy)
+        cy = cy + 17
+    end
     if q.classOnly and #q.classOnly > 0 then
         local fs = W.FS(card, "bodySemi", 10.5, C.gold, "Class only: " .. table.concat(q.classOnly, ", "))
         fs:SetPoint("TOPLEFT", 18, -cy)
@@ -1432,7 +2256,14 @@ local function RenderJournalQuest(page, y, width, pack, q)
         for _, step in ipairs(q.prereq) do
             names[#names + 1] = tostring(step[2] or ("Quest " .. tostring(step[1])))
         end
-        AddRow("Chain", "After: " .. table.concat(names, " \226\134\146 "), C.gold)
+        local chainText
+        if #names <= 4 then
+            chainText = table.concat(names, " \226\134\146 ")
+        else
+            local a = math.max(1, #names - 2)
+            chainText = "..." .. tostring(#names - 3) .. " earlier \226\134\146 " .. names[a] .. " \226\134\146 " .. names[a + 1] .. " \226\134\146 " .. names[a + 2]
+        end
+        AddRow("Story chain", chainText, C.gold)
     end
     if q.startItem then AddRow("Start item", tostring(q.startItem[2] or "Item") .. " (item " .. tostring(q.startItem[1]) .. ")") end
     if q.providedItem then
@@ -1491,26 +2322,96 @@ local function RenderJournalQuest(page, y, width, pack, q)
     end
     local cardH = cy + 7
     card:SetHeight(cardH)
-    return y + cardH + 6
+    return cardH
 end
 
-local function JournalRosterTag(b)
-    if type(b.tag) == "string" and b.tag ~= "" then return "  (" .. string.lower(b.tag) .. ")" end
-    if b.trash then return "  (trash)" end
-    if b.rare then return "  (" .. string.lower(tostring(b.rareLabel or "rare spawn")) .. ")" end
-    if b.optional then return "  (optional)" end
-    if b.chest then return "  (" .. string.lower(tostring(b.chestLabel or "tribute chest")) .. ")" end
-    return ""
+local function JournalSelectQuest(j, state)
+    local quests = j.quests or {}
+    local id = tonumber(state and state.quest)
+    if id then
+        for i, q in ipairs(quests) do if tonumber(q.id) == id then return i, q end end
+    end
+    if quests[1] then return 1, quests[1] end
+    return nil, nil
 end
 
+local function RenderJournalQuestList(parent, width, pack, j, state, selectedIdx)
+    local quests = j.quests or {}
+    local listH = 38 + #quests * 31 + 8
+    local card = Card(parent, 0, listH, M.card, width)
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "QUESTS (" .. tostring(#quests) .. ")")
+    hd:SetPoint("TOPLEFT", 10, -12)
+    if #quests == 0 then
+        local none = W.FS(card, "body", 11, C.faint, "No quests are listed for this instance.")
+        none:SetPoint("TOPLEFT", 10, -36)
+        return listH
+    end
+    for i, q in ipairs(quests) do
+        local selected = i == selectedIdx
+        local row = CreateFrame("Button", nil, card)
+        row:SetSize(width - 12, 30)
+        row:SetPoint("TOPLEFT", 6, -(36 + (i - 1) * 31))
+        row:EnableMouse(true)
+        local bg = row:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(row)
+        local function paint(hover)
+            if selected then bg:SetTexture(M.btnHover); W.SetColor(bg, C.accent, 0.18)
+            elseif hover then bg:SetTexture(M.btnHover); W.SetColor(bg, C.white, 0.38)
+            else bg:SetTexture(M.white); W.SetColor(bg, C.white, 0.0) end
+        end
+        paint(false)
+        local status = JournalQuestStatus(q)
+        local label = q.name or "Quest"
+        if status == "Completed" then label = label .. "  \194\183  done"
+        elseif status == "In quest log" then label = label .. "  \194\183  active" end
+        local levelW = q.level and 24 or 0
+        local nameW = width - 12 - 14 - levelW - 8
+        local fs = W.FS(row, "body", 11.5, selected and C.text or (status == "Completed" and C.dim or C.text), JournalFit(label, math.floor(nameW / 6.2)))
+        fs:SetPoint("LEFT", 8, 0)
+        fs:SetWidth(nameW)
+        fs:SetWordWrap(false)
+        if q.level then
+            local lf = W.FS(row, "bodySemi", 9.5, C.faint, tostring(q.level))
+            lf:SetPoint("RIGHT", -7, 0)
+            lf:SetJustifyH("RIGHT")
+        end
+        row:SetScript("OnEnter", function() paint(true) end)
+        row:SetScript("OnLeave", function() paint(false) end)
+        row:SetScript("OnClick", function()
+            local st = JournalState()
+            st.quest = q.id
+            JournalRefresh()
+        end)
+    end
+    return listH
+end
+
+local function RenderJournalQuestsTab(page, y, width, pack, j, state)
+    local selectedIdx, selectedQuest = JournalSelectQuest(j, state)
+    local leftW = 224
+    local gap = 12
+    local rightW = width - leftW - gap
+    local left = CreateFrame("Frame", nil, page)
+    left:SetPoint("TOPLEFT", 0, -y)
+    left:SetSize(leftW, 10)
+    local right = CreateFrame("Frame", nil, page)
+    right:SetPoint("TOPLEFT", leftW + gap, -y)
+    right:SetSize(rightW, 10)
+    local leftY = RenderJournalQuestList(left, leftW, pack, j, state, selectedIdx)
+    local rightY = 0
+    if selectedQuest then
+        rightY = RenderJournalQuest(right, rightW, pack, selectedQuest)
+    else
+        rightY = 60
+    end
+    return y + math.max(leftY, rightY) + 8
+end
+
+-- Overview ---------------------------------------------------------------------
 local function RenderJournalOverview(page, y, width, pack, j)
     local bosses = j.bosses or {}
     local quests = j.quests or {}
-    local totalBosses, totalLoot = 0, 0
-    for _, b in ipairs(bosses) do
-        if not b.trash then totalBosses = totalBosses + 1 end
-        totalLoot = totalLoot + #(b.loot or {})
-    end
+    local totalBosses, _, totalLoot = JournalPackCounts(j)
     local desc = j.description or "No overview text is listed for this instance yet."
     local innerW = width - 36
     local descH = JournalWrappedHeight(desc, innerW, 12.5)
@@ -1522,6 +2423,7 @@ local function RenderJournalOverview(page, y, width, pack, j)
         { "Drops", tostring(totalLoot) },
         { "Quests", tostring(#quests) },
     }
+    if j.kind == "raid" and j.size then table.insert(facts, 3, { "Players", tostring(j.size) .. "-player" }) end
     local factRows = math.ceil(#facts / 2)
     local cardH = 16 + descH + 12 + 12 + factRows * 24 + 8
     local card = Card(page, y, cardH, M.card, width)
@@ -1551,7 +2453,7 @@ local function RenderJournalOverview(page, y, width, pack, j)
 
     if #bosses > 0 then
         local rows = math.ceil(#bosses / 2)
-        local rh = 36 + rows * 20 + 8
+        local rh = 36 + rows * 21 + 8
         local roster = Card(page, y, rh, M.card, width)
         local hd = W.FS(roster, "bodySemi", 9.5, C.accent, "BOSSES (" .. tostring(totalBosses) .. ")")
         hd:SetPoint("TOPLEFT", 18, -12)
@@ -1560,19 +2462,20 @@ local function RenderJournalOverview(page, y, width, pack, j)
             local col, r
             if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
             local x = 18 + col * (bcolW + 16)
-            local f = W.FS(roster, "body", 11.5, b.trash and C.dim or C.text, "\226\128\162 " .. tostring(b.name or "Boss") .. JournalRosterTag(b))
-            f:SetPoint("TOPLEFT", x, -(36 + r * 20))
-            f:SetWidth(bcolW - 68)
-            f:SetWordWrap(false)
-            local cnt = W.FS(roster, "body", 10, C.faint, tostring(#(b.loot or {})) .. " drops")
-            cnt:SetPoint("TOPRIGHT", x + bcolW, -(38 + r * 20))
-            cnt:SetJustifyH("RIGHT")
+            local text = "\226\128\162 " .. tostring(b.name or "Boss") .. JournalRosterTag(b)
+            local row = JournalButtonRow(roster, text, bcolW, {
+                height = 19, size = 11.5, padLeft = 0, padRight = 0,
+                color = b.trash and C.dim or C.text,
+                selected = false,
+                onClick = function() JournalOpen(pack.key, "bosses", { boss = i }) end,
+            })
+            row:SetPoint("TOPLEFT", x, -(35 + r * 21))
         end
         y = y + rh + 14
     end
     if #quests > 0 then
         local rows = math.ceil(#quests / 2)
-        local rh = 36 + rows * 20 + 8
+        local rh = 36 + rows * 21 + 8
         local roster = Card(page, y, rh, M.card, width)
         local hd = W.FS(roster, "bodySemi", 9.5, C.accent, "QUESTS (" .. tostring(#quests) .. ")")
         hd:SetPoint("TOPLEFT", 18, -12)
@@ -1583,109 +2486,54 @@ local function RenderJournalOverview(page, y, width, pack, j)
             local x = 18 + col * (qcolW + 16)
             local text = tostring(q.name or "Quest")
             if q.faction and q.faction ~= "Both" then text = text .. " (" .. q.faction .. ")" end
-            local f = W.FS(roster, "body", 11.5, C.text, "\226\128\162 " .. JournalFit(text, math.floor(qcolW / 6.2)))
-            f:SetPoint("TOPLEFT", x, -(36 + r * 20))
-            f:SetWidth(qcolW)
-            f:SetWordWrap(false)
+            local row = JournalButtonRow(roster, "\226\128\162 " .. text, qcolW, {
+                height = 19, size = 11.5, padLeft = 0, padRight = 0, color = C.text,
+                onClick = function() JournalOpen(pack.key, "quests", { quest = tonumber(q.id) }) end,
+            })
+            row:SetPoint("TOPLEFT", x, -(35 + r * 21))
         end
         y = y + rh + 14
     end
-    local notes = 0
-    for _, b in ipairs(bosses) do if type(b.desc) == "string" and b.desc ~= "" then notes = notes + 1 end end
-    y = Info(page, y, tostring(notes) .. " of " .. tostring(#bosses) .. " boss entries have a journal note. Drops, boss tips, tracked HUD abilities and quest details are on the other tabs.", width)
-    return y
-end
-
-local function RenderJournalHome(page, width)
-    local y = 2
-    local J = WA.JournalData or {}
-    local packs, bosses, loot, quests, descs = info:JournalCounts()
-    y = Heading(page, y, "Boss Journal", "Dungeons, raids, bosses, drops and quests", tostring(packs) .. " instances, " .. tostring(bosses) .. " bosses, " .. tostring(loot) .. " drops and " .. tostring(quests) .. " quests. Open an instance to see its overview, every boss with its drops and tracked abilities, and every quest.", width)
-    local statCard = Card(page, y, 56, M.cardSoft, width)
-    local stats = {
-        { tostring(packs), "Instances" },
-        { tostring(bosses), "Bosses" },
-        { tostring(loot), "Drops" },
-        { tostring(quests), "Quests" },
-    }
-    local sw = math.floor((width - 36) / #stats)
-    for i, s in ipairs(stats) do
-        local num = W.FS(statCard, "displaySemi", 18, C.text, s[1])
-        num:SetPoint("TOPLEFT", 18 + (i - 1) * sw, -8)
-        local lab = W.FS(statCard, "bodySemi", 9.5, C.dim, string.upper(s[2]))
-        lab:SetPoint("TOPLEFT", 18 + (i - 1) * sw, -34)
-    end
-    y = y + 56 + 16
-
-    for _, group in ipairs({ { kind = "raid", kicker = "Raid journal", title = "Raids", blurb = "Raid bosses, drops, trash drops and quests." }, { kind = "dungeon", kicker = "Dungeon journal", title = "Dungeons", blurb = "Dungeon bosses, rare spawns, chests, trash drops and quests." } }) do
-        local list = {}
-        for _, pack in ipairs(WA.RaidData and WA.RaidData.packs or {}) do
-            local j = J[pack.key]
-            if j and j.kind == group.kind then list[#list + 1] = { pack = pack, j = j } end
+    if j.kind == "raid" and WA.JournalTierSets and #WA.JournalTierSets > 0 then
+        local sets = WA.JournalTierSets
+        local rows = math.ceil(#sets / 2)
+        local rh = 36 + rows * 22 + 8
+        local tierCard = Card(page, y, rh, M.card, width)
+        local hd = W.FS(tierCard, "bodySemi", 9.5, C.accent, "RAID TIER SETS (" .. tostring(#sets) .. ")")
+        hd:SetPoint("TOPLEFT", 18, -12)
+        local tcolW = math.floor((innerW - 16) / 2)
+        for i, set in ipairs(sets) do
+            local col, r
+            if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
+            local x = 18 + col * (tcolW + 16)
+            local parts = {}
+            for _, p in ipairs(set.pieces or {}) do parts[#parts + 1] = tostring(p[2]) end
+            local craftedParts = {}
+            for _, p in ipairs(set.crafted or {}) do craftedParts[#craftedParts + 1] = tostring(p[2]) end
+            local tipDesc = table.concat(parts, ", ")
+            if #craftedParts > 0 then tipDesc = tipDesc .. "\nCrafted: " .. table.concat(craftedParts, ", ") end
+            local text = tostring(set.name or "Tier set") .. "  \194\183  " .. tostring(set.class or "") .. "  \194\183  " .. tostring(set.role or "")
+            local row = JournalButtonRow(tierCard, text, tcolW, {
+                height = 20, size = 11, padLeft = 0, padRight = 0, color = C.gold,
+                tip = set.name, tipDesc = tipDesc,
+            })
+            row:SetPoint("TOPLEFT", x, -(35 + r * 22))
         end
-        if #list > 0 then
-            y = Heading(page, y, group.kicker, group.title, group.blurb .. " " .. tostring(#list) .. (group.kind == "raid" and " raids." or " dungeons."), width)
-            for _, entry in ipairs(list) do
-                local pack, j = entry.pack, entry.j
-                local bc, drops, tracked = 0, 0, 0
-                for _, b in ipairs(j.bosses or {}) do
-                    if not b.trash then bc = bc + 1 end
-                    drops = drops + #(b.loot or {})
-                end
-                for _, enc in ipairs(pack.encounters or {}) do tracked = tracked + #(enc.timers or {}) end
-                local descText = j.description or "No overview text is listed for this instance yet."
-                local descW = width - 190
-                local descH = JournalWrappedHeight(descText, descW, 11.5)
-                local cardH = math.max(116, 58 + descH + 22 + 10)
-                local card = Card(page, y, cardH, M.card, width)
-                local nm = W.FS(card, "displaySemi", 17, C.text, pack.name or j.name or "Instance")
-                nm:SetPoint("TOPLEFT", 18, -11)
-                local bits = {}
-                if j.level then bits[#bits + 1] = "Level " .. j.level end
-                if j.location then bits[#bits + 1] = j.location end
-                local meta = W.FS(card, "bodySemi", 10.5, C.accent, table.concat(bits, "  \194\183  "))
-                meta:SetPoint("TOPLEFT", 18, -36)
-                local desc = W.FS(card, "body", 11.5, C.dim, descText)
-                desc:SetPoint("TOPLEFT", 18, -55)
-                desc:SetWidth(descW)
-                desc:SetWordWrap(true)
-                desc:SetJustifyH("LEFT")
-                local counts = W.FS(card, "body", 10.5, C.faint, tostring(bc) .. " bosses  \194\183  " .. tostring(drops) .. " drops  \194\183  " .. tostring(#(j.quests or {})) .. " quests")
-                counts:SetPoint("TOPLEFT", 18, -(58 + descH + 6))
-                local open = W.Button(card, "Open journal", { primary = false, height = 32, width = 126, fontSize = 12, onClick = function()
-                    info.journal = { pack = pack.key, tab = "overview" }
-                    if WA.Options then WA.Options:ShowPage("boss-journal") end
-                end })
-                open:SetPoint("RIGHT", -16, 0)
-                card:EnableMouse(true)
-                card:SetScript("OnMouseUp", function(_, button)
-                    if button == "LeftButton" then
-                        info.journal = { pack = pack.key, tab = "overview" }
-                        if WA.Options then WA.Options:ShowPage("boss-journal") end
-                    end
-                end)
-                y = y + cardH + 8
-            end
-            y = y + 8
-        end
+        y = y + rh + 14
     end
     return y
 end
 
+-- Detail -----------------------------------------------------------------------
 local function RenderJournalDetail(page, y, width, pack, j)
-    local tab = info.journal and info.journal.tab or "overview"
-    local innerW = width - 36
-    local bosses = j.bosses or {}
-    local quests = j.quests or {}
-    local totalBosses, totalLoot = 0, 0
-    for _, b in ipairs(bosses) do
-        if not b.trash then totalBosses = totalBosses + 1 end
-        totalLoot = totalLoot + #(b.loot or {})
-    end
+    local state = JournalState()
+    local tab = state.tab
+    if tab ~= "bosses" and tab ~= "loot" and tab ~= "quests" then tab = "overview" end
+    local totalBosses, totalEntries, totalLoot, questCount = JournalPackCounts(j)
     local header = Card(page, y, 124, M.card, width)
     local back = W.Button(header, "All instances", { height = 30, width = 118, fontSize = 12, onClick = function()
         info.journal = nil
-        if WA.Options then WA.Options:ShowPage("boss-journal") end
+        JournalRefresh()
     end })
     back:SetPoint("TOPLEFT", 18, -14)
     local title = W.FS(header, "displaySemi", 21, C.text, pack.name or j.name or "Instance")
@@ -1693,43 +2541,45 @@ local function RenderJournalDetail(page, y, width, pack, j)
     title:SetWidth(width - 380)
     title:SetWordWrap(false)
     local bits = { j.kind == "raid" and "Raid" or "Dungeon" }
-    if j.level then bits[#bits + 1] = "Level " .. j.level end
+    if j.kind == "raid" and j.size then bits[#bits + 1] = tostring(j.size) .. "-player" end
+    if j.level then bits[#bits + 1] = "Level " .. tostring(j.level) end
     if j.location then bits[#bits + 1] = j.location end
     local meta = W.FS(header, "bodySemi", 10.5, C.accent, table.concat(bits, "  \194\183  "))
     meta:SetPoint("TOPLEFT", 150, -37)
     meta:SetWidth(width - 360)
     meta:SetWordWrap(true)
-    local countFS = W.FS(header, "body", 10.5, C.faint, tostring(totalBosses) .. " bosses  \194\183  " .. tostring(totalLoot) .. " drops  \194\183  " .. tostring(#quests) .. " quests")
+    local countFS = W.FS(header, "body", 10.5, C.faint, tostring(totalBosses) .. " bosses  \194\183  " .. tostring(totalLoot) .. " drops  \194\183  " .. tostring(questCount) .. " quests")
     countFS:SetPoint("TOPRIGHT", -18, -16)
     countFS:SetJustifyH("RIGHT")
+    local lockText = JournalLockoutText(pack, j)
+    if lockText then
+        local lf = W.FS(header, "bodySemi", 10, C.gold, lockText)
+        lf:SetPoint("TOPRIGHT", -18, -34)
+        lf:SetJustifyH("RIGHT")
+    end
     local tabs = {
-        { key = "overview", label = "Overview", w = 106 },
-        { key = "bosses", label = "Bosses & Drops", w = 154 },
-        { key = "quests", label = "Quests (" .. tostring(#quests) .. ")", w = 130 },
+        { key = "overview", label = "Overview", w = 98 },
+        { key = "bosses", label = "Bosses", w = 92 },
+        { key = "loot", label = "Loot (" .. tostring(totalLoot) .. ")", w = 112 },
+        { key = "quests", label = "Quests (" .. tostring(questCount) .. ")", w = 122 },
     }
     local tx = 18
     for _, t in ipairs(tabs) do
         local key = t.key
         local btn = W.Button(header, t.label, { primary = tab == key, height = 30, width = t.w, fontSize = 12, onClick = function()
             info.journal = { pack = pack.key, tab = key }
-            if WA.Options then WA.Options:ShowPage("boss-journal") end
+            JournalRefresh()
         end })
         btn:SetPoint("TOPLEFT", tx, -84)
         tx = tx + t.w + 8
     end
     y = y + 124 + 12
     if tab == "bosses" then
-        y = Info(page, y, tostring(#bosses) .. " boss and loot entries in journal order. Each card shows the boss note, boss tip, tracked HUD abilities and every listed drop. Hover an item for its tooltip.", width)
-        for _, jboss in ipairs(bosses) do y = RenderJournalBoss(page, y, width, pack, jboss) end
-        return y
+        return RenderJournalBossTab(page, y, width, pack, j, state)
+    elseif tab == "loot" then
+        return RenderJournalLootTab(page, y, width, pack, j, state)
     elseif tab == "quests" then
-        if #quests == 0 then
-            y = Info(page, y, "No quests are listed for this instance yet.", width)
-        else
-            y = Info(page, y, tostring(#quests) .. " quests for this instance, with pick-up and turn-in places, objectives, rewards and notes.", width)
-            for _, q in ipairs(quests) do y = RenderJournalQuest(page, y, width, pack, q) end
-        end
-        return y
+        return RenderJournalQuestsTab(page, y, width, pack, j, state)
     end
     return RenderJournalOverview(page, y, width, pack, j)
 end
@@ -1738,7 +2588,7 @@ local function RenderJournal(page, width)
     width = width or 800
     local J = WA.JournalData or {}
     local state = info.journal
-    if state and state.pack then
+    if type(state) == "table" and state.pack then
         local pack, j
         for _, p in ipairs(WA.RaidData and WA.RaidData.packs or {}) do
             if p.key == state.pack then pack = p; break end
@@ -1750,9 +2600,384 @@ local function RenderJournal(page, width)
     return RenderJournalHome(page, width)
 end
 
+-- Loot browser ----------------------------------------------------------------
+local function JournalTierSetTooltip(row, set)
+    if not row or not set then return end
+    row:EnableMouse(true)
+    row:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.ClearLines then GameTooltip:ClearLines() end
+        local col = JournalQualityColor(4)
+        GameTooltip:AddLine(tostring(set.name or "Tier set"), col[1], col[2], col[3], true)
+        GameTooltip:AddLine(tostring(set.class or "") .. "  \194\183  " .. tostring(set.role or ""), 0.62, 0.70, 0.80, true)
+        GameTooltip:AddLine("Set pieces", 0.95, 0.97, 1)
+        for _, p in ipairs(set.pieces or {}) do
+            local pc = JournalQualityColor(p[4])
+            GameTooltip:AddLine("  " .. tostring(p[2] or "Item") .. (p[3] and ("  \194\183  " .. tostring(p[3])) or ""), pc[1], pc[2], pc[3], true)
+        end
+        if #(set.crafted or {}) > 0 then
+            GameTooltip:AddLine("Crafted alternatives", 0.95, 0.97, 1)
+            for _, p in ipairs(set.crafted) do
+                local pc = JournalQualityColor(p[4])
+                GameTooltip:AddLine("  " .. tostring(p[2] or "Item") .. (p[3] and ("  \194\183  " .. tostring(p[3])) or ""), pc[1], pc[2], pc[3], true)
+            end
+        end
+        GameTooltip:AddLine("Click to view the set pieces.", 0.62, 0.70, 0.80, true)
+        GameTooltip:Show()
+    end)
+    row:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+end
+
+local function LootBrowserSetQuality(set, filter)
+    if filter == "all" then return true end
+    for _, p in ipairs(set.pieces or {}) do if JournalLootPasses(p, filter) then return true end end
+    for _, p in ipairs(set.crafted or {}) do if JournalLootPasses(p, filter) then return true end end
+    return false
+end
+
+local function LootBrowserSetHit(set, matches, query)
+    if query == "" then return true end
+    if matches(set.name) or matches(set.class) or matches(set.role) then return true end
+    for _, p in ipairs(set.pieces or {}) do if matches(p[2]) then return true end end
+    for _, p in ipairs(set.crafted or {}) do if matches(p[2]) then return true end end
+    return false
+end
+
+local function LootBrowserDrawItemRow(card, width, e, onClick)
+    local row = CreateFrame("Button", nil, card)
+    row:SetSize(width, 22)
+    row:EnableMouse(true)
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetTexture(M.white)
+    W.SetColor(bg, C.white, 0.0)
+    JournalItemIcon(row, e.row[1], 14)
+    local chanceText = e.chanceText or ""
+    local chanceW = 46
+    local sourceW = math.min(156, math.floor(width * 0.42))
+    local nameW = width - 22 - sourceW - chanceW - 6
+    local nameText = JournalFit(e.name or "Item", math.max(6, math.floor(nameW / 6.0)))
+    local fs = W.FS(row, "body", 11.5, JournalQualityColor(e.row[4]), nameText)
+    fs:SetPoint("LEFT", 20, 0)
+    fs:SetWidth(math.max(20, nameW))
+    fs:SetWordWrap(false)
+    row.label = fs
+    local src = W.FS(row, "body", 9.5, C.faint, JournalFit(e.source or "", math.max(8, math.floor(sourceW / 6.0))))
+    src:SetPoint("RIGHT", -(chanceW + 4), 0)
+    src:SetWidth(sourceW)
+    src:SetJustifyH("RIGHT")
+    if (e.chanceText or "") ~= "" then
+        local ch = W.FS(row, "bodySemi", 10, C.dim, e.chanceText)
+        ch:SetPoint("RIGHT", -2, 0)
+        ch:SetWidth(chanceW - 2)
+        ch:SetJustifyH("RIGHT")
+    end
+    row:SetScript("OnEnter", function() W.SetColor(bg, C.white, 0.07) end)
+    row:SetScript("OnLeave", function() W.SetColor(bg, C.white, 0.0) end)
+    JournalItemTooltip(row, e.row, e.bossName)
+    if onClick then
+        row:SetScript("OnClick", function() onClick() end)
+    end
+    return row
+end
+
+local function RenderLootBrowser(page, width)
+    local y = 2
+    local J = WA.JournalData or {}
+    local b = LootBrowserState()
+    local packs, totalLoot, uniqueItems = {}, 0, 0
+    local seen = {}
+    for _, pack in ipairs(WA.RaidData and WA.RaidData.packs or {}) do
+        local j = J[pack.key]
+        if j then
+            packs[#packs + 1] = pack
+            for _, boss in ipairs(j.bosses or {}) do
+                for _, row in ipairs(boss.loot or {}) do
+                    totalLoot = totalLoot + 1
+                    local id = row[1]
+                    if id and not seen[id] then seen[id] = true; uniqueItems = uniqueItems + 1 end
+                end
+            end
+        end
+    end
+    local tierSets = WA.JournalTierSets or {}
+    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, browse an instance source, or open a tier set to see its pieces.", width)
+    local searchCard = Card(page, y, 122, M.card, width)
+    local hint = W.FS(searchCard, "body", 12, C.faint, "Search items, bosses, instances or item IDs...")
+    local box = RenderJournalHomeSearch(searchCard, width, b, hint, LootBrowserRefresh)
+    local function commitDraft()
+        b.query = box:GetText() or ""
+        b.queryDraft = b.query
+    end
+    local fx = 18
+    local function filterButton(label, selected, w, onClick)
+        local btn = W.Button(searchCard, label, { primary = selected, height = 28, width = w, fontSize = 11.5, onClick = function()
+            commitDraft()
+            onClick()
+            LootBrowserRefresh()
+        end })
+        btn:SetPoint("TOPLEFT", fx, -50)
+        fx = fx + w + 6
+    end
+    filterButton("All", b.kind == "all", 56, function() b.kind = "all" end)
+    filterButton("Dungeons", b.kind == "dungeon", 86, function() b.kind = "dungeon" end)
+    filterButton("Raids", b.kind == "raid", 68, function() b.kind = "raid" end)
+    filterButton("Tier sets", b.kind == "tier", 88, function() b.kind = "tier" end)
+    fx = 18
+    local function qualityButton(label, key, w)
+        local btn = W.Button(searchCard, label, { primary = (b.quality == key) or (key == "all" and b.quality == "all"), height = 26, width = w, fontSize = 11, onClick = function()
+            commitDraft()
+            b.quality = key
+            b.setIndex = nil
+            LootBrowserRefresh()
+        end })
+        btn:SetPoint("TOPLEFT", fx, -84)
+        fx = fx + w + 6
+    end
+    qualityButton("All qualities", "all", 98)
+    qualityButton("Epic", "epic", 60)
+    qualityButton("Rare", "rare", 60)
+    qualityButton("Uncommon", "uncommon", 88)
+    qualityButton("Other", "other", 62)
+    y = y + 122 + 12
+
+    local query = tostring(b.query or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local qlow = query:lower()
+    local qnorm = JournalNorm(query)
+    local numeric = qlow:match("^%d+$") ~= nil
+    local function matches(text)
+        if type(text) ~= "string" or text == "" then return false end
+        if text:lower():find(qlow, 1, true) then return true end
+        if #qnorm >= 3 and JournalNorm(text):find(qnorm, 1, true) then return true end
+        return false
+    end
+
+    if b.kind == "tier" then
+        local list = {}
+        for si, set in ipairs(tierSets) do
+            if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query) then
+                list[#list + 1] = { set = set, index = si }
+            end
+        end
+        if #list == 0 then
+            y = Info(page, y, "No tier sets match this search or quality filter. Clear the filters or choose another quality.", width)
+        else
+            local rows = math.ceil(#list / 2)
+            local cardH = 36 + rows * 24 + 8
+            local card = Card(page, y, cardH, M.card, width)
+            local hd = W.FS(card, "bodySemi", 9.5, C.accent, "TIER SETS (" .. tostring(#list) .. ")")
+            hd:SetPoint("TOPLEFT", 18, -12)
+            local sub = W.FS(card, "body", 10.5, C.dim, "Click a set to view its pieces and crafted alternatives")
+            sub:SetPoint("TOPRIGHT", -18, -12)
+            sub:SetJustifyH("RIGHT")
+            local innerW = width - 36
+            local gap = 14
+            local colW = math.floor((innerW - gap) / 2)
+            for i, item in ipairs(list) do
+                local col, r
+                if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
+                local set = item.set
+                local label = tostring(set.name or "Tier set") .. "  \194\183  " .. tostring(set.class or "") .. "  \194\183  " .. tostring(set.role or "")
+                local row = JournalButtonRow(card, label, colW, {
+                    height = 22, size = 11, padLeft = 4, padRight = 4, color = C.gold,
+                    selected = (b.setIndex == item.index),
+                    onClick = function()
+                        local st = LootBrowserState()
+                        if st.setIndex == item.index then st.setIndex = nil else st.setIndex = item.index end
+                        LootBrowserRefresh()
+                    end,
+                })
+                row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 24))
+                JournalTierSetTooltip(row, set)
+            end
+            y = y + cardH + 10
+            local selected = b.setIndex and tierSets[b.setIndex] or nil
+            if selected then
+                local innerW = width - 36
+                local gap = 14
+                local colW = math.floor((innerW - gap) / 2)
+                local pieceCount = math.max(#(selected.pieces or {}), #(selected.crafted or {}))
+                local setH = 92 + pieceCount * 22 + 10
+                local setCard = Card(page, y, setH, M.cardSoft, width)
+                local kicker = W.FS(setCard, "bodySemi", 9.5, C.accent, "SET PIECES")
+                kicker:SetPoint("TOPLEFT", 18, -12)
+                local nm = W.FS(setCard, "displaySemi", 16, C.gold, selected.name or "Tier set")
+                nm:SetPoint("TOPLEFT", 18, -28)
+                local meta = W.FS(setCard, "bodySemi", 10.5, C.accent, tostring(selected.class or "") .. "  \194\183  " .. tostring(selected.role or ""))
+                meta:SetPoint("TOPLEFT", 18, -52)
+                local function pieceColumn(title, items, col)
+                    local x = 18 + col * (colW + gap)
+                    local h = W.FS(setCard, "bodySemi", 9.5, C.dim, title .. " (" .. tostring(#items) .. ")")
+                    h:SetPoint("TOPLEFT", x, -74)
+                    for i, item in ipairs(items) do
+                        local row = CreateFrame("Frame", nil, setCard)
+                        row:SetSize(colW, 20)
+                        row:SetPoint("TOPLEFT", x, -(92 + (i - 1) * 22))
+                        JournalItemIcon(row, item[1], 14)
+                        local text = tostring(item[2] or "Item") .. (item[3] and ("  \194\183  " .. tostring(item[3])) or "")
+                        local fs = W.FS(row, "body", 11.5, JournalQualityColor(item[4]), JournalFit(text, math.max(8, math.floor((colW - 22) / 6.0))))
+                        fs:SetPoint("LEFT", 20, 0)
+                        fs:SetWidth(colW - 20)
+                        fs:SetWordWrap(false)
+                        JournalItemTooltip(row, item)
+                    end
+                end
+                pieceColumn("Set pieces", selected.pieces or {}, 0)
+                pieceColumn("Crafted alternatives", selected.crafted or {}, 1)
+                y = y + setH + 10
+            end
+        end
+        return y
+    end
+
+    local activeSearch = query ~= "" or b.quality ~= "all"
+    if not activeSearch then
+        local list = {}
+        for _, pack in ipairs(packs) do
+            local j = J[pack.key]
+            if j and (b.kind == "all" or (b.kind == "raid" and j.kind == "raid") or (b.kind == "dungeon" and j.kind ~= "raid")) then
+                list[#list + 1] = { pack = pack, j = j }
+            end
+        end
+        table.sort(list, function(a, bb)
+            local ar, br = a.j.kind == "raid", bb.j.kind == "raid"
+            if ar ~= br then return ar end
+            return tostring(a.pack.name or "") < tostring(bb.pack.name or "")
+        end)
+        if #list == 0 then
+            return Info(page, y, "No instances match this filter.", width)
+        end
+        local rows = math.ceil(#list / 2)
+        local cardH = 36 + rows * 24 + 8
+        local card = Card(page, y, cardH, M.card, width)
+        local hd = W.FS(card, "bodySemi", 9.5, C.accent, "SOURCES (" .. tostring(#list) .. ")")
+        hd:SetPoint("TOPLEFT", 18, -12)
+        local sub = W.FS(card, "body", 10.5, C.dim, "Open an instance's loot list in the Boss Journal")
+        sub:SetPoint("TOPRIGHT", -18, -12)
+        sub:SetJustifyH("RIGHT")
+        local innerW = width - 36
+        local gap = 14
+        local colW = math.floor((innerW - gap) / 2)
+        for i, entry in ipairs(list) do
+            local col, r
+            if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
+            local pack, j = entry.pack, entry.j
+            local _, _, drops = JournalPackCounts(j)
+            local bits = { j.kind == "raid" and "Raid" or "Dungeon" }
+            if j.level then bits[#bits + 1] = "Level " .. tostring(j.level) end
+            bits[#bits + 1] = tostring(drops) .. " drops"
+            local label = tostring(pack.name or j.name or "Instance") .. "  \194\183  " .. table.concat(bits, "  \194\183  ")
+            local row = JournalButtonRow(card, label, colW, {
+                height = 22, size = 11, padLeft = 4, padRight = 4, color = C.text,
+                onClick = function() JournalOpen(pack.key, "loot") end,
+            })
+            row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 24))
+        end
+        y = y + cardH + 10
+        y = Info(page, y, "Type a name, boss, instance or item ID to search all sources. Quality filters build a list without text. Drop chances marked with ~ are estimates from community loot data.", width)
+        return y
+    end
+
+    local entries = {}
+    for _, pack in ipairs(packs) do
+        local j = J[pack.key]
+        if j and (b.kind == "all" or (b.kind == "raid" and j.kind == "raid") or (b.kind == "dungeon" and j.kind ~= "raid")) then
+            for bi, boss in ipairs(j.bosses or {}) do
+                local bossName = boss.name or "Boss"
+                local hitBoss = query ~= "" and (matches(bossName) or matches(pack.name) or matches(j.name))
+                for _, row in ipairs(boss.loot or {}) do
+                    if JournalLootPasses(row, b.quality) then
+                        local hit = false
+                        if query == "" then hit = true
+                        elseif hitBoss or matches(row[2]) or matches(pack.name) then hit = true
+                        elseif numeric and (tostring(row[1]) == qlow or tostring(row[1]):find(qlow, 1, true) ~= nil) then hit = true end
+                        if hit and #entries < 4500 then
+                            entries[#entries + 1] = {
+                                kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
+                                source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
+                                quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
+                                bossIndex = bi, bossName = bossName,
+                                chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if b.kind == "all" then
+        for si, set in ipairs(tierSets) do
+            if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query) then
+                entries[#entries + 1] = {
+                    kind = "tierset", name = set.name or "Tier set",
+                    source = "Tier set \194\183 " .. tostring(set.class or "") .. " \194\183 " .. tostring(set.role or ""),
+                    quality = 4, set = set, setIndex = si, chanceText = "Set",
+                }
+            end
+        end
+    end
+    table.sort(entries, function(a, bb)
+        if a.quality ~= bb.quality then return a.quality > bb.quality end
+        local an, bn = tostring(a.name or ""), tostring(bb.name or "")
+        if an ~= bn then return an < bn end
+        return tostring(a.source or "") < tostring(bb.source or "")
+    end)
+    local total = #entries
+    if total == 0 then
+        return Info(page, y, "No items or tier sets match \"" .. query .. "\". Try another word, quality or group filter.", width)
+    end
+    local showN = math.min(total, 160)
+    local rows = math.ceil(showN / 2)
+    local cardH = 38 + rows * 24 + 8
+    local card = Card(page, y, cardH, M.card, width)
+    local groupName = b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or "ALL GROUPS")
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  " .. groupName)
+    hd:SetPoint("TOPLEFT", 18, -12)
+    local subText = total > showN and ("Showing the first " .. tostring(showN)) or (b.quality == "all" and "Best quality first" or ("Quality: " .. JournalLootFilterName(b.quality)))
+    local sub = W.FS(card, "body", 10.5, C.dim, subText)
+    sub:SetPoint("TOPRIGHT", -18, -12)
+    sub:SetJustifyH("RIGHT")
+    local innerW = width - 36
+    local gap = 14
+    local colW = math.floor((innerW - gap) / 2)
+    for i = 1, showN do
+        local e = entries[i]
+        local col, r
+        if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
+        local row
+        if e.kind == "tierset" then
+            row = JournalButtonRow(card, e.name .. "  \194\183  " .. tostring(e.set.class or "") .. "  \194\183  " .. tostring(e.set.role or ""), colW, {
+                height = 22, size = 11, padLeft = 4, padRight = 4, color = C.gold,
+                onClick = function()
+                    local st = LootBrowserState()
+                    st.kind = "tier"; st.query = ""; st.queryDraft = ""; st.quality = "all"; st.setIndex = e.setIndex
+                    LootBrowserRefresh()
+                end,
+            })
+            JournalTierSetTooltip(row, e.set)
+        else
+            row = LootBrowserDrawItemRow(card, colW, e, function()
+                JournalOpen(e.packKey, "bosses", { boss = e.bossIndex })
+            end)
+        end
+        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(38 + r * 24))
+    end
+    y = y + cardH + 10
+    if total > showN then
+        y = Info(page, y, "Showing the first " .. tostring(showN) .. " of " .. tostring(total) .. " results. Add more text or pick a quality to narrow the list.", width)
+    else
+        y = Info(page, y, "Click an item to open its source boss in the Boss Journal. Click a tier set to view its pieces.", width)
+    end
+    return y
+end
+
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
     { key = "boss-journal", label = "Boss Journal", title = "Boss Journal", subtitle = "Journal tips and abilities for every boss.", icon = WA.Icons.sliders, render = RenderJournal },
+    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
 }
 
 WA.Host:RegisterModule(info)

@@ -575,7 +575,10 @@ function Options:EnsureSearchIndex()
             page:SetSize(CONTENT_W, 10)
             page:Hide()
             local savedJournal = WA.BossInfo and WA.BossInfo.journal
-            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil end
+            local savedJournalHome = WA.BossInfo and WA.BossInfo.journalHome
+            local savedLootBrowser = WA.BossInfo and WA.BossInfo.lootBrowser
+            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil; WA.BossInfo.journalHome = nil end
+            if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
             W._capture = lines
             local ok, err = pcall(function()
                 if key == "overview" then
@@ -589,7 +592,8 @@ function Options:EnsureSearchIndex()
                 end
             end)
             W._capture = nil
-            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = savedJournal end
+            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = savedJournal; WA.BossInfo.journalHome = savedJournalHome end
+            if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = savedLootBrowser end
             if not ok then
                 self.searchScanErrors = self.searchScanErrors or {}
                 self.searchScanErrors[#self.searchScanErrors + 1] = tostring(key) .. ": " .. tostring(err)
@@ -759,6 +763,7 @@ function Options:OpenSearchResult(target)
     if self.searchPlaceholder then SetRegionShown(self.searchPlaceholder, true) end
     self:HideSearchResults()
     if res.key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil end
+    if res.key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
     self:ShowPage(res.key, 0)
     return true
 end
