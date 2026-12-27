@@ -1151,7 +1151,7 @@ local function RenderSettings(page, width)
     y = Heading(page, y, "Placement", "Move the new groups", "Use edit mode to move the BOSS FRAMES and BOSS TIP groups. Enabled groups show a drag box. BOSS FRAMES starts at the left of the screen. BOSS TIP starts near the bottom center.", width)
     local placeCard = Card(page, y, 70, M.card, width)
     local editBtn = W.Button(placeCard, "Open edit mode", { height = 34, width = 160, icon = WA.Icons.edit, onClick = function()
-        if WA.SetEditMode then WA:SetEditMode(true) end
+        if WA.StartEditMode then WA:StartEditMode() elseif WA.SetEditMode then WA:SetEditMode(true) end
     end })
     editBtn:SetPoint("TOPLEFT", 18, -18)
     local resetBtn = W.Button(placeCard, "Reset positions", { height = 34, width = 160, icon = WA.Icons.reset, onClick = function()

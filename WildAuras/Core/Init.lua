@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.7.3"
+WA.version = "0.7.4"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -548,6 +548,24 @@ function WA:SetTest(on, silent)
     end
 end
 
+function WA:StartEditMode(pageKey)
+    local restore = pageKey
+    if restore == nil and self.Options and self.Options.IsOpen and self.Options:IsOpen() then
+        restore = self.Options.currentPage
+    end
+    self.editReturnPage = restore
+    self:SetEditMode(true)
+    if not self.editMode then self.editReturnPage = nil end
+end
+
+function WA:OpenSettingsFromEdit(pageKey)
+    self.editReturnPage = nil
+    if self.editMode then self:SetEditMode(false) end
+    if self.Options and self.Options.Open then
+        self.Options:Open(pageKey or "overview")
+    end
+end
+
 function WA:SetEditMode(on)
     on = on == true
     if on and InCombatLockdown and InCombatLockdown() then
@@ -559,6 +577,9 @@ function WA:SetEditMode(on)
         return
     end
     if self.editMode == on then return end
+    if on and self.editReturnPage == nil and self.Options and self.Options.IsOpen and self.Options:IsOpen() then
+        self.editReturnPage = self.Options.currentPage
+    end
     self.editMode = on
     if self.module and self.module.SetEditMode then self.module:SetEditMode(on) end
     if self.SAO and self.SAO.SetEditMode then self.SAO:SetEditMode(on) end
@@ -568,6 +589,13 @@ function WA:SetEditMode(on)
     end
     if self.Options and on and self.Options:IsOpen() then
         self.Options:Close()
+    end
+    if not on then
+        local restore = self.editReturnPage
+        self.editReturnPage = nil
+        if restore and self.Options and self.Options.Open then
+            self.Options:Open(restore)
+        end
     end
 end
 

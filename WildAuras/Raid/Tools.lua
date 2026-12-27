@@ -1197,7 +1197,9 @@ function tools:CreateRaidReminderFrame()
         icon:SetPoint("BOTTOMRIGHT", -6, 6)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         sf:Hide()
-        slots[i] = { frame = sf, glow = glow, icon = icon, shown = false }
+        local slot = { frame = sf, glow = glow, icon = icon, shown = false }
+        slots[i] = slot
+        if WA.Click then WA.Click:Register(slot, "raidReminder", { always = true }) end
     end
     f:Hide()
     self.reminderFrame, self.reminderSlots = f, slots
@@ -2454,20 +2456,39 @@ end
 
 function tools:UpdateRaidReminder(now)
     if not self.reminderFrame or not self.reminderSlots then return end
-    local icons = (WA.Reminders and WA.Reminders:Missing(now)) or {}
+    local items = (WA.Reminders and WA.Reminders.MissingEntries and WA.Reminders:MissingEntries(now)) or {}
     local slots = self.reminderSlots
-    local n = math.min(#icons, #slots)
+    local n = math.min(#items, #slots)
     local pulse = 0.55 + 0.45 * math.abs(math.sin((now or GetTime()) * 4))
+    local clickChanged = false
     for i = 1, #slots do
         local s = slots[i]
-        if i <= n then
-            s.icon:SetTexture(icons[i])
+        local item = i <= n and items[i] or nil
+        if item then
+            s.icon:SetTexture(item.icon)
             s.glow:SetVertexColor(0.96, 0.30, 0.30, pulse)
-            if not s.shown then s.frame:Show(); s.shown = true end
+            local spell = item.spell
+            local name = spell and (item.name or U.SpellName(spell)) or nil
+            if s.clickSpell ~= spell or s.clickName ~= name then
+                s.clickSpell, s.clickName = spell, name
+                clickChanged = true
+            end
+            s.tooltipTitle = name
+            s.tooltipDesc = name and ("Left Click: cast " .. tostring(name) .. ".") or nil
+            if not s.shown then
+                s.frame:Show()
+                s.shown = true
+                if WA.Click and WA.Click.UpdateSlotVisibility then WA.Click:UpdateSlotVisibility(s, true) end
+            end
         elseif s.shown then
-            s.frame:Hide(); s.shown = false
+            s.frame:Hide()
+            s.shown = false
+            s.clickSpell, s.clickName = nil, nil
+            s.tooltipTitle, s.tooltipDesc = nil, nil
+            if WA.Click and WA.Click.UpdateSlotVisibility then WA.Click:UpdateSlotVisibility(s, false) end
         end
     end
+    if clickChanged and WA.Click and WA.Click.Refresh then WA.Click:Refresh() end
     if n > 0 then
         if not self.raidReminderShown then
             self.raidReminderShown = true
@@ -2799,6 +2820,68 @@ function tools:SetHideSolo(on)
     Prof().hideSolo = on == true
     self.barShown = nil
     self:RefreshBar()
+end
+
+function tools:DisableGroup(key)
+    local p = Prof()
+    local now = GetTime()
+    if key == "raidTools" then
+        self:SetEnabled(false)
+    elseif key == "breakTimer" then
+        self:CancelBreak(false)
+        if self.breakFrame and self.breakShown then self.breakShown = false; self.breakFrame:Hide() end
+    elseif key == "readyCheck" then
+        self.rcActive = false
+        self.rcHideAt = nil
+        if self.readyFrame and self.readyShown then self.readyShown = false; self.readyFrame:Hide() end
+    elseif key == "raidNote" then
+        p.noteShow = false
+        self:ShowNote()
+    elseif key == "raidAssign" then
+        if self.assignFrame and self.assignShown then self.assignShown = false; self.assignFrame:Hide() end
+    elseif key == "raidReminder" then
+        p.packReminder = false
+        self:UpdateRaidReminder(now)
+    elseif key == "raidWarn" then
+        p.packWarn = false
+        self:UpdateRaidWarn(now)
+    elseif key == "raidCircle" then
+        p.packCircle = false
+        self:UpdateRaidCircle(now)
+    elseif key == "raidCast" then
+        p.packCast = false
+        self:UpdateCast(now)
+    elseif key == "raidPower" then
+        p.packPower = false
+        self:UpdatePower(now)
+    elseif key == "raidShield" then
+        p.packShield = false
+        self:UpdateShield(now)
+    elseif key == "raidBerserk" then
+        p.packBerserkBar = false
+        self:UpdateBerserkBar(now)
+    elseif key == "raidCooldowns" then
+        p.packCooldowns = false
+        self:UpdateCooldowns(now)
+    elseif key == "raidKick" then
+        p.packKick = false
+        self:UpdateKick()
+    elseif key == "raidRequests" then
+        p.packRequests = false
+        p.packTaunt = false
+        self.extraEndsAt = nil
+        if self.reqFrame and self.reqShown then self.reqShown = false; self.reqFrame:Hide() end
+    elseif key == "raidIcons" or key == "raidLargeIcons" or key == "raidCoTank" then
+        if key == "raidIcons" then p.packIcons = false
+        elseif key == "raidLargeIcons" then p.packLargeIcons = false
+        else p.packCoTank = false end
+        self._debuffAcc = 1
+        self:UpdateRaidDebuffs(now)
+    else
+        return false
+    end
+    WA.Anchors:SetGroupEnabled(key, false)
+    return true
 end
 
 function tools:StatusText()

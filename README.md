@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.7.3 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.3/WildAuras-0.7.3.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.3))
+> **[Download WildAuras 0.7.4 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.4/WildAuras-0.7.4.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.4))
 
-**Latest stable release: 0.7.3 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.7.4 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
@@ -10,7 +10,7 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 - **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards. Paladin blessings, seals and hands, Shaman totem bar, weapon imbues and active totem effects, Rogue poisons and spec-specific stance slots are included. Main bars filter by specialization for all 9 classes. Specialization is detected from talent points, so Demonology Warlocks get Soul Link on the Armor Bar even when the specialization API reports another spec. The Cooldown Bar includes the active racial abilities for every race, including class-specific Priest racial spells and both Skyborne races. Long bar names are cut with an ellipsis, and Pet Info text fits left of the pet action buttons.
 - **Click-to-cast:** Click the HUD buttons to cast. Main, cooldown, stance, ranged and Shaman totem bars cast spells. Item icons use consumables. Pet Info has Attack, Follow, Stay and Passive pet action buttons. Turn click-to-cast on or off in the window or on the minimap button.
-- **Raid Reminder:** Red reminder icons for missing class buffs, stances and tracked self buffs, for all 9 classes and your current specialization. It covers Hunter aspects and Hunter's Mark, Paladin auras and Protection Righteous Fury, Warrior stances, Rogue poisons, Priest buffs and Shadowform, Shaman shields and weapon imbues, Mage armors and Arcane Intellect, Warlock armors and Demonology Soul Link, and Druid Mark of the Wild. Raid Reminder is set to **Anywhere** by default; old profiles move to Anywhere once, and you can still pick Anywhere, In combat, Dungeons & raids, or Combat or boss. The Raid Reminder page lists every built-in reminder spell and ability for your class and spec, plus your tracked self buffs by name or spell ID, such as Thorns on a bear druid.
+- **Raid Reminder:** Red reminder icons for missing class buffs, stances and tracked self buffs, for all 9 classes and your current specialization. It covers Hunter aspects and Hunter's Mark, Paladin auras and Protection Righteous Fury, Warrior stances, Rogue poisons, Priest buffs and Shadowform, Shaman shields and weapon imbues, Mage armors and Arcane Intellect, Warlock armors and Demonology Soul Link, and Druid Mark of the Wild. Raid Reminder is set to **Anywhere** by default; old profiles move to Anywhere once, and you can still pick Anywhere, In combat, Dungeons & raids, or Combat or boss. The Raid Reminder page lists every built-in reminder spell and ability for your class and spec, plus your tracked self buffs by name or spell ID, such as Thorns on a bear druid. Click a reminder icon to cast the missing buff or ability; this works even when click-to-cast is off.
 - **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker with automatic announce for your long cooldowns, kick rotation with automatic advance on interrupts, buff requests (Innervate, Power Infusion, Mana Tide, Soulstone, Rebirth, Blessing of Protection, Blessing of Freedom) with replies and sounds, taunt alerts and target swap warnings. Open the Raid Tools menu and use the Extras buttons.
 - **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
@@ -19,15 +19,15 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 - **Settings import and export:** export your character settings as a WAS1 code and import a code to Character, Spec, Class or Account scope. Spec, class and account imports also become the starting settings for new characters. Invalid or damaged codes are rejected, and import needs two clicks to confirm. The Profiles page also has **Export layout**, which creates a WAL1 layout-only code with anchors, HUD scale, bar direction, group visibility, vertical bars, swing options and style, bar text and resource bar parts. Paste a WAL1 code and press Import settings twice to apply that layout to every character and to new characters of any class, without changing class bars, click options, raid settings or tools.
 - **Buffs & Procs extras:** Watch any buff on you or debuff on your target by name or spell ID. Hide single auras by name or spell ID without hiding a whole category.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
-- **Edit mode:** Move every group and snap it to a grid. Sounds are muted in edit mode. Test mode shows sample icons for every group.
+- **Edit mode:** Move every group and snap it to a grid. Hover a group to see the controls: hold left click to move, Shift + Left Click opens that module's settings page and exits edit mode, and Shift + Right Click disables the module on the spot without opening settings. Done returns to the settings page where edit mode started. Sounds are muted in edit mode. Test mode shows sample icons for every group.
 - **Minimap button:** Left click opens settings, right click turns click-to-cast on or off. Hold the left mouse button and drag it around the minimap ring. The minimap buttons group of EllesmereUI also picks it up. You can also open WildAuras from the add-on list at the minimap.
 
 ## Downloads
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.7.3](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.3/WildAuras-0.7.3.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.3)
+- [WildAuras 0.7.4](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.4/WildAuras-0.7.4.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.4)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -58,6 +58,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.7.4
+
+- Edit mode Done now reopens the settings page where you clicked Edit layout or Enter edit mode. Home, Class HUD, Layout & Anchors and Boss Info entry buttons all remember their page.
+- Edit mode hover tooltips now list all controls: Hold Left Click to move, Shift + Left Click to open settings for that module, and Shift + Right Click to disable that module.
+- Shift + Left Click on a module box exits edit mode and opens its settings page: class groups open Layout & Anchors, Spell Activation Overlay opens Class HUD, Boss Frames and Boss Tip open Boss Info, Raid Timers, Alerts, Prewarns and Pull Timer open Raid & Dungeon, Raid Tools groups open Raid Tools, Raid Reminder opens Raid Reminder, and the extra bars open Raid Extras.
+- Shift + Right Click disables the module on the spot without opening settings. Class groups, raid groups, boss frames, raid tools and the Spell Activation Overlay turn off through their normal saved switches. On-demand boxes such as Break Timer, Ready Check and Assignments hide until they are used again. Edit mode stays open so you can disable more modules.
+- Raid Reminder icons are now clickable. Hover shows the missing buff or ability and Left Click casts it through a secure button, even when click-to-cast is off. Click buttons hide in edit mode and while the settings window is open.
+- Lua 5.1 syntax check, mock test suite and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 0.7.3
 

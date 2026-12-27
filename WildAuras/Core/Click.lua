@@ -14,32 +14,34 @@ local function StateDriver(btn, value)
     end
 end
 
-function Click:Register(slot, groupKey)
+function Click:Register(slot, groupKey, opts)
     local entry = {
         slot = slot,
         group = groupKey,
         slotVisible = slot.shown ~= false,
         kind = nil,
         value = nil,
+        always = opts and opts.always == true,
     }
     self.entries[#self.entries + 1] = entry
     slot.clickEntry = entry
     return entry
 end
 
-function Click:CanUse()
-    if not WA:ClickEnabled() then return false end
+function Click:CanUse(entry)
     if WA:IsEditMode() then return false end
     if WA.Options and WA.Options:IsOpen() then return false end
+    if entry and entry.always then return true end
+    if not WA:ClickEnabled() then return false end
     return true
 end
 
 local DEFAULT_CLICK_GROUPS = { main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true }
 
 function Click:GetDesired(entry)
-    if not self:CanUse() then return nil end
+    if not self:CanUse(entry) then return nil end
     local clickCfg = WA.profile and WA.profile.click
-    if clickCfg then
+    if clickCfg and not entry.always then
         local on = clickCfg[entry.group]
         if on == nil then on = DEFAULT_CLICK_GROUPS[entry.group] == true end
         if not on then return nil end

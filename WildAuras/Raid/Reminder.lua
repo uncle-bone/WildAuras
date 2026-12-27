@@ -330,7 +330,7 @@ function reminders:SampleIcon(classToken, spec)
     return M.hunter
 end
 
-function reminders:Missing(now)
+function reminders:MissingEntries(now)
     local out, seen = {}, {}
     if not self:ShouldShow() then return out end
     local p = Prof()
@@ -340,12 +340,12 @@ function reminders:Missing(now)
         local ok, v = pcall(WA.module.SpecIndex, WA.module)
         if ok and type(v) == "number" and v >= 1 then spec = v end
     end
-    local function Add(icon, key)
+    local function Add(icon, key, name, spell)
         if not icon then return end
         key = key or icon
         if seen[key] then return end
         seen[key] = true
-        out[#out + 1] = icon
+        out[#out + 1] = { icon = icon, key = key, name = name, spell = spell }
     end
     for _, rule in ipairs((classToken and RULES[classToken]) or {}) do
         if rule.kind == "any" then
@@ -357,35 +357,43 @@ function reminders:Missing(now)
             end
             if not active then
                 local def = PickDef(rule, spec)
-                if def then Add(IconFor(def), def.name) end
+                if def then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1]) end
             end
         elseif rule.kind == "stance" then
             local def = PickDef(rule, spec)
-            if def and not DefActive(def) then Add(IconFor(def), def.name) end
+            if def and not DefActive(def) then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1]) end
         elseif rule.kind == "all" then
             if rule.specs == nil or rule.specs[spec] then
                 for _, def in ipairs(rule.defs or {}) do
                     if (def.specs == nil or def.specs[spec]) and DefKnown(def) and not DefActive(def) then
-                        Add(IconFor(def), def.name)
+                        Add(IconFor(def), def.name, def.name, def.spells and def.spells[1])
                     end
                 end
             end
         elseif rule.kind == "mark" then
             if U.HasTarget() and U.IsSpellKnown(14325, { "Hunter's Mark" }) and not HasAuraName("target", "HARMFUL", "hunter's mark") then
-                Add(U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, "hunter's mark")
+                Add(U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, "hunter's mark", "Hunter's Mark", 14325)
             end
         end
     end
     for _, e in ipairs((p and p.trackedBuffs) or {}) do
         if not self:TrackedActive(e) then
             local icon = (e.id and U.SpellTexture(e.id)) or M.hunter
-            Add(icon, "track:" .. tostring(e.id or e.name))
+            local nm = type(e.name) == "string" and e.name ~= "" and e.name or (e.id and U.SpellName(e.id)) or nil
+            Add(icon, "track:" .. tostring(e.id or e.name), nm, e.id)
         end
     end
     if #out == 0 and self:IsTesting() then
-        Add(self:SampleIcon(classToken, spec), "sample")
+        Add(self:SampleIcon(classToken, spec), "sample", nil, nil)
     end
     return out
+end
+
+function reminders:Missing(now)
+    local entries = self:MissingEntries(now)
+    local icons = {}
+    for i = 1, #entries do icons[i] = entries[i].icon end
+    return icons
 end
 
 local SPEC_LABELS = {

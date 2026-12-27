@@ -8,8 +8,62 @@ WA.Anchors = A
 
 local SNAP_STEP = 32
 local ACCENT = { 0.310, 0.706, 1.000 }
+local GROUP_PAGES = {
+    main = "class-layout", cooldown = "class-layout", aspects = "class-layout", totems = "class-layout",
+    consumables = "class-layout", ranged = "class-layout", melee = "class-layout", resource = "class-layout",
+    cast = "class-layout", targetcast = "class-layout", pet = "class-layout", buffs = "class-layout",
+    procglow = "class-overview", saowidget = "class-overview",
+    bossFrames = "boss-info", bossTip = "boss-info",
+    raidTimers = "raid-packs", raidAlerts = "raid-packs", raidPrewarns = "raid-packs", pullTimer = "raid-packs",
+    raidTools = "raid-tools", breakTimer = "raid-tools", readyCheck = "raid-tools", raidNote = "raid-tools", raidAssign = "raid-tools",
+    raidReminder = "raid-reminder",
+    raidCast = "raid-extras", raidPower = "raid-extras", raidShield = "raid-extras", raidBerserk = "raid-extras",
+    raidWarn = "raid-extras", raidCircle = "raid-extras", raidIcons = "raid-extras", raidLargeIcons = "raid-extras",
+    raidCoTank = "raid-extras", raidCooldowns = "raid-extras", raidKick = "raid-extras", raidRequests = "raid-extras",
+}
+
 function A:Snap(value)
     return math.floor(value / SNAP_STEP + 0.5) * SNAP_STEP
+end
+
+function A:SettingsPageFor(key)
+    return GROUP_PAGES[key] or "overview"
+end
+
+function A:DisableGroup(key)
+    local handled = false
+    local tools = WA.RaidTools
+    if tools and tools.DisableGroup and tools:DisableGroup(key) then
+        handled = true
+    elseif (key == "bossFrames" or key == "bossTip") and WA.BossInfo and WA.BossInfo.SetOption then
+        WA.BossInfo:SetOption(key == "bossFrames" and "frames" or "tip", false)
+        handled = true
+    elseif key == "pullTimer" and WA.PullTimer then
+        if WA.PullTimer.Cancel then WA.PullTimer:Cancel() end
+        handled = true
+    elseif (key == "raidTimers" or key == "raidAlerts" or key == "raidPrewarns") and WA.Raid then
+        if key == "raidTimers" and WA.Raid.SetTimersOn then WA.Raid:SetTimersOn(false); handled = true
+        elseif key == "raidAlerts" and WA.Raid.SetAlertsOn then WA.Raid:SetAlertsOn(false); handled = true
+        elseif key == "raidPrewarns" and WA.Raid.SetPrewarnsOn then WA.Raid:SetPrewarnsOn(false); handled = true
+        end
+    end
+    local classKey = key == "saowidget" and "procglow" or key
+    if not handled then
+        local mod = WA.module
+        if mod and mod.SetGroupEnabled and (classKey == "procglow" or (mod.groups and mod.groups[classKey])) then
+            mod:SetGroupEnabled(classKey, false)
+            handled = true
+        end
+    end
+    if not handled then
+        if WA.profile then
+            WA.profile.groups = WA.profile.groups or {}
+            WA.profile.groups[classKey] = false
+        end
+        self:SetGroupEnabled(key, false)
+    end
+    self:SetGroupEnabled(key, false)
+    return handled
 end
 
 local function EnsureHud()
@@ -70,7 +124,22 @@ function A:RegisterGroup(key, frame, label)
     self.order[#self.order + 1] = key
 
     edit:SetScript("OnMouseDown", function(_, button)
-        if button ~= "LeftButton" or not WA:IsEditMode() then return end
+        if not WA:IsEditMode() then return end
+        local shift = IsShiftKeyDown and IsShiftKeyDown()
+        if shift and button == "LeftButton" then
+            edit._drag = nil
+            edit:SetScript("OnUpdate", nil)
+            if GameTooltip then GameTooltip:Hide() end
+            WA:OpenSettingsFromEdit(self:SettingsPageFor(key))
+            return
+        elseif shift and button == "RightButton" then
+            edit._drag = nil
+            edit:SetScript("OnUpdate", nil)
+            if GameTooltip then GameTooltip:Hide() end
+            self:DisableGroup(key)
+            return
+        end
+        if button ~= "LeftButton" then return end
         local px, py = GetCursorPosition()
         local anchor = WA.profile.anchors[key]
         edit._drag = { px = px, py = py, x = anchor.x, y = anchor.y, moved = false }
@@ -108,7 +177,9 @@ function A:RegisterGroup(key, frame, label)
         if GameTooltip then
             GameTooltip:SetOwner(edit, "ANCHOR_TOP")
             GameTooltip:AddLine(grp.label, 0.95, 0.97, 1, true)
-            GameTooltip:AddLine("Drag to move this module. It snaps to the 32 px grid. Positions are saved per character.", 0.62, 0.70, 0.80, true)
+            GameTooltip:AddLine("Hold Left Click to move this module. It snaps to the 32 px grid. Positions are saved per character.", 0.62, 0.70, 0.80, true)
+            GameTooltip:AddLine("Shift + Left Click: open settings for this module.", 0.62, 0.70, 0.80, true)
+            GameTooltip:AddLine("Shift + Right Click: disable this module.", 0.62, 0.70, 0.80, true)
             GameTooltip:Show()
         end
     end)
@@ -217,6 +288,7 @@ function A:EnsureBanner()
     done:SetPoint("RIGHT", -10, 0)
     b:Hide()
     self.banner = b
+    self.doneButton = done
     return b
 end
 
