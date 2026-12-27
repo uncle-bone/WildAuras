@@ -1,16 +1,16 @@
 # WildAuras
 
-> **[Download WildAuras 0.7.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.2/WildAuras-0.7.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.2))
+> **[Download WildAuras 0.7.3 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.3/WildAuras-0.7.3.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.3))
 
-**Latest stable release: 0.7.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.7.3 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
 ## Features
 
-- **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards. Paladin blessings, seals and hands, Shaman totem bar, weapon imbues and active totem effects, Rogue poisons and spec-specific stance slots are included. Main bars filter by specialization for all 9 classes.
+- **All 9 class packs:** Main Bar, Cooldown Bar, Stances / Forms / Auras Bar, Items & Consumables, Ranged Swing Bar, Melee Swing Timers, Mana & Health Bar, Buffs & Procs, Pet Info, Cast Bar and Target Cast Bar. Only the spells you know show. Icons appear and collapse live. Class resource extras show Rogue and Druid combo points and Warlock soul shards. Paladin blessings, seals and hands, Shaman totem bar, weapon imbues and active totem effects, Rogue poisons and spec-specific stance slots are included. Main bars filter by specialization for all 9 classes. Specialization is detected from talent points, so Demonology Warlocks get Soul Link on the Armor Bar even when the specialization API reports another spec. The Cooldown Bar includes the active racial abilities for every race, including class-specific Priest racial spells and both Skyborne races. Long bar names are cut with an ellipsis, and Pet Info text fits left of the pet action buttons.
 - **Click-to-cast:** Click the HUD buttons to cast. Main, cooldown, stance, ranged and Shaman totem bars cast spells. Item icons use consumables. Pet Info has Attack, Follow, Stay and Passive pet action buttons. Turn click-to-cast on or off in the window or on the minimap button.
-- **Raid Reminder:** Red reminder icons for missing class buffs, stances and tracked self buffs, for all 9 classes and your current specialization. It covers Hunter aspects and Hunter's Mark, Paladin auras and Protection Righteous Fury, Warrior stances, Rogue poisons, Priest buffs and Shadowform, Shaman shields and weapon imbues, Mage armors and Arcane Intellect, Warlock armors and Demonology Soul Link, and Druid Mark of the Wild. Pick where icons show: Anywhere, In combat, Dungeons & raids, or Combat or boss (old behaviour). Add your own tracked self buffs by name or spell ID, such as Thorns on a bear druid. New Raid Reminder page in the window.
+- **Raid Reminder:** Red reminder icons for missing class buffs, stances and tracked self buffs, for all 9 classes and your current specialization. It covers Hunter aspects and Hunter's Mark, Paladin auras and Protection Righteous Fury, Warrior stances, Rogue poisons, Priest buffs and Shadowform, Shaman shields and weapon imbues, Mage armors and Arcane Intellect, Warlock armors and Demonology Soul Link, and Druid Mark of the Wild. Raid Reminder is set to **Anywhere** by default; old profiles move to Anywhere once, and you can still pick Anywhere, In combat, Dungeons & raids, or Combat or boss. The Raid Reminder page lists every built-in reminder spell and ability for your class and spec, plus your tracked self buffs by name or spell ID, such as Thorns on a bear druid.
 - **Raid bar and tools:** Pull timer, break timer, ready check, raid note, assignments, raid warnings, world marks and target marks, raid cast bar, raid power and shield bars, cooldown tank frame and boss berserk bar. Raid extras include a cooldown tracker with automatic announce for your long cooldowns, kick rotation with automatic advance on interrupts, buff requests (Innervate, Power Infusion, Mana Tide, Soulstone, Rebirth, Blessing of Protection, Blessing of Freedom) with replies and sounds, taunt alerts and target swap warnings. Open the Raid Tools menu and use the Extras buttons.
 - **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
@@ -26,8 +26,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.7.2](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.2/WildAuras-0.7.2.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.2)
+- [WildAuras 0.7.3](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.3/WildAuras-0.7.3.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.3)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -58,6 +58,16 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.7.3
+
+- Fixed spec recognition. The addon now reads talent points from the talent tabs before it trusts the specialization API, with a talent-info fallback, then the API, then the known-spell fallback. A Warlock with 5/28/0 points now shows as Demonology, not Affliction.
+- Fixed Warlock Soul Link on the Armor Bar: the slot now includes the learnable spell 19028 and the buff 25228, and it shows for Demonology. Soul Fire and Howl of Terror are now shown for all Warlock specs, and Shadow Bolt and Searing Pain are on the Warlock main bar. Removed the wrong Elemental gate from Shaman Nature's Swiftness.
+- Added racial cooldown icons for all races: Human, Dwarf, Night Elf, Gnome, Orc, Undead, Tauren, Troll, High Order Skyborne and Windshaper Skyborne, including class-specific Priest racial spells. Unknown racial spells stay hidden.
+- Raid Reminder now defaults to Anywhere. Old profiles that used the old default move to Anywhere once, and later scope choices are kept.
+- The Raid Reminder page now lists every built-in reminder spell and ability for your class and spec, including Demon Armor, Demon Skin and Soul Link for Demonology, with the rule for each. Tracked self buffs remain listed with their status.
+- Fixed unreadable bar text. Added text fitting with an ellipsis and explicit text widths for Pet Info, Cast Bar, Target Cast Bar, Health & Mana Bar, Swing Timers, Boss Cast Bar, Raid Power and Shield bars, Raid Cooldown rows, Kick bar, Break timer, Boss warning and Raid Requests. Pet Info text no longer runs under the pet action buttons, and long target cast names no longer overlap the timer.
+- Lua 5.1 syntax check, mock test suite and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 0.7.2
 

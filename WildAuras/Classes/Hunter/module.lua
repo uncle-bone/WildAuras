@@ -104,7 +104,6 @@ local MAIN_SPEC_GATES = {
         ["Chain Lightning"] = { [1] = true }, ["Elemental Mastery"] = { [1] = true },
         ["Stormstrike"] = { [2] = true }, ["Fire Nova"] = { [2] = true }, ["Rage of the Farseer"] = { [2] = true },
         ["Riptide"] = { [3] = true }, ["Mana Tide Totem"] = { [3] = true },
-        ["Nature's Swiftness"] = { [1] = true, [3] = true },
     },
     MAGE = {
         ["Arcane Blast"] = { [1] = true }, ["Arcane Wrath"] = { [1] = true }, ["Arcane Power"] = { [1] = true }, ["Presence of Mind"] = { [1] = true },
@@ -112,8 +111,8 @@ local MAIN_SPEC_GATES = {
         ["Frostbolt"] = { [3] = true }, ["Ice Lance"] = { [3] = true }, ["Cone of Cold"] = { [3] = true }, ["Ice Barrier"] = { [3] = true },
     },
     WARLOCK = {
-        ["Siphon Life [Affi]"] = { [1] = true }, ["Howl of Terror [Affi]"] = { [1] = true },
-        ["Conflagrate [Destro]"] = { [3] = true }, ["Shadowburn [Destro]"] = { [3] = true }, ["6. Soul Fire"] = { [3] = true },
+        ["Siphon Life [Affi]"] = { [1] = true },
+        ["Conflagrate [Destro]"] = { [3] = true }, ["Shadowburn [Destro]"] = { [3] = true },
     },
     DRUID = {
         ["Wrath"] = { [1] = true }, ["Starfire"] = { [1] = true }, ["Insect Swarm"] = { [1] = true }, ["Hurricane"] = { [1] = true },
@@ -124,6 +123,90 @@ local MAIN_SPEC_GATES = {
         ["Healing Touch"] = { [3] = true }, ["Swiftmend"] = { [3] = true }, ["Tranquility"] = { [3] = true },
     },
 }
+-- Racial active abilities for the cooldown bar. The list follows the Forever client
+-- spell families, including class-specific Priest racial spells and both Skyborne races.
+-- Unknown spells (wrong race or class) are hidden by the normal known-spell check.
+local RACIAL_DEFS = {
+    HUMAN = {
+        { name = "Will to Survive", spells = { 1259718 }, lookup = { "Will to Survive" } },
+        { name = "Perception", spells = { 20600 }, lookup = { "Perception" } },
+        { name = "Feedback", spells = { 19275, 19274, 19273, 19271, 13896 }, lookup = { "Feedback" }, classes = { PRIEST = true } },
+        { name = "Divine Grace", spells = { 1277378, 1277377, 1277376, 1277374, 1277372, 1277371, 1277370 }, lookup = { "Divine Grace" }, classes = { PRIEST = true } },
+    },
+    DWARF = {
+        { name = "Stoneform", spells = { 20594 }, lookup = { "Stoneform" } },
+        { name = "Find Treasure", spells = { 2481 }, lookup = { "Find Treasure" } },
+        { name = "Desperate Prayer", spells = { 19243, 19242, 19241, 19240, 19238, 19236, 13908 }, lookup = { "Desperate Prayer" }, classes = { PRIEST = true } },
+        { name = "Chastise", spells = { 1277335, 1277334, 1277333, 1277332, 1277331 }, lookup = { "Chastise" }, classes = { PRIEST = true } },
+    },
+    NIGHTELF = {
+        { name = "Elune's Light", spells = { 1259799 }, lookup = { "Elune's Light" } },
+        { name = "Shadowmeld", spells = { 20580 }, lookup = { "Shadowmeld" } },
+        { name = "Starshards", spells = { 19305, 19304, 19303, 19302, 19299, 19296, 10797 }, lookup = { "Starshards" }, classes = { PRIEST = true } },
+        { name = "Elune's Grace", spells = { 2651, 19293 }, lookup = { "Elune's Grace" }, classes = { PRIEST = true } },
+    },
+    GNOME = {
+        { name = "Escape Artist", spells = { 20589 }, lookup = { "Escape Artist" } },
+        { name = "Eureka!", spells = { 1259812, 1259813, 1259817, 1259821, 1259823 }, lookup = { "Eureka!" } },
+        { name = "Confounding Flash", spells = { 1277455 }, lookup = { "Confounding Flash" }, classes = { PRIEST = true } },
+        { name = "Contingency Plan", spells = { 1277640, 1277639, 1277638, 1277634, 1277462 }, lookup = { "Contingency Plan" }, classes = { PRIEST = true } },
+    },
+    ORC = {
+        { name = "Blood Fury", spells = { 20572 }, lookup = { "Blood Fury" } },
+        { name = "Shatter Curse", spells = { 1299026 }, lookup = { "Shatter Curse" } },
+    },
+    SCOURGE = {
+        { name = "Will of the Forsaken", spells = { 7744 }, lookup = { "Will of the Forsaken" } },
+        { name = "Cannibalize", spells = { 20577 }, lookup = { "Cannibalize" } },
+        { name = "Touch of Weakness", spells = { 19266, 19265, 19264, 19262, 19261, 2652 }, lookup = { "Touch of Weakness" }, classes = { PRIEST = true } },
+        { name = "Dark Sacrifice", spells = { 1277328, 1277327, 1277326, 1277325, 1277324 }, lookup = { "Dark Sacrifice" }, classes = { PRIEST = true } },
+    },
+    TAUREN = {
+        { name = "War Stomp", spells = { 20549 }, lookup = { "War Stomp" } },
+        { name = "Cultivation", spells = { 1312643, 20552 }, lookup = { "Cultivation" } },
+    },
+    TROLL = {
+        { name = "Berserking", spells = { 20554 }, lookup = { "Berserking" } },
+        { name = "Rapid Regeneration", spells = { 1260270 }, lookup = { "Rapid Regeneration" } },
+        { name = "Hex of Weakness", spells = { 19285, 19284, 19283, 19282, 19281, 9035 }, lookup = { "Hex of Weakness" }, classes = { PRIEST = true } },
+        { name = "Shadowguard", spells = { 19312, 19311, 19310, 19309, 19308, 18137 }, lookup = { "Shadowguard" }, classes = { PRIEST = true } },
+    },
+    SKYBORNE_HIGHORDER = {
+        { name = "Walk on Air", spells = { 1259416 }, lookup = { "Walk on Air" } },
+        { name = "Read Leyline", spells = { 1259705 }, lookup = { "Read Leyline" } },
+    },
+    SKYBORNE_WINDSHAPER = {
+        { name = "Walk on Air", spells = { 1259416 }, lookup = { "Walk on Air" } },
+        { name = "Skysight", spells = { 1259686 }, lookup = { "Skysight" } },
+    },
+    SKYBORNE = {
+        { name = "Walk on Air", spells = { 1259416 }, lookup = { "Walk on Air" } },
+        { name = "Read Leyline", spells = { 1259705 }, lookup = { "Read Leyline" } },
+        { name = "Skysight", spells = { 1259686 }, lookup = { "Skysight" } },
+    },
+}
+local RACE_ALIASES = {
+    HUMAN = "HUMAN", DWARF = "DWARF", NIGHTELF = "NIGHTELF", GNOME = "GNOME", ORC = "ORC",
+    SCOURGE = "SCOURGE", UNDEAD = "SCOURGE", TAUREN = "TAUREN", TROLL = "TROLL",
+    SKYBORNE = "SKYBORNE", SKYBORNEHIGHORDER = "SKYBORNE_HIGHORDER", SKYBORNEWINDSHAPER = "SKYBORNE_WINDSHAPER",
+    HIGHORDER = "SKYBORNE_HIGHORDER", WINDSHAPER = "SKYBORNE_WINDSHAPER",
+}
+local function CurrentRaceToken()
+    if not UnitRace then return nil end
+    local ok, _, token, raceID = pcall(UnitRace, "player")
+    if not ok or type(token) ~= "string" then return nil end
+    local key = token:upper():gsub("[^A-Z]", "")
+    if key == "SKYBORNE" then
+        local id = tonumber(raceID)
+        if id == 95 then return "SKYBORNE_HIGHORDER" end
+        if id == 96 then return "SKYBORNE_WINDSHAPER" end
+        return "SKYBORNE"
+    end
+    local mapped = RACE_ALIASES[key]
+    if mapped == "SKYBORNE" then return "SKYBORNE" end
+    return mapped
+end
+
 local SWING_W = 240
 local SWING_QUEUE_IDS = {
     heroic = { [78] = true, [284] = true, [285] = true, [1608] = true, [11564] = true, [11565] = true, [11566] = true, [11567] = true, [25286] = true, [29707] = true, [30324] = true },
@@ -235,7 +318,7 @@ local STANCE_DEFS = {
     WARLOCK = { label = "Armor Bar", desc = "Warlock armor spells such as Demon Armor and Demon Skin. The active armor glows gold.", defs = {
         { name = "Demon Skin", spells = { 687, 696 }, lookup = { "Demon Skin" } },
         { name = "Demon Armor", spells = { 706, 1086, 11733, 11734, 11735 }, lookup = { "Demon Armor" } },
-        { name = "Soul Link", spells = { 25228 }, lookup = { "Soul Link" }, specs = { [2] = true } },
+        { name = "Soul Link", spells = { 19028, 25228 }, lookup = { "Soul Link" }, specs = { [2] = true } },
     } },
     WARRIOR = { label = "Stances Bar", desc = "Warrior stances. The active stance glows gold.", defs = {
         { name = "Battle Stance", spells = { 2457 }, lookup = { "Battle Stance" } },
@@ -394,53 +477,122 @@ local function PlayerKnowsSpell(id)
     return known == true
 end
 
-local function CurrentSpecIndex()
-    if GetSpecialization then
-        local ok, index = pcall(GetSpecialization)
-        if ok and type(index) == "number" and index >= 1 then return index end
-    end
-    local sigs = SPEC_SIGNATURES[module.classToken]
-    if sigs then
-        for idx, list in ipairs(sigs) do
-            for _, sid in ipairs(list) do
-                if PlayerKnowsSpell(sid) then return idx end
+-- Some Forever clients return a wrong specialization index. Talent points spent in
+-- each tab are the reliable source, so check them before GetSpecialization.
+local function TalentTabSpec(classToken)
+    local names = SPEC_NAMES_BY_CLASS[classToken] or SPEC_NAMES
+    if GetTalentTabInfo and GetNumTalentTabs then
+        local okN, count = pcall(GetNumTalentTabs)
+        count = okN and tonumber(count) or nil
+        if count and count > 0 then
+            local group
+            if GetActiveTalentGroup then
+                local okG, g = pcall(GetActiveTalentGroup)
+                if okG and tonumber(g) then group = tonumber(g) end
+            end
+            local bestIndex, bestPoints, bestName, total = nil, 0, nil, 0
+            for i = 1, count do
+                local ok, a, b, c = pcall(GetTalentTabInfo, i, false, false, group)
+                if ok then
+                    local nm, pts
+                    if type(a) == "table" then
+                        nm = type(a.name) == "string" and a.name or nil
+                        pts = tonumber(a.pointsSpent)
+                    else
+                        nm = type(a) == "string" and a or nil
+                        pts = tonumber(c)
+                        if pts == nil then pts = tonumber(b) end
+                    end
+                    if pts and pts >= 0 then
+                        total = total + pts
+                        if pts > bestPoints then bestIndex, bestPoints, bestName = i, pts, nm end
+                    end
+                end
+            end
+            if bestIndex and total > 0 then
+                return bestIndex, names[bestIndex] or bestName or ("Spec " .. tostring(bestIndex))
             end
         end
     end
-    return 1
+    if GetNumTalents and GetTalentInfo then
+        local tabs = 3
+        if GetNumTalentTabs then
+            local okN, n = pcall(GetNumTalentTabs)
+            if okN and tonumber(n) and tonumber(n) > 0 then tabs = tonumber(n) end
+        end
+        local bestIndex, bestPoints, total = nil, 0, 0
+        for i = 1, tabs do
+            local okC, count = pcall(GetNumTalents, i)
+            count = okC and tonumber(count) or 0
+            local pts = 0
+            for j = 1, count do
+                local okT, _, _, _, _, rank = pcall(GetTalentInfo, i, j)
+                if okT then pts = pts + (tonumber(rank) or 0) end
+            end
+            total = total + pts
+            if pts > bestPoints then bestIndex, bestPoints = i, pts end
+        end
+        if bestIndex and total > 0 then
+            return bestIndex, names[bestIndex] or ("Spec " .. tostring(bestIndex))
+        end
+    end
+    return nil, nil
+end
+
+local function SpecializationAPI(classToken, names)
+    if GetSpecialization then
+        local ok, index = pcall(GetSpecialization)
+        index = ok and tonumber(index) or nil
+        if index and index >= 1 then
+            local name = names and names[index]
+            if not name and GetSpecializationInfo then
+                local okI, _, clientName = pcall(GetSpecializationInfo, index)
+                if okI and type(clientName) == "string" and clientName ~= "" then name = clientName end
+            end
+            return index, name or ("Spec " .. tostring(index))
+        end
+    end
+    return nil, nil
+end
+
+local function DetectSpec(classToken)
+    local names = SPEC_NAMES_BY_CLASS[classToken] or SPEC_NAMES
+    local idx, nm = TalentTabSpec(classToken)
+    if idx then return idx, nm or names[idx] or ("Spec " .. tostring(idx)) end
+    idx, nm = SpecializationAPI(classToken, names)
+    if idx then return idx, nm end
+    local sigs = SPEC_SIGNATURES[classToken]
+    if sigs then
+        for i, list in ipairs(sigs) do
+            for _, sid in ipairs(list) do
+                if PlayerKnowsSpell(sid) then return i, names[i] or ("Spec " .. tostring(i)) end
+            end
+        end
+    end
+    return nil, nil
+end
+
+local function CurrentSpecIndex()
+    local idx = DetectSpec(module.classToken)
+    return idx or 1
 end
 
 local function CurrentSpecName(index)
+    local names = SPEC_NAMES_BY_CLASS[module.classToken] or SPEC_NAMES
+    index = index or CurrentSpecIndex()
+    if names[index] then return names[index] end
     if GetSpecializationInfo then
         local ok, id, name = pcall(GetSpecializationInfo, index)
         if ok and type(name) == "string" and name ~= "" then return name end
     end
-    local names = SPEC_NAMES_BY_CLASS[module.classToken] or SPEC_NAMES
-    return names[index] or names[1] or "Marksmanship"
+    return names[1] or "Marksmanship"
 end
 
 -- Spec for any player class, also before the module enables for that class.
 function module:SpecForClass(classToken)
     classToken = classToken or module.classToken
-    local names = SPEC_NAMES_BY_CLASS[classToken] or SPEC_NAMES
-    if GetSpecialization then
-        local ok, index = pcall(GetSpecialization)
-        if ok and type(index) == "number" and index >= 1 then
-            if GetSpecializationInfo then
-                local okI, _, name = pcall(GetSpecializationInfo, index)
-                if okI and type(name) == "string" and name ~= "" then return index, name end
-            end
-            return index, names[index] or ("Spec " .. tostring(index))
-        end
-    end
-    local sigs = SPEC_SIGNATURES[classToken]
-    if sigs then
-        for idx, list in ipairs(sigs) do
-            for _, sid in ipairs(list) do
-                if PlayerKnowsSpell(sid) then return idx, names[idx] or names[1] or "Spec" end
-            end
-        end
-    end
+    local idx, nm = DetectSpec(classToken)
+    if idx then return idx, nm end
     return nil, nil
 end
 
@@ -525,6 +677,14 @@ function module:MergedCooldownDefs()
         for _, field in ipairs(COOLDOWN_EXTRA_FIELDS) do
             for _, e in ipairs(ex[field] or {}) do
                 add({ name = e.name, spells = e.spells, lookup = e.lookup or { e.name }, width = 32, height = 30 })
+            end
+        end
+    end
+    local race = CurrentRaceToken()
+    if race then
+        for _, def in ipairs(RACIAL_DEFS[race] or {}) do
+            if not def.classes or (self.classToken and def.classes[self.classToken]) then
+                add({ name = def.name, spells = def.spells, lookup = def.lookup or { def.name }, width = 32, height = 30 })
             end
         end
     end
@@ -639,8 +799,11 @@ function module:BuildResourceBar()
         bg:SetAllPoints(sb)
         bg:SetTexture(M.white)
         bg:SetVertexColor(0.03, 0.045, 0.065, 0.9)
-        local txt = W.FS(sb, "bodySemi", 11, C.white, "", "OUTLINE")
+        local txt = W.FS(sb, "bodySemi", 11.5, C.white, "", "OUTLINE")
         txt:SetPoint("CENTER", 0, 0)
+        txt:SetWidth(RES_W - 12)
+        txt:SetWordWrap(false)
+        txt:SetJustifyH("CENTER")
         return sb, txt
     end
     local hpBar, hpText = makeBar()
@@ -666,8 +829,11 @@ function module:BuildPetBar()
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(1)
     bar:SetStatusBarColor(0.24, 0.72, 0.42, 0.85)
-    local text = W.FS(box, "bodySemi", 11, C.white, "", "OUTLINE")
+    local text = W.FS(box, "bodySemi", 11.5, C.white, "", "OUTLINE")
     text:SetPoint("CENTER", bar, "CENTER", 0, 0)
+    text:SetWidth(PET_W - 100)
+    text:SetWordWrap(false)
+    text:SetJustifyH("CENTER")
     if text.SetDrawLayer then text:SetDrawLayer("OVERLAY", 5) end
     box:Hide()
     local actionSlots = {}
@@ -682,11 +848,12 @@ function module:BuildPetBar()
         local btn = CreateFrame("Frame", nil, box)
         btn:SetSize(20, PET_H - 4)
         btn:SetPoint("TOPRIGHT", box, "TOPRIGHT", -2 - (i - 1) * 21, -2)
+        if btn.SetFrameLevel and box.GetFrameLevel then btn:SetFrameLevel((box:GetFrameLevel() or 1) + 1) end
         local abg = btn:CreateTexture(nil, "BACKGROUND")
         abg:SetAllPoints(btn)
         abg:SetTexture(M.white)
         abg:SetVertexColor(0.10, 0.14, 0.20, 0.95)
-        local lab = W.FS(btn, "bodySemi", 8, C.white, c.label, "OUTLINE")
+        local lab = W.FS(btn, "bodySemi", 9, C.white, c.label, "OUTLINE")
         lab:SetPoint("CENTER", 0, 0)
         btn:Hide()
         local slot = { frame = btn, shown = false, clickMacro = c.cmd, name = c.name, groupKey = "pet", w = 20, h = PET_H - 4 }
@@ -734,7 +901,7 @@ function module:UpdatePet()
     pet.bar:SetValue(math.max(0, math.min(1, pct)))
     local bits = { nm or "Pet", string.format("%d%%", math.floor(pct * 100 + 0.5)) }
     if pwMax and pwMax > 0 then bits[#bits + 1] = string.format("%d/%d", math.floor((pw or 0) + 0.5), math.floor(pwMax + 0.5)) end
-    pet.text:SetText(table.concat(bits, "  "))
+    U.FitText(pet.text, table.concat(bits, "  "), PET_W - 100)
     if not pet.box:IsShown() then pet.box:Show() end
     module:ShowPetActions(true)
 end
@@ -764,6 +931,8 @@ function module:BuildCastBar()
     if name.SetDrawLayer then name:SetDrawLayer("OVERLAY", 5) end
     local time = W.FS(box, "displaySemi", 12.5, C.white, "", "OUTLINE")
     time:SetPoint("RIGHT", -8, 0)
+    time:SetWidth(54)
+    time:SetWordWrap(false)
     time:SetJustifyH("RIGHT")
     if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
     box:Hide()
@@ -799,7 +968,7 @@ function module:UpdateCast()
     local pct = math.max(0, math.min(1, rem / c.dur))
     if c.channel then pct = 1 - pct end
     c.fill:SetWidth(math.max(0, pct) * CAST_W)
-    c.nameText:SetText(c.name or "")
+    U.FitText(c.nameText, c.name or "", CAST_W - 108)
     c.time:SetText(U.FormatDuration(rem))
     if c.iconTex then c.icon:SetTexture(c.iconTex) end
 end
@@ -893,6 +1062,8 @@ function module:BuildTargetCastBar()
     if name.SetDrawLayer then name:SetDrawLayer("OVERLAY", 5) end
     local time = W.FS(box, "displaySemi", 12, C.white, "", "OUTLINE")
     time:SetPoint("RIGHT", -8, 0)
+    time:SetWidth(50)
+    time:SetWordWrap(false)
     time:SetJustifyH("RIGHT")
     if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
     box:Hide()
@@ -965,7 +1136,7 @@ function module:UpdateTargetCast()
     local pct = math.max(0, math.min(1, rem / tc.dur))
     if tc.channel then pct = 1 - pct end
     tc.fill:SetWidth(math.max(0, pct) * TARGET_CAST_W)
-    tc.nameText:SetText(tc.name or "")
+    U.FitText(tc.nameText, tc.name or "", TARGET_CAST_W - 96)
     tc.time:SetText(U.FormatDuration(rem))
     if tc.iconTex then tc.icon:SetTexture(tc.iconTex) end
 end
@@ -1084,12 +1255,16 @@ local function MakeSwingBar(parent, width, height, iconSize)
     icon:SetSize(iconSize, iconSize)
     icon:SetPoint("LEFT", 2, 0)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local time = W.FS(bar, "bodySemi", height >= 22 and 12 or 10.5, C.white, "", "OUTLINE")
+    local time = W.FS(bar, "bodySemi", height >= 22 and 12 or 11, C.white, "", "OUTLINE")
     time:SetPoint("CENTER", 0, 0)
+    time:SetWidth(math.max(40, width - 110))
+    time:SetWordWrap(false)
     time:SetJustifyH("CENTER")
     if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
-    local tag = W.FS(bar, "displaySemi", height >= 22 and 12.5 or 10.5, C.text, "", "OUTLINE")
+    local tag = W.FS(bar, "displaySemi", height >= 22 and 12.5 or 11, C.text, "", "OUTLINE")
     tag:SetPoint("RIGHT", -8, 0)
+    tag:SetWidth(72)
+    tag:SetWordWrap(false)
     tag:SetJustifyH("RIGHT")
     if tag.SetDrawLayer then tag:SetDrawLayer("OVERLAY", 5) end
     local zone = bar:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -1319,7 +1494,7 @@ function module:UpdateSwingBars()
         if active then
             local frac = 1 - math.max(0, math.min(1, left / t.dur))
             b.bar:SetValue(frac)
-            b.time:SetText(string.format("%.1f", left))
+            U.FitText(b.time, string.format("%.1f", left), math.max(40, b.width - 110))
             b.frame:SetAlpha(1)
             local tag, color = b.label or "", nil
             if kind == "ranged" and style ~= "basic" then
@@ -1358,19 +1533,19 @@ function module:UpdateSwingBars()
                 end
             end
             if color then
-                b.tag:SetText(tag)
+                U.FitText(b.tag, tag, 72)
                 b.tag:SetTextColor(color[1], color[2], color[3], 1)
                 b.bar:SetStatusBarColor(color[1], color[2], color[3], color[4] or 0.9)
             else
-                b.tag:SetText(tag)
+                U.FitText(b.tag, tag, 72)
                 b.tag:SetTextColor(0.96, 0.78, 0.42, 1)
                 b.bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
             end
         else
             b.bar:SetValue(0)
-            b.time:SetText("Ready")
+            U.FitText(b.time, "Ready", math.max(40, b.width - 110))
             b.stop:Hide()
-            b.tag:SetText(b.label or "")
+            U.FitText(b.tag, b.label or "", 72)
             b.tag:SetTextColor(0.96, 0.78, 0.42, 1)
             b.bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
             b.frame:SetAlpha(0.75)
@@ -2730,6 +2905,7 @@ function module:UpdateResource()
         local hp = RawValue(UnitHealth, "player")
         local hpMax = RawValue(UnitHealthMax, "player")
         ApplyStatusBar(r.hpBar, r.hpText, hp, hpMax, healthPct())
+        U.FitText(r.hpText, r.hpText:GetText(), RES_W - 12)
     end
     if powerOn then
         local ptype = U.Number(RawValue(UnitPowerType, "player")) or 0
@@ -2742,6 +2918,7 @@ function module:UpdateResource()
             local txt = r.resText:GetText()
             r.resText:SetText((txt and tostring(txt) or "") .. "  " .. extra)
         end
+        U.FitText(r.resText, r.resText:GetText(), RES_W - 12)
         local powerNum = U.Number(power)
         if ptype == 0 and powerNum then
             if self.lastMana and powerNum < self.lastMana - 0.5 then self.manaSpendAt = GetTime() end

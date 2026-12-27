@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.7.2"
+WA.version = "0.7.3"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -157,7 +157,7 @@ local function DefaultProfile()
             autoCooldowns = true, autoKick = true, targetSwap = true, requestSound = true,
             kickOrder = {}, kickIndex = 1,
             announceRole = false,
-            reminderScope = "boss", trackedBuffs = {},
+            reminderScope = "always", reminderScopeMigrated = true, trackedBuffs = {},
         },
         buffs = { hidden = {}, hiddenAuras = {}, watched = {} },
         barText = {
@@ -195,6 +195,14 @@ local function ResolveCharKey()
 end
 
 local function FillProfileDefaults(profile)
+    -- Raid Reminder used to default to Combat or boss. Move old profiles to Anywhere once.
+    local oldTools = profile and profile.raidTools
+    if type(oldTools) == "table" and oldTools.reminderScopeMigrated ~= true then
+        if oldTools.reminderScope == nil or oldTools.reminderScope == "boss" then
+            oldTools.reminderScope = "always"
+        end
+        oldTools.reminderScopeMigrated = true
+    end
     local def = DefaultProfile()
     for section, values in pairs(def) do
         if type(values) == "table" then

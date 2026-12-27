@@ -405,6 +405,52 @@ function U.IsSpellKnown(id, names)
     return U.FindKnownSpell(id, names) ~= nil
 end
 
+-- Set text on a FontString and cut it with an ellipsis when it is wider than maxWidth.
+-- The result is cached on the FontString so repeated updates of the same text are cheap.
+function U.FitText(fs, text, maxWidth)
+    if not fs then return text end
+    text = tostring(text or "")
+    if not maxWidth or maxWidth <= 0 then
+        if fs.SetText then pcall(fs.SetText, fs, text) end
+        return text
+    end
+    local cache = fs._waFitCache
+    if cache and cache.raw == text and cache.max == maxWidth then
+        if fs.SetText then pcall(fs.SetText, fs, cache.out) end
+        return cache.out
+    end
+    if not fs.SetText then return text end
+    pcall(fs.SetText, fs, text)
+    local okW, sw = pcall(fs.GetStringWidth, fs)
+    local width = okW and tonumber(sw) or nil
+    if not width or width <= maxWidth then
+        fs._waFitCache = { raw = text, max = maxWidth, out = text }
+        return text
+    end
+    local ellipsis = "..."
+    local function Measure(str)
+        pcall(fs.SetText, fs, str)
+        local ok, w = pcall(fs.GetStringWidth, fs)
+        return ok and tonumber(w) or nil
+    end
+    local ellipsisWidth = Measure(ellipsis)
+    if ellipsisWidth and ellipsisWidth > maxWidth then
+        pcall(fs.SetText, fs, "")
+        fs._waFitCache = { raw = text, max = maxWidth, out = "" }
+        return ""
+    end
+    local lo, hi = 0, #text
+    while lo < hi do
+        local mid = math.ceil((lo + hi) / 2)
+        local w = Measure(text:sub(1, mid) .. ellipsis)
+        if w and w <= maxWidth then lo = mid else hi = mid - 1 end
+    end
+    local out = text:sub(1, lo):gsub("%s+$", "") .. ellipsis
+    pcall(fs.SetText, fs, out)
+    fs._waFitCache = { raw = text, max = maxWidth, out = out }
+    return out
+end
+
 function U.SpellbookList()
     if spellBook.dirty then ScanSpellBook() end
     return spellBook.list

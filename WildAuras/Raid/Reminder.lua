@@ -10,16 +10,25 @@ local SCOPES = {
     { key = "always", label = "Anywhere", desc = "Icons show all the time, in and out of combat, anywhere." },
     { key = "combat", label = "In combat", desc = "Icons show only while you are in combat, anywhere." },
     { key = "instance", label = "Dungeons & raids", desc = "Icons show inside dungeons and raids, in and out of combat." },
-    { key = "boss", label = "Combat or boss", desc = "Icons show in combat anywhere, and during boss encounters. This is the old behaviour." },
+    { key = "boss", label = "Combat or boss", desc = "Icons show in combat anywhere, and during boss encounters." },
 }
 reminders.SCOPES = SCOPES
+
+local function EnsureScope(p)
+    if not p then return end
+    if p.reminderScope == nil then p.reminderScope = "always" end
+    if p.reminderScopeMigrated ~= true then
+        if p.reminderScope == "boss" then p.reminderScope = "always" end
+        p.reminderScopeMigrated = true
+    end
+end
 
 local function Prof()
     local prof = WA.profile
     if not prof then return nil end
     prof.raidTools = prof.raidTools or {}
     local p = prof.raidTools
-    if p.reminderScope == nil then p.reminderScope = "boss" end
+    EnsureScope(p)
     if type(p.trackedBuffs) ~= "table" then p.trackedBuffs = {} end
     return p
 end
@@ -117,7 +126,7 @@ local RULES = {
     },
     WARLOCK = {
         { kind = "any", label = "Any armor spell (Demon Armor or Demon Skin)", defs = WARLOCK_ARMORS, pick = { [1] = 706, [2] = 706, [3] = 706 }, fallback = 687 },
-        { kind = "all", specs = { [2] = true }, defs = { Def("Soul Link", { 25228 }) } },
+        { kind = "all", specs = { [2] = true }, defs = { Def("Soul Link", { 25228, 19028 }) } },
     },
     DRUID = {
         { kind = "all", defs = { Def("Mark of the Wild", { 1126, 21849 }, { "Gift of the Wild" }) } },
@@ -215,7 +224,7 @@ end
 
 function reminders:Scope()
     local p = Prof()
-    return (p and p.reminderScope) or "boss"
+    return (p and p.reminderScope) or "always"
 end
 
 function reminders:SetScope(key)
@@ -227,6 +236,7 @@ function reminders:SetScope(key)
     local p = Prof()
     if not p then return false end
     p.reminderScope = key
+    p.reminderScopeMigrated = true
     return true
 end
 
@@ -259,7 +269,7 @@ function reminders:ShouldShow()
     local tools = WA.RaidTools
     if (tools and tools.enabled == false) or p.enabled == false or p.packReminder == false then return false end
     if self:IsTesting() then return true end
-    local scope = p.reminderScope or "boss"
+    local scope = p.reminderScope or "always"
     local raid = WA.Raid
     local boss = raid and raid.enabled and raid.current ~= nil
     if scope == "always" then return true end
@@ -378,21 +388,96 @@ function reminders:Missing(now)
     return out
 end
 
-function reminders:ClassSummary(classToken, spec)
+local SPEC_LABELS = {
+    WARRIOR = { "Arms", "Fury", "Protection" },
+    PALADIN = { "Holy", "Protection", "Retribution" },
+    HUNTER = { "Beast Mastery", "Marksmanship", "Survival" },
+    ROGUE = { "Assassination", "Combat", "Subtlety" },
+    PRIEST = { "Discipline", "Holy", "Shadow" },
+    SHAMAN = { "Elemental", "Enhancement", "Restoration" },
+    MAGE = { "Arcane", "Fire", "Frost" },
+    WARLOCK = { "Affliction", "Demonology", "Destruction" },
+    DRUID = { "Balance", "Feral Combat", "Restoration" },
+}
+
+local function SpecLabel(classToken, index)
+    local names = SPEC_LABELS[classToken]
+    return names and names[index] or nil
+end
+
+local function JoinDefNames(defs)
     local parts = {}
+    for _, def in ipairs(defs or {}) do
+        local label = def.name or ""
+        local alts = {}
+        for _, n in ipairs(def.lookup or {}) do
+            if type(n) == "string" and n ~= "" and n ~= def.name and not n:find("[", 1, true) then
+                local dup = false
+                for _, old in ipairs(alts) do if old == n then dup = true; break end end
+                if not dup then alts[#alts + 1] = n end
+            end
+        end
+        if #alts > 0 then label = label .. " or " .. table.concat(alts, " or ") end
+        parts[#parts + 1] = label
+    end
+    return table.concat(parts, ", ")
+end
+
+-- Explicit list of every spell/ability that can produce a built-in reminder for a class and spec.
+function reminders:ClassReminderLines(classToken, spec)
+    local out = {}
     for _, rule in ipairs(RULES[classToken] or {}) do
         if rule.specs == nil or (spec and rule.specs[spec]) then
-            if rule.kind == "all" then
+            if rule.kind == "any" then
+                local defs = {}
                 for _, def in ipairs(rule.defs or {}) do
-                    if def.specs == nil or (spec and def.specs[spec]) then parts[#parts + 1] = def.name end
+                    if def.specs == nil or (spec and def.specs[spec]) then defs[#defs + 1] = def end
                 end
-            elseif rule.label then
-                parts[#parts + 1] = rule.label
+                if #defs > 0 then
+                    out[#out + 1] = "Any one active: " .. JoinDefNames(defs) .. ". Shows a suggested icon while none is active."
+                end
+            elseif rule.kind == "stance" then
+                local parts, used = {}, {}
+                for i = 1, 3 do
+                    local def = rule.pick and FindDef(rule.defs, rule.pick[i])
+                    if def and not used[def] then
+                        used[def] = true
+                        local sn = SpecLabel(classToken, i)
+                        parts[#parts + 1] = (def.name or "Stance") .. (sn and (" (" .. sn .. ")") or "")
+                    end
+                end
+                for _, def in ipairs(rule.defs or {}) do
+                    if not used[def] then
+                        used[def] = true
+                        parts[#parts + 1] = def.name or "Stance"
+                    end
+                end
+                out[#out + 1] = "Stance: " .. table.concat(parts, ", ") .. ". Shows when your spec stance is not active."
+            elseif rule.kind == "all" then
+                for _, def in ipairs(rule.defs or {}) do
+                    if def.specs == nil or (spec and def.specs[spec]) then
+                        local gates = {}
+                        for i = 1, 3 do
+                            if (rule.specs and rule.specs[i]) or (def.specs and def.specs[i]) then
+                                gates[#gates + 1] = SpecLabel(classToken, i) or ("Spec " .. i)
+                            end
+                        end
+                        local suffix = #gates > 0 and (" (" .. table.concat(gates, ", ") .. " only)") or ""
+                        out[#out + 1] = JoinDefNames({ def }) .. suffix .. ": shows while it is not active on you."
+                    end
+                end
+            elseif rule.kind == "mark" then
+                out[#out + 1] = "Hunter's Mark: shows while your target does not have Hunter's Mark."
             end
         end
     end
-    if #parts == 0 then return "No built-in reminders for this class. Add tracked self buffs below." end
-    return "Built-in reminders: " .. table.concat(parts, "; ") .. "."
+    return out
+end
+
+function reminders:ClassSummary(classToken, spec)
+    local lines = self:ClassReminderLines(classToken, spec)
+    if #lines == 0 then return "No built-in reminders for this class. Add tracked self buffs below." end
+    return table.concat(lines, " ")
 end
 
 function reminders:AddTracked(raw)

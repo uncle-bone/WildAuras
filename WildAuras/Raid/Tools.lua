@@ -67,7 +67,11 @@ local function Prof()
     if p.packBerserk == nil then p.packBerserk = true end
     if p.packBerserkBar == nil then p.packBerserkBar = true end
     if p.packReminder == nil then p.packReminder = true end
-    if p.reminderScope == nil then p.reminderScope = "boss" end
+    if p.reminderScope == nil then p.reminderScope = "always" end
+    if p.reminderScopeMigrated ~= true then
+        if p.reminderScope == "boss" then p.reminderScope = "always" end
+        p.reminderScopeMigrated = true
+    end
     if type(p.trackedBuffs) ~= "table" then p.trackedBuffs = {} end
     if p.packWarn == nil then p.packWarn = true end
     if p.packCircle == nil then p.packCircle = true end
@@ -843,9 +847,13 @@ function tools:CreateBreakFrame()
     title:SetPoint("TOPLEFT", 14, -8)
     local time = W.FS(f, "displaySemi", 21, C.white, "", "OUTLINE")
     time:SetPoint("TOPRIGHT", -14, -5)
+    time:SetWidth(72)
+    time:SetWordWrap(false)
     time:SetJustifyH("RIGHT")
-    local who = W.FS(f, "body", 10.5, C.dim, "", "OUTLINE")
+    local who = W.FS(f, "body", 11, C.dim, "", "OUTLINE")
     who:SetPoint("TOPRIGHT", time, "TOPLEFT", -8, -5)
+    who:SetWidth(132)
+    who:SetWordWrap(false)
     who:SetJustifyH("RIGHT")
     f:SetSize(BREAK_W, BREAK_H)
     f:Hide()
@@ -1004,10 +1012,13 @@ function tools:CreateCastFrame()
     label:SetPoint("TOPLEFT", 34, -4)
     local name = W.FS(f, "bodySemi", 12.5, C.white, "", "OUTLINE")
     name:SetPoint("TOPLEFT", 34, -16)
-    name:SetWidth(200)
+    name:SetWidth(194)
+    name:SetWordWrap(false)
     name:SetJustifyH("LEFT")
     local time = W.FS(f, "displaySemi", 13, C.white, "", "OUTLINE")
     time:SetPoint("RIGHT", -10, 4)
+    time:SetWidth(52)
+    time:SetWordWrap(false)
     time:SetJustifyH("RIGHT")
     f:Hide()
     f:EnableMouse(true)
@@ -1044,8 +1055,12 @@ function tools:CreatePowerFrame()
     track:SetVertexColor(0.13, 0.17, 0.24, 1)
     local name = W.FS(f, "bodySemi", 12, C.white, "Encounter Power", "OUTLINE")
     name:SetPoint("LEFT", 12, 5)
+    name:SetWidth(156)
+    name:SetWordWrap(false)
     local value = W.FS(f, "displaySemi", 13, C.white, "", "OUTLINE")
     value:SetPoint("RIGHT", -10, 5)
+    value:SetWidth(100)
+    value:SetWordWrap(false)
     value:SetJustifyH("RIGHT")
     f:Hide()
     self.powerFrame, self.powerBar, self.powerName, self.powerValue = f, bar, name, value
@@ -1077,8 +1092,12 @@ function tools:CreateShieldFrame()
     track:SetVertexColor(0.13, 0.17, 0.24, 1)
     local name = W.FS(f, "bodySemi", 12, C.white, "Boss Shield", "OUTLINE")
     name:SetPoint("LEFT", 12, 4)
+    name:SetWidth(150)
+    name:SetWordWrap(false)
     local value = W.FS(f, "displaySemi", 12, C.white, "", "OUTLINE")
     value:SetPoint("RIGHT", -10, 4)
+    value:SetWidth(106)
+    value:SetWordWrap(false)
     value:SetJustifyH("RIGHT")
     f:Hide()
     self.shieldFrame, self.shieldBar, self.shieldValue = f, bar, value
@@ -1539,7 +1558,7 @@ function tools:Notify(text, duration)
     self.extraText = text
     self.extraEndsAt = Now() + (tonumber(duration) or 4)
     if self.reqFrame then
-        self.reqText:SetText(text)
+        U.FitText(self.reqText, text, 356)
         self.reqShown = true
         self.reqFrame:Show()
         WA.Anchors:SetGroupEnabled("raidRequests", true)
@@ -1556,6 +1575,8 @@ function tools:CreateRaidCooldownFrame()
     for i = 1, 5 do
         local t = W.FS(f, "bodySemi", 12, C.text, "")
         t:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 18)
+        t:SetWidth(242)
+        t:SetWordWrap(false)
         self.cdRows[i] = t
     end
     f:Hide()
@@ -1571,6 +1592,8 @@ function tools:CreateKickFrame()
     f:SetSize(260, 30)
     local t = W.FS(f, "bodySemi", 13, C.text, "")
     t:SetPoint("LEFT", 4, 0)
+    t:SetWidth(252)
+    t:SetWordWrap(false)
     f:Hide()
     self.kickFrame, self.kickText = f, t
     self.kickShown = false
@@ -1585,6 +1608,7 @@ function tools:CreateRequestFrame()
     local t = W.FS(f, "bodySemi", 14, C.white, "")
     t:SetPoint("CENTER", 0, 0)
     t:SetWidth(356)
+    t:SetWordWrap(false)
     t:SetJustifyH("CENTER")
     f:Hide()
     self.reqFrame, self.reqText = f, t
@@ -1621,7 +1645,7 @@ function tools:UpdateCooldowns(now)
     for i, t in ipairs(self.cdRows) do
         local row = rows[i]
         if row then
-            t:SetText((row.by ~= "" and (row.by .. ": ") or "") .. row.name .. "  " .. (row.rem > 0 and (tostring(math.ceil(row.rem)) .. " s") or "Ready"))
+            U.FitText(t, (row.by ~= "" and (row.by .. ": ") or "") .. row.name .. "  " .. (row.rem > 0 and (tostring(math.ceil(row.rem)) .. " s") or "Ready"), 242)
             t:Show()
             shown = i
         else
@@ -1650,7 +1674,7 @@ function tools:UpdateKick()
         end
         return
     end
-    self.kickText:SetText("Kick " .. idx .. "/" .. total .. ": " .. tostring(who))
+    U.FitText(self.kickText, "Kick " .. idx .. "/" .. total .. ": " .. tostring(who), 252)
     if not self.kickShown then
         self.kickShown = true
         self.kickFrame:Show()
@@ -1912,9 +1936,9 @@ function tools:UpdateBreak(now)
     local col = left <= 10 and { 0.93, 0.28, 0.24 } or { 0.4, 0.87, 0.62 }
     self.breakBar:SetStatusBarColor(col[1], col[2], col[3], 0.92)
     self.breakBar:SetValue(math.max(0, math.min(1, left / math.max(self.breakTotal or 1, 1))))
-    self.breakTime:SetText(U.FormatTime(left))
+    U.FitText(self.breakTime, U.FormatTime(left), 72)
     self.breakTime:SetTextColor(col[1], col[2], col[3])
-    self.breakWho:SetText(self.breakBy and ("by " .. tostring(ShortName(self.breakBy))) or "")
+    U.FitText(self.breakWho, self.breakBy and ("by " .. tostring(ShortName(self.breakBy))) or "", 132)
 end
 
 -- Raid note ------------------------------------------------------------------
@@ -2220,7 +2244,7 @@ function tools:UpdateCast(now)
     self.lastCastName, self.lastCastSpellID = name, spellId
     self.lastCastStartMs, self.lastCastEndMs = startMs, endMs
     self.castBar:SetValue(frac)
-    self.castName:SetText(name)
+    U.FitText(self.castName, name, 194)
     self.castTime:SetText(string.format("%.1f", math.max(0, (endMs - nowMs) / 1000)))
     if type(texture) == "string" and texture ~= "" then self.castIcon:SetTexture(texture) end
     if not self.castShown then
@@ -2255,13 +2279,13 @@ function tools:UpdatePower(now)
             show = false
         else
             self.powerBar:SetValue(math.max(0, math.min(1, cur / mx)))
-            self.powerValue:SetText(tostring(cur) .. " / " .. tostring(mx))
+            U.FitText(self.powerValue, tostring(cur) .. " / " .. tostring(mx), 100)
             local label
             if GetUnitPowerBarStrings then
                 local ok3, n = pcall(GetUnitPowerBarStrings, "player")
                 if ok3 and type(n) == "string" and n ~= "" then label = n end
             end
-            self.powerName:SetText(label or "Encounter Power")
+            U.FitText(self.powerName, label or "Encounter Power", 156)
         end
     end
     if not show then
@@ -2316,7 +2340,7 @@ function tools:UpdateShield(now)
     self.shieldBar:SetValue(math.max(0, math.min(1, amount / maxV)))
     local value = tostring(math.floor(amount + 0.5))
     if value == "0" and amount > 0 then value = "1" end
-    self.shieldValue:SetText(value .. " shield")
+    U.FitText(self.shieldValue, value .. " shield", 106)
     if not self.shieldShown then
         self.shieldShown = true
         self.shieldFrame:Show()
@@ -2478,7 +2502,7 @@ function tools:UpdateRaidWarn(now)
         end
         return
     end
-    self.warnText:SetText(tostring(pick.label) .. "!")
+    U.FitText(self.warnText, tostring(pick.label) .. "!", 480)
     if pick.def.kind == "danger" then
         self.warnText:SetTextColor(1.0, 0.36, 0.30)
     else
@@ -3211,7 +3235,7 @@ local function RenderReminderPage(page, width)
     local y = 2
     local p = Prof()
     local rem = WA.Reminders
-    local scope = rem and rem:Scope() or "boss"
+    local scope = rem and rem:Scope() or "always"
     local scopeInfo = rem and rem:ScopeInfo(scope) or { label = scope, desc = "" }
     y = Heading(page, y, "Raid Reminder", "Missing self buffs, stances and tracked buffs", "Raid Reminder shows a red icon for each missing class buff, stance or tracked buff on you. It works for all 9 classes and your current specialization.", width)
     local swCard = Card(page, y, 70, M.card, width)
@@ -3252,7 +3276,15 @@ local function RenderReminderPage(page, width)
     local who = tostring(className) .. (specName ~= "" and (" (" .. specName .. ")") or "")
     local summary = rem and rem:ClassSummary(classToken, specIndex) or ""
     y = Heading(page, y, "Built in", "Reminders for " .. who, "These reminders come from your class and current specialization. Low-level characters skip spells they have not learned yet.", width)
-    y = Info(page, y, summary, width)
+    local lines = rem and rem.ClassReminderLines and rem:ClassReminderLines(classToken, specIndex) or {}
+    if #lines == 0 then
+        y = Info(page, y, summary, width)
+    else
+        y = Info(page, y, "Reminder spells for " .. who .. ":", width)
+        for _, line in ipairs(lines) do
+            y = Info(page, y, line, width)
+        end
+    end
 
     y = Heading(page, y, "Tracked self buffs", "Remind me about my own buffs", "Add any buff you want to keep on yourself. Type the spell name or the spell ID. A red icon shows while the buff is missing. Saved for this character.", width)
     local tracked = p.trackedBuffs or {}

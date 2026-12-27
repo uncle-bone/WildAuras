@@ -345,12 +345,14 @@ WA.ClassData.WARLOCK = {
       { name = "Corruption", spells = { 11672 }, lookup = { "Corruption" }, width = 34, height = 32 },
       { name = "Banes", spells = { 11713 }, lookup = { "Banes" }, width = 34, height = 32 },
       { name = "Curses", spells = { 702 }, lookup = { "Curses" }, width = 34, height = 32 },
-      { name = "Conflagrate [Destro]", spells = { 1293818 }, lookup = { "Conflagrate [Destro]" }, width = 34, height = 32 },
-      { name = "Siphon Life [Affi]", spells = { 18881 }, lookup = { "Siphon Life [Affi]" }, width = 34, height = 32 },
-      { name = "Shadowburn [Destro]", spells = { 18871 }, lookup = { "Shadowburn [Destro]" }, width = 34, height = 32 },
-      { name = "6. Soul Fire", spells = { 17924 }, lookup = { "6. Soul Fire" }, width = 34, height = 32 },
+      { name = "Shadow Bolt", spells = { 686 }, lookup = { "Shadow Bolt" }, width = 34, height = 32 },
+      { name = "Searing Pain", spells = { 5676 }, lookup = { "Searing Pain" }, width = 34, height = 32 },
+      { name = "Conflagrate [Destro]", spells = { 1293818 }, lookup = { "Conflagrate" }, width = 34, height = 32 },
+      { name = "Siphon Life [Affi]", spells = { 18881 }, lookup = { "Siphon Life" }, width = 34, height = 32 },
+      { name = "Shadowburn [Destro]", spells = { 18871 }, lookup = { "Shadowburn" }, width = 34, height = 32 },
+      { name = "Soul Fire", spells = { 17924 }, lookup = { "Soul Fire" }, width = 34, height = 32 },
       { name = "Death Coil", spells = { 17926 }, lookup = { "Death Coil" }, width = 34, height = 32 },
-      { name = "Howl of Terror [Affi]", spells = { 17928 }, lookup = { "Howl of Terror [Affi]" }, width = 34, height = 32 },
+      { name = "Howl of Terror", spells = { 17928 }, lookup = { "Howl of Terror" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -359,7 +361,7 @@ WA.ClassData.WARLOCK = {
       { name = "Spell Lock", spells = { 19647 }, lookup = { "Spell Lock" }, width = 32, height = 30 },
       { name = "Sacrifice", spells = { 19441 }, lookup = { "Sacrifice" }, width = 32, height = 30 },
       { name = "Seduction", spells = { 6358 }, lookup = { "Seduction" }, width = 32, height = 30 },
-      { name = "Howl of Terror [Destro/Demo]", spells = { 17928 }, lookup = { "Howl of Terror [Destro/Demo]" }, width = 32, height = 30 },
+      { name = "Howl of Terror", spells = { 17928 }, lookup = { "Howl of Terror" }, width = 32, height = 30 },
       { name = "Fel Domination", spells = { 18708 }, lookup = { "Fel Domination" }, width = 32, height = 30 },
   },
   buffs = {
