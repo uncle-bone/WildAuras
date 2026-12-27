@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.7.1"
+WA.version = "0.7.2"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"

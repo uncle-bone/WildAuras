@@ -223,6 +223,20 @@ end
 -- Spell activation overlay: the Blizzard proc glow around an ability icon.
 local GLOW_ALERT_TEX = "Interface\\SpellActivationOverlay\\IconAlert"
 local GLOW_ANTS_TEX = "Interface\\SpellActivationOverlay\\IconAlertAnts"
+local ANTS_FRAME_SIZE = 48 / 256
+local ANTS_FRAMES = 22
+local ANTS_COLUMNS = 5
+local ANTS_FRAME_TIME = 0.04
+
+local function SetAntsFrame(tex, frame)
+    frame = math.floor(tonumber(frame) or 0) % ANTS_FRAMES
+    if frame < 0 then frame = frame + ANTS_FRAMES end
+    local col = frame % ANTS_COLUMNS
+    local row = math.floor(frame / ANTS_COLUMNS)
+    local left = col * ANTS_FRAME_SIZE
+    local top = row * ANTS_FRAME_SIZE
+    tex:SetTexCoord(left, left + ANTS_FRAME_SIZE, top, top + ANTS_FRAME_SIZE)
+end
 
 local function CreateProcGlow(slot)
     local f = slot.frame
@@ -256,12 +270,16 @@ local function CreateProcGlow(slot)
     outerGlowOver:SetPoint("BOTTOMRIGHT", outerGlow, "BOTTOMRIGHT")
     local ants = glow:CreateTexture(nil, "OVERLAY")
     ants:SetPoint("CENTER")
+    ants:SetSize(ow * 0.85, oh * 0.85)
     ants:SetTexture(GLOW_ANTS_TEX)
+    SetAntsFrame(ants, 0)
     ants:SetAlpha(0)
 
     glow.spark, glow.innerGlow, glow.innerGlowOver = spark, innerGlow, innerGlowOver
     glow.outerGlow, glow.outerGlowOver, glow.ants = outerGlow, outerGlowOver, ants
     glow._time = 0
+    glow._antFrame = 0
+    glow._antAcc = 0
 
     glow:SetScript("OnUpdate", function(self, elapsed)
         if not self:IsShown() then return end
@@ -278,9 +296,17 @@ local function CreateProcGlow(slot)
                 outerGlowOver:SetAlpha(0)
                 innerGlow:SetSize(ow, oh)
                 outerGlow:SetSize(ow, oh)
+                ants:SetSize(ow * 0.85, oh * 0.85)
+                SetAntsFrame(ants, self._antFrame)
                 ants:SetAlpha(1)
             end
-            if type(AnimateTexCoords) == "function" then pcall(AnimateTexCoords, ants, 256, 256, 48, 48, 22, elapsed) end
+            self._antAcc = self._antAcc + elapsed
+            local steps = math.floor(self._antAcc / ANTS_FRAME_TIME)
+            if steps > 0 then
+                self._antAcc = self._antAcc - steps * ANTS_FRAME_TIME
+                self._antFrame = (self._antFrame + steps) % ANTS_FRAMES
+                SetAntsFrame(ants, self._antFrame)
+            end
             return
         end
         self._steady = false
@@ -332,6 +358,9 @@ function R:SetSlotProcGlow(slot, on)
         end
         glow._time = 0
         glow._steady = false
+        glow._antFrame = 0
+        glow._antAcc = 0
+        SetAntsFrame(glow.ants, 0)
         glow.spark:SetAlpha(0)
         glow.innerGlow:SetAlpha(0)
         glow.innerGlowOver:SetAlpha(0)

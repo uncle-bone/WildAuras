@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.7.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.1/WildAuras-0.7.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.1))
+> **[Download WildAuras 0.7.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.2/WildAuras-0.7.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.2))
 
-**Latest stable release: 0.7.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.7.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
@@ -26,8 +26,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.7.1](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.1/WildAuras-0.7.1.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.1)
+- [WildAuras 0.7.2](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.2/WildAuras-0.7.2.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.2)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -58,6 +58,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.7.2
+
+- Fixed the gold dashed rectangle grid around the HUD after a layout import enabled the Spell Activation Overlay proc glow. The glowing button border now shows one animated frame at the icon edge instead of the whole 256x256 atlas sheet.
+- Added a self-contained ant-border animation so the proc glow does not depend on the global texture animation helper.
+- Lua 5.1 syntax check, mock test suite and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 0.7.1
 
