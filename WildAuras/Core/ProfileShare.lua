@@ -483,7 +483,13 @@ local function LayoutDefaults()
         vertical = def.vertical,
         verticalBars = def.verticalBars,
         swingStyle = def.swingStyle,
+        swingPreset = def.swingPreset,
+        swingLook = def.swingLook,
         swingOpts = def.swingOpts,
+        castStyle = def.castStyle,
+        castLook = def.castLook,
+        targetStyle = def.targetStyle,
+        targetLook = def.targetLook,
         barText = def.barText,
         resource = def.resource,
         hud = { scale = def.hud.scale },
@@ -516,7 +522,13 @@ function ProfileShare:ExtractLayout(profile)
         vertical = profile.vertical,
         verticalBars = profile.verticalBars,
         swingStyle = profile.swingStyle,
+        swingPreset = profile.swingPreset,
+        swingLook = profile.swingLook,
         swingOpts = profile.swingOpts,
+        castStyle = profile.castStyle,
+        castLook = profile.castLook,
+        targetStyle = profile.targetStyle,
+        targetLook = profile.targetLook,
         barText = profile.barText,
         resource = profile.resource,
         hud = { scale = type(profile.hud) == "table" and profile.hud.scale or 1 },
@@ -533,7 +545,13 @@ function ProfileShare:ApplyLayoutTo(profile, layout)
     profile.vertical = clean.vertical == true
     profile.verticalBars = WA.CopyDefaults(clean.verticalBars)
     profile.swingStyle = clean.swingStyle
+    profile.swingPreset = clean.swingPreset
+    profile.swingLook = WA.CopyDefaults(clean.swingLook)
     profile.swingOpts = WA.CopyDefaults(clean.swingOpts)
+    profile.castStyle = clean.castStyle
+    profile.castLook = WA.CopyDefaults(clean.castLook)
+    profile.targetStyle = clean.targetStyle
+    profile.targetLook = WA.CopyDefaults(clean.targetLook)
     profile.barText = WA.CopyDefaults(clean.barText)
     profile.resource = WA.CopyDefaults(clean.resource)
     profile.hud = type(profile.hud) == "table" and profile.hud or {}

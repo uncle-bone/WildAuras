@@ -31,6 +31,7 @@ WA.ClassData.DRUID = {
       { name = "Swiftmend", spells = { 18562 }, lookup = { "Swiftmend" }, width = 34, height = 32 },
       { name = "Nature's Swiftness", spells = { 17116 }, lookup = { "Nature's Swiftness" }, width = 34, height = 32 },
       { name = "Tranquility", spells = { 9863 }, lookup = { "Tranquility" }, width = 34, height = 32 },
+      { name = "Ferocious Bite", spells = { 22568 }, lookup = { "Ferocious Bite" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -69,6 +70,7 @@ WA.ClassData.HUNTER = {
       { name = "Rapid Fire", spells = { 3045 }, lookup = { "Rapid Fire" }, width = 34, height = 32 },
       { name = "Explosive Trap / Immolation Trap", spells = { 14317, 14305 }, lookup = { "Explosive Trap", "Immolation Trap" }, width = 34, height = 32 },
       { name = "Volley", spells = { 14295 }, lookup = { "Volley" }, width = 34, height = 32 },
+      { name = "Hunter's Mark", spells = { 1130 }, lookup = { "Hunter's Mark" }, width = 34, height = 32 },
   }, survival = {
       { name = "Raptor Strike", spells = { 14266 }, lookup = { "Raptor Strike" }, width = 34, height = 32 },
       { name = "Mongoose Bite", spells = { 14271 }, lookup = { "Mongoose Bite" }, width = 34, height = 32 },
@@ -129,6 +131,12 @@ WA.ClassData.MAGE = {
       { name = "Combustion", spells = { 11129 }, lookup = { "Combustion" }, width = 34, height = 32 },
       { name = "Presence of Mind", spells = { 12043 }, lookup = { "Presence of Mind" }, width = 34, height = 32 },
       { name = "Arcane Power", spells = { 12042 }, lookup = { "Arcane Power" }, width = 34, height = 32 },
+      { name = "Arcane Missiles", spells = { 5143 }, lookup = { "Arcane Missiles" }, width = 34, height = 32 },
+      { name = "Blizzard", spells = { 10 }, lookup = { "Blizzard" }, width = 34, height = 32 },
+      { name = "Scorch", spells = { 2948 }, lookup = { "Scorch" }, width = 34, height = 32 },
+      { name = "Polymorph", spells = { 118 }, lookup = { "Polymorph" }, width = 34, height = 32 },
+      { name = "Pyroblast", spells = { 11366 }, lookup = { "Pyroblast" }, width = 34, height = 32 },
+      { name = "Frostfire Bolt", spells = { 401502 }, lookup = { "Frostfire Bolt" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -169,6 +177,8 @@ WA.ClassData.PALADIN = {
       { name = "Holy Shield", spells = { 20928 }, lookup = { "Holy Shield" }, width = 34, height = 32 },
       { name = "Templar's Bulwark", spells = { 1311015 }, lookup = { "Templar's Bulwark" }, width = 34, height = 32 },
       { name = "Hammer of Justice", spells = { 10308 }, lookup = { "Hammer of Justice" }, width = 34, height = 32 },
+      { name = "Holy Light", spells = { 635 }, lookup = { "Holy Light" }, width = 34, height = 32 },
+      { name = "Flash of Light", spells = { 19750 }, lookup = { "Flash of Light" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -214,6 +224,9 @@ WA.ClassData.PRIEST = {
       { name = "Power Infusion [Disc]", spells = { 10060 }, lookup = { "Power Infusion [Disc]" }, width = 34, height = 32 },
       { name = "Mind Flay", spells = { 18807 }, lookup = { "Mind Flay" }, width = 34, height = 32 },
       { name = "Vampiric Embrace", spells = { 15286 }, lookup = { "Vampiric Embrace" }, width = 34, height = 32 },
+      { name = "Renew", spells = { 139 }, lookup = { "Renew" }, width = 34, height = 32 },
+      { name = "Flash Heal", spells = { 2061 }, lookup = { "Flash Heal" }, width = 34, height = 32 },
+      { name = "Greater Heal", spells = { 2060 }, lookup = { "Greater Heal" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -265,6 +278,8 @@ WA.ClassData.ROGUE = {
       { name = "Blade Flurry", spells = { 13877 }, lookup = { "Blade Flurry" }, width = 34, height = 32 },
       { name = "Adrenaline Rush", spells = { 13750 }, lookup = { "Adrenaline Rush" }, width = 34, height = 32 },
       { name = "Death Mark", spells = { 1325758 }, lookup = { "Death Mark" }, width = 34, height = 32 },
+      { name = "Garrote", spells = { 703 }, lookup = { "Garrote" }, width = 34, height = 32 },
+      { name = "Hemorrhage", spells = { 16511 }, lookup = { "Hemorrhage" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -296,7 +311,7 @@ WA.ClassData.SHAMAN = {
   icon = "Interface\\AddOns\\WildAuras\\Media\\textures\\hunter.tga",
   main = { bm = {
       { name = "Stormstrike", spells = { 17364 }, lookup = { "Stormstrike" }, width = 34, height = 32 },
-      { name = "Earth Shock", spells = { 10414 }, lookup = { "Earth Shock" }, width = 34, height = 32 },
+      { name = "Earth Shock", spells = { 10414, 8042 }, lookup = { "Earth Shock" }, width = 34, height = 32 },
       { name = "Chain Lightning", spells = { 10605 }, lookup = { "Chain Lightning" }, width = 34, height = 32 },
       { name = "Fire Nova", spells = { 408345 }, lookup = { "Fire Nova" }, width = 34, height = 32 },
       { name = "Earthbind Totem", spells = { 2484 }, lookup = { "Earthbind Totem" }, width = 34, height = 32 },
@@ -309,6 +324,10 @@ WA.ClassData.SHAMAN = {
       { name = "Nature's Swiftness", spells = { 16188 }, lookup = { "Nature's Swiftness" }, width = 34, height = 32 },
       { name = "Mana Tide Totem", spells = { 17359 }, lookup = { "Mana Tide Totem" }, width = 34, height = 32 },
       { name = "Totemic Projection", spells = { 437009 }, lookup = { "Totemic Projection" }, width = 34, height = 32 },
+      { name = "Lightning Bolt", spells = { 403 }, lookup = { "Lightning Bolt" }, width = 34, height = 32 },
+      { name = "Frost Shock", spells = { 8056 }, lookup = { "Frost Shock" }, width = 34, height = 32 },
+      { name = "Healing Wave", spells = { 331 }, lookup = { "Healing Wave" }, width = 34, height = 32 },
+      { name = "Chain Heal", spells = { 1064 }, lookup = { "Chain Heal" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -353,6 +372,11 @@ WA.ClassData.WARLOCK = {
       { name = "Soul Fire", spells = { 17924 }, lookup = { "Soul Fire" }, width = 34, height = 32 },
       { name = "Death Coil", spells = { 17926 }, lookup = { "Death Coil" }, width = 34, height = 32 },
       { name = "Howl of Terror", spells = { 17928 }, lookup = { "Howl of Terror" }, width = 34, height = 32 },
+      { name = "Wrack [Affi]", spells = { 1316697 }, lookup = { "Wrack" }, width = 34, height = 32 },
+      { name = "Bane of Doom [Affi]", spells = { 603 }, lookup = { "Bane of Doom" }, width = 34, height = 32 },
+      { name = "Rain of Fire [Destro]", spells = { 5740 }, lookup = { "Rain of Fire" }, width = 34, height = 32 },
+      { name = "Hellfire [Destro]", spells = { 1949 }, lookup = { "Hellfire" }, width = 34, height = 32 },
+      { name = "Incinerate [Destro]", spells = { 412758 }, lookup = { "Incinerate" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {
@@ -392,7 +416,7 @@ WA.ClassData.WARRIOR = {
       { name = "Demoralizing Shout", spells = { 11556 }, lookup = { "Demoralizing Shout" }, width = 34, height = 32 },
       { name = "Sweeping Strikes", spells = { 12292 }, lookup = { "Sweeping Strikes" }, width = 34, height = 32 },
       { name = "Whirlwind", spells = { 1680 }, lookup = { "Whirlwind" }, width = 34, height = 32 },
-      { name = "Revenge", spells = { 11601 }, lookup = { "Revenge" }, width = 34, height = 32 },
+      { name = "Revenge", spells = { 11601, 25288 }, lookup = { "Revenge" }, width = 34, height = 32 },
       { name = "Shield Block", spells = { 2565 }, lookup = { "Shield Block" }, width = 34, height = 32 },
       { name = "Mortal Strike", spells = { 21553 }, lookup = { "Mortal Strike" }, width = 34, height = 32 },
       { name = "Slam", spells = { 11605 }, lookup = { "Slam" }, width = 34, height = 32 },
@@ -401,6 +425,8 @@ WA.ClassData.WARRIOR = {
       { name = "Shield Slam", spells = { 23925 }, lookup = { "Shield Slam" }, width = 34, height = 32 },
       { name = "Taunt", spells = { 355 }, lookup = { "Taunt" }, width = 34, height = 32 },
       { name = "Last Stand", spells = { 12975 }, lookup = { "Last Stand" }, width = 34, height = 32 },
+      { name = "Overpower", spells = { 7384 }, lookup = { "Overpower" }, width = 34, height = 32 },
+      { name = "Spearing Strike", spells = { 1310222 }, lookup = { "Spearing Strike" }, width = 34, height = 32 },
   }, survival = {
   } },
   cooldown = {

@@ -243,8 +243,8 @@ end
 function A:SetBounds(key, width, height)
     local grp = self.groups[key]
     if not grp then return end
-    width = math.max(24, width or 24)
-    height = math.max(24, height or 24)
+    width = math.max(1, width or 24)
+    height = math.max(1, height or 24)
     if grp.w == width and grp.h == height then return end
     grp.w, grp.h = width, height
     self:ApplyGroup(key)

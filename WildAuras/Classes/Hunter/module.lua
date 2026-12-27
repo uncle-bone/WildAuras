@@ -81,22 +81,25 @@ local MAIN_SPEC_GATES = {
         ["Bloodthirst"] = { [2] = true }, ["Death Wish"] = { [2] = true },
         ["Shield Slam"] = { [3] = true }, ["Shield Block"] = { [3] = true },
         ["Revenge"] = { [3] = true }, ["Last Stand"] = { [3] = true },
+        ["Overpower"] = { [1] = true, [2] = true },
     },
     HUNTER = {
         ["Bestial Wrath"] = { [1] = true }, ["Sniper Shot"] = { [2] = true },
     },
     PALADIN = {
         ["Holy Shock"] = { [1] = true }, ["Light's Vigil"] = { [1] = true }, ["Divine Favor"] = { [1] = true },
+        ["Holy Light"] = { [1] = true }, ["Flash of Light"] = { [1] = true },
         ["Holy Shield"] = { [2] = true }, ["Templar's Bulwark"] = { [2] = true },
     },
     ROGUE = {
-        ["Mutilate"] = { [1] = true }, ["Cold Blood"] = { [1] = true },
+        ["Mutilate"] = { [1] = true }, ["Cold Blood"] = { [1] = true }, ["Garrote"] = { [1] = true },
         ["Blade Flurry"] = { [2] = true }, ["Adrenaline Rush"] = { [2] = true },
-        ["Ghostly Strike"] = { [3] = true },
+        ["Ghostly Strike"] = { [3] = true }, ["Hemorrhage"] = { [3] = true },
     },
     PRIEST = {
         ["Penance"] = { [1] = true }, ["Power Infusion [Disc]"] = { [1] = true },
-        ["Prayer of Mending [Holy]"] = { [2] = true },
+        ["Prayer of Mending [Holy]"] = { [2] = true }, ["Fade [Holy]"] = { [2] = true },
+        ["Renew"] = { [1] = true, [2] = true }, ["Flash Heal"] = { [1] = true, [2] = true }, ["Greater Heal"] = { [1] = true, [2] = true },
         ["Devouring Plague"] = { [3] = true }, ["Mind Blast"] = { [3] = true },
         ["Shadow Word: Death"] = { [3] = true }, ["Mind Flay"] = { [3] = true }, ["Vampiric Embrace"] = { [3] = true },
     },
@@ -104,21 +107,26 @@ local MAIN_SPEC_GATES = {
         ["Chain Lightning"] = { [1] = true }, ["Elemental Mastery"] = { [1] = true },
         ["Stormstrike"] = { [2] = true }, ["Fire Nova"] = { [2] = true }, ["Rage of the Farseer"] = { [2] = true },
         ["Riptide"] = { [3] = true }, ["Mana Tide Totem"] = { [3] = true },
+        ["Healing Wave"] = { [3] = true }, ["Chain Heal"] = { [3] = true },
     },
     MAGE = {
-        ["Arcane Blast"] = { [1] = true }, ["Arcane Wrath"] = { [1] = true }, ["Arcane Power"] = { [1] = true }, ["Presence of Mind"] = { [1] = true },
-        ["Fireball"] = { [2] = true }, ["Combustion"] = { [2] = true },
+        ["Arcane Blast"] = { [1] = true }, ["Arcane Wrath"] = { [1] = true }, ["Arcane Power"] = { [1] = true },
+        ["Arcane Missiles"] = { [1] = true },
+        ["Fireball"] = { [2] = true }, ["Combustion"] = { [2] = true }, ["Scorch"] = { [2] = true }, ["Pyroblast"] = { [2] = true },
         ["Frostbolt"] = { [3] = true }, ["Ice Lance"] = { [3] = true }, ["Cone of Cold"] = { [3] = true }, ["Ice Barrier"] = { [3] = true },
+        ["Blizzard"] = { [3] = true }, ["Frostfire Bolt"] = { [2] = true, [3] = true },
     },
     WARLOCK = {
-        ["Siphon Life [Affi]"] = { [1] = true },
+        ["Siphon Life [Affi]"] = { [1] = true }, ["Wrack [Affi]"] = { [1] = true }, ["Bane of Doom [Affi]"] = { [1] = true },
         ["Conflagrate [Destro]"] = { [3] = true }, ["Shadowburn [Destro]"] = { [3] = true },
+        ["Rain of Fire [Destro]"] = { [3] = true }, ["Hellfire [Destro]"] = { [3] = true }, ["Incinerate [Destro]"] = { [3] = true },
     },
     DRUID = {
         ["Wrath"] = { [1] = true }, ["Starfire"] = { [1] = true }, ["Insect Swarm"] = { [1] = true }, ["Hurricane"] = { [1] = true },
         ["Shred"] = { [2] = true }, ["Rake"] = { [2] = true }, ["Rip"] = { [2] = true }, ["Feral Charge (Cat)"] = { [2] = true },
         ["Dash"] = { [2] = true }, ["Growl"] = { [2] = true }, ["Maul"] = { [2] = true }, ["Primal Bite"] = { [2] = true },
         ["Lacerate"] = { [2] = true }, ["Enrage"] = { [2] = true }, ["Feral Charge (Bear)"] = { [2] = true },
+        ["Ferocious Bite"] = { [2] = true },
         ["Rejuvenation"] = { [3] = true }, ["Regrowth"] = { [3] = true }, ["Wild Growth"] = { [3] = true },
         ["Healing Touch"] = { [3] = true }, ["Swiftmend"] = { [3] = true }, ["Tranquility"] = { [3] = true },
     },
@@ -431,10 +439,183 @@ function module:ApplyBarText()
         paint(self.resource.resText, show, color)
     end
     show, color = self:BarText("swing")
+    local sl = self.SwingLook and self:SwingLook() or nil
     if self.swing then
         for _, b in ipairs({ self.swing.ranged, self.swing.main, self.swing.off }) do
-            if b then paint(b.time, show, color); paint(b.tag, show, color) end
+            if b then
+                paint(b.time, show and (not sl or sl.text), color)
+                paint(b.tag, show and (not sl or (sl.text and sl.tags)), color)
+            end
         end
+    end
+end
+
+-- Cast bar, target cast bar and swing timer presets and look options.
+local CAST_PRESETS = {
+    { key = "slim", label = "Slim", desc = "Thin 16 px bar with a small icon", look = { width = 260, height = 16, icon = true, iconSize = 12, textSize = 11, fillAlpha = 0.85, bgAlpha = 0.85 } },
+    { key = "compact", label = "Compact", desc = "Short 20 px bar", look = { width = 240, height = 20, icon = true, iconSize = 16, textSize = 11.5, fillAlpha = 0.85, bgAlpha = 0.85 } },
+    { key = "classic", label = "Classic", desc = "28 px bar with a full icon", look = { width = 260, height = 28, icon = true, iconSize = 24, textSize = 12.5, fillAlpha = 0.85, bgAlpha = 0.85 } },
+    { key = "bold", label = "Bold", desc = "Large 36 px bar and text", look = { width = 300, height = 36, icon = true, iconSize = 30, textSize = 15, fillAlpha = 0.9, bgAlpha = 0.9 } },
+    { key = "minimal", label = "Minimal", desc = "Text only, no spell icon", look = { width = 220, height = 16, icon = false, iconSize = 12, textSize = 11, fillAlpha = 0.8, bgAlpha = 0.6 } },
+    { key = "wide", label = "Wide", desc = "Long 24 px bar", look = { width = 340, height = 24, icon = true, iconSize = 20, textSize = 13, fillAlpha = 0.85, bgAlpha = 0.85 } },
+}
+local TARGET_PRESETS = {
+    { key = "slim", label = "Slim", desc = "Thin 14 px bar", look = { width = 260, height = 14, icon = true, iconSize = 10, textSize = 10, fillAlpha = 0.88, bgAlpha = 0.88 } },
+    { key = "compact", label = "Compact", desc = "Short 18 px bar", look = { width = 240, height = 18, icon = true, iconSize = 14, textSize = 11, fillAlpha = 0.88, bgAlpha = 0.88 } },
+    { key = "classic", label = "Classic", desc = "24 px bar with a full icon", look = { width = 260, height = 24, icon = true, iconSize = 20, textSize = 12, fillAlpha = 0.88, bgAlpha = 0.88 } },
+    { key = "bold", label = "Bold", desc = "Large 32 px bar and text", look = { width = 300, height = 32, icon = true, iconSize = 26, textSize = 14, fillAlpha = 0.9, bgAlpha = 0.9 } },
+    { key = "minimal", label = "Minimal", desc = "Text only, no spell icon", look = { width = 220, height = 14, icon = false, iconSize = 10, textSize = 10, fillAlpha = 0.8, bgAlpha = 0.6 } },
+    { key = "wide", label = "Wide", desc = "Long 20 px bar", look = { width = 340, height = 20, icon = true, iconSize = 16, textSize = 12, fillAlpha = 0.88, bgAlpha = 0.88 } },
+}
+local SWING_PRESETS = {
+    { key = "classic", label = "Classic", desc = "24 / 18 / 14 px bars", look = { width = 240, rangedHeight = 24, mainHeight = 18, offHeight = 14, textSize = 12, icon = true, tags = true } },
+    { key = "slim", label = "Slim", desc = "Thin 16 / 12 / 10 px bars", look = { width = 220, rangedHeight = 16, mainHeight = 12, offHeight = 10, textSize = 10, icon = true, tags = true } },
+    { key = "compact", label = "Compact", desc = "20 / 15 / 12 px bars", look = { width = 240, rangedHeight = 20, mainHeight = 15, offHeight = 12, textSize = 11, icon = true, tags = true } },
+    { key = "bold", label = "Bold", desc = "Large 30 / 24 / 18 px bars", look = { width = 300, rangedHeight = 30, mainHeight = 24, offHeight = 18, textSize = 14, icon = true, tags = true } },
+    { key = "minimal", label = "Minimal", desc = "Small text only bars", look = { width = 200, rangedHeight = 14, mainHeight = 10, offHeight = 8, textSize = 9, icon = false, tags = false } },
+    { key = "wide", label = "Wide", desc = "Long 24 / 18 / 14 px bars", look = { width = 340, rangedHeight = 24, mainHeight = 18, offHeight = 14, textSize = 12, icon = true, tags = true } },
+}
+
+local function LookNumber(v, fallback, lo, hi)
+    local n = tonumber(v) or fallback
+    if n < lo then n = lo elseif n > hi then n = hi end
+    return n
+end
+local function LookColor(c, fallback)
+    if type(c) == "table" and tonumber(c[1]) and tonumber(c[2]) and tonumber(c[3]) then
+        return { LookNumber(c[1], fallback[1], 0, 1), LookNumber(c[2], fallback[2], 0, 1), LookNumber(c[3], fallback[3], 0, 1) }
+    end
+    return { fallback[1], fallback[2], fallback[3] }
+end
+local function CopyLookValue(v)
+    if type(v) == "table" then
+        local out = {}
+        for i = 1, #v do out[i] = v[i] end
+        return out
+    end
+    return v
+end
+local function FindLookPreset(list, key)
+    for _, p in ipairs(list) do
+        if p.key == key then return p end
+    end
+    return nil
+end
+local function ApplyLookPreset(profileStyleKey, profileLookKey, list, key)
+    if not WA.profile then return false end
+    local p = FindLookPreset(list, key)
+    if not p then return false end
+    WA.profile[profileStyleKey] = p.key
+    WA.profile[profileLookKey] = WA.profile[profileLookKey] or {}
+    for k, v in pairs(p.look) do WA.profile[profileLookKey][k] = CopyLookValue(v) end
+    return true
+end
+function module:CastLook()
+    local src = (WA.profile and type(WA.profile.castLook) == "table") and WA.profile.castLook or {}
+    return {
+        width = LookNumber(src.width, 260, 140, 520),
+        height = LookNumber(src.height, 16, 8, 64),
+        icon = src.icon ~= false,
+        iconSize = LookNumber(src.iconSize, 12, 6, 60),
+        textSize = LookNumber(src.textSize, 11, 7, 24),
+        opacity = LookNumber(src.opacity, 1, 0.2, 1),
+        fillAlpha = LookNumber(src.fillAlpha, 0.85, 0.1, 1),
+        bgAlpha = LookNumber(src.bgAlpha, 0.85, 0, 1),
+        color = LookColor(src.color, { 0.25, 0.52, 0.95 }),
+        channelColor = LookColor(src.channelColor, { 0.56, 0.42, 0.95 }),
+        bgColor = LookColor(src.bgColor, { 0.03, 0.045, 0.065 }),
+    }
+end
+function module:TargetLook()
+    local src = (WA.profile and type(WA.profile.targetLook) == "table") and WA.profile.targetLook or {}
+    return {
+        width = LookNumber(src.width, 260, 140, 520),
+        height = LookNumber(src.height, 14, 8, 64),
+        icon = src.icon ~= false,
+        iconSize = LookNumber(src.iconSize, 10, 6, 60),
+        textSize = LookNumber(src.textSize, 10, 7, 24),
+        opacity = LookNumber(src.opacity, 1, 0.2, 1),
+        fillAlpha = LookNumber(src.fillAlpha, 0.88, 0.1, 1),
+        bgAlpha = LookNumber(src.bgAlpha, 0.88, 0, 1),
+        color = LookColor(src.color, { 0.95, 0.62, 0.25 }),
+        uninterruptibleColor = LookColor(src.uninterruptibleColor, { 0.78, 0.24, 0.24 }),
+        channelColor = LookColor(src.channelColor, { 0.56, 0.42, 0.95 }),
+        bgColor = LookColor(src.bgColor, { 0.03, 0.045, 0.065 }),
+    }
+end
+function module:SwingLook()
+    local src = (WA.profile and type(WA.profile.swingLook) == "table") and WA.profile.swingLook or {}
+    return {
+        width = LookNumber(src.width, 240, 160, 420),
+        rangedHeight = LookNumber(src.rangedHeight, 24, 10, 48),
+        mainHeight = LookNumber(src.mainHeight, 18, 8, 40),
+        offHeight = LookNumber(src.offHeight, 14, 6, 32),
+        textSize = LookNumber(src.textSize, 12, 8, 20),
+        opacity = LookNumber(src.opacity, 1, 0.2, 1),
+        readyAlpha = LookNumber(src.readyAlpha, 0.75, 0.2, 1),
+        stopWindow = LookNumber(src.stopWindow, 0.5, 0.2, 1),
+        icon = src.icon ~= false,
+        text = src.text ~= false,
+        tags = src.tags ~= false,
+        color = LookColor(src.color, { 0.96, 0.78, 0.42 }),
+    }
+end
+function module:GetCastStyle()
+    local st = WA.profile and WA.profile.castStyle
+    return FindLookPreset(CAST_PRESETS, st) and st or "custom"
+end
+function module:GetTargetStyle()
+    local st = WA.profile and WA.profile.targetStyle
+    return FindLookPreset(TARGET_PRESETS, st) and st or "custom"
+end
+function module:GetSwingPreset()
+    local st = WA.profile and WA.profile.swingPreset
+    return FindLookPreset(SWING_PRESETS, st) and st or "custom"
+end
+function module:SetCastPreset(key)
+    if not ApplyLookPreset("castStyle", "castLook", CAST_PRESETS, key) then return false end
+    self:ApplyCastLook()
+    return true
+end
+function module:SetTargetPreset(key)
+    if not ApplyLookPreset("targetStyle", "targetLook", TARGET_PRESETS, key) then return false end
+    self:ApplyTargetCastLook()
+    return true
+end
+function module:SetSwingPreset(key)
+    if not ApplyLookPreset("swingPreset", "swingLook", SWING_PRESETS, key) then return false end
+    self:ApplySwingLook()
+    self:UpdateSwingBars()
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    end
+    return true
+end
+function module:SetCastOption(key, value)
+    if not WA.profile then return end
+    WA.profile.castLook = WA.profile.castLook or {}
+    WA.profile.castLook[key] = CopyLookValue(value)
+    WA.profile.castStyle = "custom"
+    self:ApplyCastLook()
+end
+function module:SetTargetOption(key, value)
+    if not WA.profile then return end
+    WA.profile.targetLook = WA.profile.targetLook or {}
+    WA.profile.targetLook[key] = CopyLookValue(value)
+    WA.profile.targetStyle = "custom"
+    self:ApplyTargetCastLook()
+end
+function module:SetSwingOption(key, value)
+    if not WA.profile then return end
+    WA.profile.swingLook = WA.profile.swingLook or {}
+    WA.profile.swingLook[key] = CopyLookValue(value)
+    WA.profile.swingPreset = "custom"
+    self:ApplySwingLook()
+    self:UpdateSwingBars()
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
     end
 end
 
@@ -936,7 +1117,8 @@ function module:BuildCastBar()
     time:SetJustifyH("RIGHT")
     if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
     box:Hide()
-    self.cast = { box = box, fill = fill, icon = icon, nameText = name, time = time, active = false, start = 0, dur = 1, channel = false, fallbackName = "", fallbackTex = nil }
+    self.cast = { box = box, bg = bg, fill = fill, icon = icon, nameText = name, time = time, active = false, start = 0, dur = 1, channel = false, fallbackName = "", fallbackTex = nil }
+    self:ApplyCastLook()
     local ticker = CreateFrame("Frame", nil, UIParent)
     self.cast.ticker = ticker
     local acc = 0
@@ -949,6 +1131,46 @@ function module:BuildCastBar()
         end
         module:UpdateCast()
     end)
+end
+
+function module:PaintCastFill(c)
+    if not c or not c.fill then return end
+    local look = c.look or self:CastLook()
+    local col = (c.active and c.channel) and look.channelColor or look.color
+    c.fill:SetVertexColor(col[1], col[2], col[3], look.fillAlpha)
+end
+
+function module:ApplyCastLook()
+    local c = self.cast
+    if not c then return end
+    local look = self:CastLook()
+    c.look = look
+    if self.groups and self.groups.cast then self.groups.cast:SetSize(look.width, look.height) end
+    if c.box and c.box.SetAlpha then c.box:SetAlpha(look.opacity) end
+    if c.bg then c.bg:SetVertexColor(look.bgColor[1], look.bgColor[2], look.bgColor[3], look.bgAlpha) end
+    if c.fill then c.fill:SetSize(0, look.height) end
+    if c.icon then
+        c.icon:ClearAllPoints()
+        c.icon:SetPoint("LEFT", 2, 0)
+        c.icon:SetSize(look.iconSize, look.iconSize)
+        c.icon:SetShown(look.icon)
+    end
+    if c.nameText then
+        c.nameText:ClearAllPoints()
+        if look.icon then c.nameText:SetPoint("LEFT", c.icon, "RIGHT", 5, 0) else c.nameText:SetPoint("LEFT", 8, 0) end
+        c.nameText:SetWidth(math.max(20, look.width - 108))
+        if c.nameText.SetFont then pcall(c.nameText.SetFont, c.nameText, M.fonts.bodySemi or M.fonts.body, look.textSize, "OUTLINE") end
+    end
+    if c.time then
+        c.time:SetWidth(54)
+        if c.time.SetFont then pcall(c.time.SetFont, c.time, M.fonts.displaySemi or M.fonts.body, look.textSize, "OUTLINE") end
+    end
+    self:PaintCastFill(c)
+    if self.groups and self.groups.cast and self.groups.cast:IsShown() then
+        WA.Anchors:SetBounds("cast", look.width, look.height)
+    end
+    if c.active then self:UpdateCast() end
+    self:ApplyBarText()
 end
 
 function module:UpdateCast()
@@ -965,10 +1187,11 @@ function module:UpdateCast()
         return
     end
     if not c.box:IsShown() then c.box:Show() end
+    local look = c.look or self:CastLook()
     local pct = math.max(0, math.min(1, rem / c.dur))
     if c.channel then pct = 1 - pct end
-    c.fill:SetWidth(math.max(0, pct) * CAST_W)
-    U.FitText(c.nameText, c.name or "", CAST_W - 108)
+    c.fill:SetWidth(math.max(0, pct) * look.width)
+    U.FitText(c.nameText, c.name or "", math.max(20, look.width - 108))
     c.time:SetText(U.FormatDuration(rem))
     if c.iconTex then c.icon:SetTexture(c.iconTex) end
 end
@@ -997,11 +1220,7 @@ function module:StartCast(channel, fallbackSpell)
     c.dur = math.max(0.1, dur)
     c.name = name
     c.iconTex = tex or (spellID and U.SpellTexture(spellID)) or 134400
-    if channel then
-        c.fill:SetVertexColor(0.56, 0.42, 0.95, 0.9)
-    else
-        c.fill:SetVertexColor(0.25, 0.52, 0.95, 0.9)
-    end
+    self:PaintCastFill(c)
     self:UpdateCast()
 end
 
@@ -1067,7 +1286,8 @@ function module:BuildTargetCastBar()
     time:SetJustifyH("RIGHT")
     if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
     box:Hide()
-    self.targetCast = { box = box, fill = fill, icon = icon, nameText = name, time = time, active = false, start = 0, dur = 1, channel = false, key = nil }
+    self.targetCast = { box = box, bg = bg, fill = fill, icon = icon, nameText = name, time = time, active = false, start = 0, dur = 1, channel = false, notInt = false, key = nil }
+    self:ApplyTargetCastLook()
     local ticker = CreateFrame("Frame", nil, UIParent)
     self.targetCast.ticker = ticker
     local acc = 0
@@ -1109,14 +1329,49 @@ function module:PollTargetCast()
         tc.name = name
         tc.iconTex = tex or 134400
     end
-    if channel then
-        tc.fill:SetVertexColor(0.56, 0.42, 0.95, 0.88)
-    elseif notInt then
-        tc.fill:SetVertexColor(0.78, 0.24, 0.24, 0.88)
-    else
-        tc.fill:SetVertexColor(0.95, 0.62, 0.25, 0.88)
-    end
+    tc.notInt = notInt == true
+    self:PaintTargetCastFill(tc)
     self:UpdateTargetCast()
+end
+
+function module:PaintTargetCastFill(tc)
+    if not tc or not tc.fill then return end
+    local look = tc.look or self:TargetLook()
+    local col = look.color
+    if tc.channel then col = look.channelColor elseif tc.notInt then col = look.uninterruptibleColor end
+    tc.fill:SetVertexColor(col[1], col[2], col[3], look.fillAlpha)
+end
+
+function module:ApplyTargetCastLook()
+    local tc = self.targetCast
+    if not tc then return end
+    local look = self:TargetLook()
+    tc.look = look
+    if self.groups and self.groups.targetcast then self.groups.targetcast:SetSize(look.width, look.height) end
+    if tc.box and tc.box.SetAlpha then tc.box:SetAlpha(look.opacity) end
+    if tc.bg then tc.bg:SetVertexColor(look.bgColor[1], look.bgColor[2], look.bgColor[3], look.bgAlpha) end
+    if tc.fill then tc.fill:SetSize(0, look.height) end
+    if tc.icon then
+        tc.icon:ClearAllPoints()
+        tc.icon:SetPoint("LEFT", 2, 0)
+        tc.icon:SetSize(look.iconSize, look.iconSize)
+        tc.icon:SetShown(look.icon)
+    end
+    if tc.nameText then
+        tc.nameText:ClearAllPoints()
+        if look.icon then tc.nameText:SetPoint("LEFT", tc.icon, "RIGHT", 5, 0) else tc.nameText:SetPoint("LEFT", 8, 0) end
+        tc.nameText:SetWidth(math.max(20, look.width - 96))
+        if tc.nameText.SetFont then pcall(tc.nameText.SetFont, tc.nameText, M.fonts.bodySemi or M.fonts.body, look.textSize, "OUTLINE") end
+    end
+    if tc.time then
+        tc.time:SetWidth(50)
+        if tc.time.SetFont then pcall(tc.time.SetFont, tc.time, M.fonts.displaySemi or M.fonts.body, look.textSize, "OUTLINE") end
+    end
+    self:PaintTargetCastFill(tc)
+    if self.groups and self.groups.targetcast and self.groups.targetcast:IsShown() then
+        WA.Anchors:SetBounds("targetcast", look.width, look.height)
+    end
+    if tc.active then self:UpdateTargetCast() end
 end
 
 function module:UpdateTargetCast()
@@ -1133,10 +1388,11 @@ function module:UpdateTargetCast()
         return
     end
     if not tc.box:IsShown() then tc.box:Show() end
+    local look = tc.look or self:TargetLook()
     local pct = math.max(0, math.min(1, rem / tc.dur))
     if tc.channel then pct = 1 - pct end
-    tc.fill:SetWidth(math.max(0, pct) * TARGET_CAST_W)
-    U.FitText(tc.nameText, tc.name or "", TARGET_CAST_W - 96)
+    tc.fill:SetWidth(math.max(0, pct) * look.width)
+    U.FitText(tc.nameText, tc.name or "", math.max(20, look.width - 96))
     tc.time:SetText(U.FormatDuration(rem))
     if tc.iconTex then tc.icon:SetTexture(tc.iconTex) end
 end
@@ -1231,15 +1487,15 @@ local function AuraRemainingByName(names)
     return 0, 0
 end
 
-local function MakeSwingBar(parent, width, height, iconSize)
+local function MakeSwingBar(parent, look, height)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(width, height)
+    f:SetSize(look.width, height)
     local bar = CreateFrame("StatusBar", nil, f)
     bar:SetAllPoints(f)
     bar:SetStatusBarTexture(M.white)
     bar:SetMinMaxValues(0, 1)
     bar:SetValue(0)
-    bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
+    bar:SetStatusBarColor(look.color[1], look.color[2], look.color[3], 0.9)
     local bg = bar:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(bar)
     bg:SetTexture(M.white)
@@ -1252,16 +1508,17 @@ local function MakeSwingBar(parent, width, height, iconSize)
     stop:SetWidth(0)
     stop:Hide()
     local icon = bar:CreateTexture(nil, "OVERLAY", nil, 2)
-    icon:SetSize(iconSize, iconSize)
+    icon:SetSize(math.max(6, height - 4), math.max(6, height - 4))
     icon:SetPoint("LEFT", 2, 0)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    local time = W.FS(bar, "bodySemi", height >= 22 and 12 or 11, C.white, "", "OUTLINE")
+    icon:SetShown(look.icon)
+    local time = W.FS(bar, "bodySemi", look.textSize, C.white, "", "OUTLINE")
     time:SetPoint("CENTER", 0, 0)
-    time:SetWidth(math.max(40, width - 110))
+    time:SetWidth(math.max(40, look.width - 110))
     time:SetWordWrap(false)
     time:SetJustifyH("CENTER")
     if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
-    local tag = W.FS(bar, "displaySemi", height >= 22 and 12.5 or 11, C.text, "", "OUTLINE")
+    local tag = W.FS(bar, "displaySemi", look.textSize + 0.5, C.text, "", "OUTLINE")
     tag:SetPoint("RIGHT", -8, 0)
     tag:SetWidth(72)
     tag:SetWordWrap(false)
@@ -1270,19 +1527,50 @@ local function MakeSwingBar(parent, width, height, iconSize)
     local zone = bar:CreateTexture(nil, "OVERLAY", nil, 2)
     zone:SetTexture(M.white)
     zone:Hide()
-    return { frame = f, bar = bar, icon = icon, time = time, tag = tag, stop = stop, width = width, zone = zone }
+    return { frame = f, bar = bar, bg = bg, icon = icon, time = time, tag = tag, stop = stop, width = look.width, height = height, zone = zone }
+end
+
+function module:ApplySwingLook()
+    local sw = self.swing
+    if not sw then return end
+    local look = self:SwingLook()
+    sw.look = look
+    local function style(b, height)
+        if not b then return end
+        b.width, b.height = look.width, height
+        b.frame:SetSize(look.width, height)
+        local ic = math.max(6, height - 4)
+        b.icon:ClearAllPoints()
+        b.icon:SetPoint("LEFT", 2, 0)
+        b.icon:SetSize(ic, ic)
+        b.icon:SetShown(look.icon)
+        b.time:SetWidth(math.max(40, look.width - 110))
+        if b.time.SetFont then pcall(b.time.SetFont, b.time, M.fonts.bodySemi or M.fonts.body, look.textSize, "OUTLINE") end
+        b.tag:SetWidth(72)
+        b.tag:ClearAllPoints()
+        b.tag:SetPoint("RIGHT", -8, 0)
+        if b.tag.SetFont then pcall(b.tag.SetFont, b.tag, M.fonts.displaySemi or M.fonts.body, look.textSize + 0.5, "OUTLINE") end
+    end
+    style(sw.ranged, look.rangedHeight)
+    style(sw.main, look.mainHeight)
+    style(sw.off, look.offHeight)
+    sw.off.frame:ClearAllPoints()
+    sw.off.frame:SetPoint("TOP", sw.main.frame, "BOTTOM", 0, -2)
+    if sw.helper and sw.helper.bar then sw.helper.bar:SetSize(look.width, 5) end
+    self:ApplyBarText()
 end
 
 function module:BuildSwingBars()
     if self.swing then return end
     local sw = { timers = {}, range = {} }
-    sw.ranged = MakeSwingBar(self.groups.ranged, SWING_W, 24, 20)
+    local look = self:SwingLook()
+    sw.ranged = MakeSwingBar(self.groups.ranged, look, look.rangedHeight)
     sw.ranged.frame:SetPoint("CENTER", self.groups.ranged, "CENTER", 0, 0)
     local rangedSpell = (self.classToken == "HUNTER") and 75 or 5019
     sw.ranged.icon:SetTexture(U.SpellTexture(rangedSpell) or U.SpellTexture(1978) or 132204)
-    sw.main = MakeSwingBar(self.groups.melee, SWING_W, 18, 16)
+    sw.main = MakeSwingBar(self.groups.melee, look, look.mainHeight)
     sw.main.frame:SetPoint("TOP", self.groups.melee, "TOP", 0, 0)
-    sw.off = MakeSwingBar(self.groups.melee, SWING_W, 14, 12)
+    sw.off = MakeSwingBar(self.groups.melee, look, look.offHeight)
     sw.off.frame:SetPoint("TOP", sw.main.frame, "BOTTOM", 0, -2)
     sw.off.frame:Hide()
     sw.ranged.label = "SHOT"
@@ -1293,11 +1581,12 @@ function module:BuildSwingBars()
     hbar:SetStatusBarTexture(M.white)
     hbar:SetMinMaxValues(0, 1)
     hbar:SetValue(0)
-    hbar:SetSize(SWING_W, 5)
+    hbar:SetSize(look.width, 5)
     hbar:Hide()
     sw.helper = { bar = hbar, kind = nil, shown = false }
     sw.rangeTicker = 0
     self.swing = sw
+    self:ApplySwingLook()
     R:AddEvent("PLAYER_SWING")
     R:AddEvent("PLAYER_SWING_RANGE_UPDATE")
     R:AddEvent("PLAYER_TARGET_CHANGED")
@@ -1411,6 +1700,8 @@ function module:SetMaxPreview(on)
         R:RequestRefresh()
         if R.RefreshNow then R:RefreshNow() end
     end
+    if self.enabled then self:UpdateAll() end
+    if WA.Click and WA.Click.Refresh then WA.Click:Refresh() end
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
 
@@ -1484,6 +1775,8 @@ function module:UpdateSwingBars()
     if not sw then return end
     local now = GetTime()
     local style = self:GetSwingStyle()
+    local look = self:SwingLook()
+    local base = look.color
     local classToken = module.classToken
     local queueOpt = module:SwingOpt("queue") and SWING_CLASS_QUEUE[classToken] ~= nil
     local function paint(b, t, kind)
@@ -1495,10 +1788,10 @@ function module:UpdateSwingBars()
             local frac = 1 - math.max(0, math.min(1, left / t.dur))
             b.bar:SetValue(frac)
             U.FitText(b.time, string.format("%.1f", left), math.max(40, b.width - 110))
-            b.frame:SetAlpha(1)
+            b.frame:SetAlpha(look.opacity)
             local tag, color = b.label or "", nil
             if kind == "ranged" and style ~= "basic" then
-                local stop = 0.5
+                local stop = look.stopWindow
                 b.stop:SetWidth(math.max(0, math.min(1, stop / t.dur)) * b.width)
                 b.stop:Show()
                 if left <= stop then
@@ -1538,17 +1831,17 @@ function module:UpdateSwingBars()
                 b.bar:SetStatusBarColor(color[1], color[2], color[3], color[4] or 0.9)
             else
                 U.FitText(b.tag, tag, 72)
-                b.tag:SetTextColor(0.96, 0.78, 0.42, 1)
-                b.bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
+                b.tag:SetTextColor(base[1], base[2], base[3], 1)
+                b.bar:SetStatusBarColor(base[1], base[2], base[3], 0.9)
             end
         else
             b.bar:SetValue(0)
             U.FitText(b.time, "Ready", math.max(40, b.width - 110))
             b.stop:Hide()
             U.FitText(b.tag, b.label or "", 72)
-            b.tag:SetTextColor(0.96, 0.78, 0.42, 1)
-            b.bar:SetStatusBarColor(0.96, 0.78, 0.42, 0.9)
-            b.frame:SetAlpha(0.75)
+            b.tag:SetTextColor(base[1], base[2], base[3], 1)
+            b.bar:SetStatusBarColor(base[1], base[2], base[3], 0.9)
+            b.frame:SetAlpha(look.opacity * look.readyAlpha)
         end
     end
     paint(sw.ranged, sw.timers[2], "ranged")
@@ -1590,8 +1883,8 @@ function module:UpdateSwingBars()
         end
     end
     local range = sw.range
-    if range[2] == false then sw.ranged.frame:SetAlpha(0.4) end
-    if range[0] == false and sw.timers[0] then sw.main.frame:SetAlpha(0.4) end
+    if range[2] == false then sw.ranged.frame:SetAlpha(0.4 * look.opacity) end
+    if range[0] == false and sw.timers[0] then sw.main.frame:SetAlpha(0.4 * look.opacity) end
 end
 
 function module:CreateDisplays()
@@ -1837,7 +2130,8 @@ end
 
 -- Slot update ----------------------------------------------------------------
 local function HideSpellSlot(slot, force)
-    if not force and InCombatLockdown and InCombatLockdown() then return end
+    -- Slots without a click binding (including preview slots) are safe to hide in combat.
+    if not force and slot.clickSpell ~= nil and InCombatLockdown and InCombatLockdown() then return end
     R:SetSlotVisible(slot, false)
     slot.clickSpell = nil
     R:SetSlotActive(slot, false)
@@ -2916,7 +3210,9 @@ function module:UpdateResource()
         local extra = self:ResourceExtraText()
         if extra then
             local txt = r.resText:GetText()
-            r.resText:SetText((txt and tostring(txt) or "") .. "  " .. extra)
+            if not U.IsSecret(txt) then
+                pcall(r.resText.SetText, r.resText, (txt and tostring(txt) or "") .. "  " .. extra)
+            end
         end
         U.FitText(r.resText, r.resText:GetText(), RES_W - 12)
         local powerNum = U.Number(power)
@@ -3022,9 +3318,10 @@ function module:UpdateAll()
     module._layoutSig = module._layoutSig or {}
     module._layoutSig.ranged = "swing"
     module._layoutSig.melee = "swing"
+    local swingLook = self:SwingLook()
     if GroupEnabled("ranged") then
         self.groups.ranged:Show()
-        WA.Anchors:SetBounds("ranged", SWING_W, 24)
+        WA.Anchors:SetBounds("ranged", swingLook.width, swingLook.rangedHeight)
     else
         self.groups.ranged:Hide()
         WA.Anchors:SetBounds("ranged", 24, 24)
@@ -3034,10 +3331,10 @@ function module:UpdateAll()
         local sw = self.swing
         local hasOff = sw and sw.off and sw.off.frame:IsShown()
         local hasHelper = sw and sw.helper and sw.helper.bar and sw.helper.bar:IsShown()
-        local mh = 18
-        if hasOff then mh = mh + 16 end
+        local mh = swingLook.mainHeight
+        if hasOff then mh = mh + swingLook.offHeight + 2 end
         if hasHelper then mh = mh + 8 end
-        WA.Anchors:SetBounds("melee", SWING_W, mh)
+        WA.Anchors:SetBounds("melee", swingLook.width, mh)
     else
         self.groups.melee:Hide()
         WA.Anchors:SetBounds("melee", 24, 24)
@@ -3054,18 +3351,22 @@ function module:UpdateAll()
         self.groups.resource:Hide()
         WA.Anchors:SetBounds("resource", 24, 24)
     end
+    local castLook = self:CastLook()
     if GroupEnabled("cast") then
         self.groups.cast:Show()
-        WA.Anchors:SetBounds("cast", CAST_W, CAST_H)
+        self.groups.cast:SetSize(castLook.width, castLook.height)
+        WA.Anchors:SetBounds("cast", castLook.width, castLook.height)
     else
         self.groups.cast:Hide()
         WA.Anchors:SetBounds("cast", 24, 24)
         if self.cast then self.cast.active = false; self.cast.box:Hide() end
     end
 
+    local targetLook = self:TargetLook()
     if GroupEnabled("targetcast") then
         self.groups.targetcast:Show()
-        WA.Anchors:SetBounds("targetcast", TARGET_CAST_W, TARGET_CAST_H)
+        self.groups.targetcast:SetSize(targetLook.width, targetLook.height)
+        WA.Anchors:SetBounds("targetcast", targetLook.width, targetLook.height)
         self:PollTargetCast()
     else
         self.groups.targetcast:Hide()
@@ -3739,6 +4040,136 @@ local function RenderBarTextSection(page, y, width)
     return y + rowH * #BAR_TEXT_DEFS + 12 + 18
 end
 
+local LOOK_SWATCHES = {
+    { "Blue", { 0.25, 0.52, 0.95 } },
+    { "Purple", { 0.56, 0.42, 0.95 } },
+    { "Orange", { 0.95, 0.62, 0.25 } },
+    { "Gold", { 0.96, 0.78, 0.42 } },
+    { "Green", { 0.40, 0.87, 0.62 } },
+    { "Red", { 0.78, 0.24, 0.24 } },
+    { "White", { 0.92, 0.95, 1 } },
+}
+
+local function RefreshOptionsPage()
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
+local function LookPresetCard(page, y, width, desc, presets, current, onPick)
+    local card = Card(page, y, 80, M.card, width)
+    for i, p in ipairs(presets) do
+        local col = (i - 1) % 6
+        local row = math.floor((i - 1) / 6)
+        local btn = W.Button(card, p.label, { primary = current == p.key, width = 112, height = 30, fontSize = 11, onClick = function()
+            onPick(p.key)
+            RefreshOptionsPage()
+        end })
+        btn:SetPoint("TOPLEFT", 14 + col * 120, -10 - row * 34)
+        W.Tip(btn, p.label, p.desc)
+    end
+    local hint = W.FS(card, "body", 11, C.dim, desc)
+    hint:SetPoint("TOPLEFT", 16, -52)
+    return y + 80 + 16
+end
+
+local function LookSlidersCard(page, y, width, defs)
+    local rowH = 64
+    local card = Card(page, y, rowH * #defs + 12, M.card, width)
+    for i, def in ipairs(defs) do
+        local row = W.SliderRow(card, {
+            width = width - 28, height = rowH,
+            title = def.title, desc = def.desc,
+            min = def.min, max = def.max, step = def.step, value = def.value,
+            format = def.format, onChange = def.onChange,
+        })
+        row:SetPoint("TOPLEFT", 8, -6 - (i - 1) * rowH)
+    end
+    return y + rowH * #defs + 12 + 16
+end
+
+local function LookToggleCard(page, y, width, rows)
+    local rowH = 58
+    local card = Card(page, y, rowH * #rows + 12, M.card, width)
+    for i, r in ipairs(rows) do
+        local row = W.ToggleRow(card, { width = width - 28, height = rowH, title = r.title, desc = r.desc, on = r.on, onChange = r.onChange })
+        row:SetPoint("TOPLEFT", 8, -6 - (i - 1) * rowH)
+    end
+    return y + rowH * #rows + 12 + 16
+end
+
+local function LookSwatchCard(page, y, width, rows)
+    local rowH = 42
+    local card = Card(page, y, rowH * #rows + 12, M.card, width)
+    for i, def in ipairs(rows) do
+        local row = CreateFrame("Frame", nil, card)
+        row:SetSize(width - 28, rowH)
+        row:SetPoint("TOPLEFT", 8, -6 - (i - 1) * rowH)
+        local t = W.FS(row, "bodySemi", 12.5, C.text, def.label)
+        t:SetPoint("LEFT", 12, 0)
+        local cur = def.color or {}
+        for ci, cdef in ipairs(LOOK_SWATCHES) do
+            local swatch = CreateFrame("Button", nil, row)
+            swatch:SetSize(22, 22)
+            swatch:SetPoint("LEFT", 200 + (ci - 1) * 30, 0)
+            local bg = swatch:CreateTexture(nil, "ARTWORK")
+            bg:SetAllPoints(swatch)
+            bg:SetTexture(M.white)
+            bg:SetVertexColor(cdef[2][1], cdef[2][2], cdef[2][3], 1)
+            local selected = math.abs(cdef[2][1] - (cur[1] or -1)) < 0.02
+                and math.abs(cdef[2][2] - (cur[2] or -1)) < 0.02
+                and math.abs(cdef[2][3] - (cur[3] or -1)) < 0.02
+            local mark = swatch:CreateTexture(nil, "OVERLAY")
+            mark:SetTexture(M.white)
+            mark:SetSize(18, 3)
+            mark:SetPoint("BOTTOM", swatch, "BOTTOM", 0, -4)
+            mark:SetVertexColor(0.31, 71 / 100, 1, 1)
+            mark:SetShown(selected)
+            W.Tip(swatch, cdef[1], "Set " .. string.lower(def.label) .. " to " .. string.lower(cdef[1]) .. ".")
+            swatch:SetScript("OnClick", function()
+                def.onPick(cdef[2])
+                RefreshOptionsPage()
+            end)
+        end
+    end
+    return y + rowH * #rows + 12 + 16
+end
+
+local function RenderCastLookSection(page, y, width, which)
+    width = width or 800
+    local cast = which == "cast"
+    local presets = cast and CAST_PRESETS or TARGET_PRESETS
+    local getStyle = cast and function() return module:GetCastStyle() end or function() return module:GetTargetStyle() end
+    local getLook = cast and function() return module:CastLook() end or function() return module:TargetLook() end
+    local setPreset = cast and function(k) module:SetCastPreset(k) end or function(k) module:SetTargetPreset(k) end
+    local setOption = cast and function(k, v) module:SetCastOption(k, v) end or function(k, v) module:SetTargetOption(k, v) end
+    local label = cast and "Cast bar" or "Target cast bar"
+    y = Heading(page, y, cast and "Cast bar style" or "Target cast bar style", label .. " presets and shape",
+        "Pick a preset or tune every part of the bar. Changes apply right away. Slim is the thin default; Classic and Bold are thicker for bigger screens.", width)
+    y = LookPresetCard(page, y, width, "Presets change width, height, icon size, text size and fill opacity. Colors stay as you set them.", presets, getStyle(), setPreset)
+    local look = getLook()
+    y = LookToggleCard(page, y, width, {
+        { title = "Show spell icon", desc = "Show or hide the spell icon inside the bar.", on = look.icon, onChange = function(on) setOption("icon", on) end },
+    })
+    y = LookSlidersCard(page, y, width, {
+        { title = "Bar width", desc = "Width of the bar in pixels.", min = 160, max = 440, step = 10, value = look.width, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) setOption("width", v) end },
+        { title = "Bar height", desc = "Thickness of the bar. Lower is thinner.", min = cast and 10 or 8, max = 48, step = 1, value = look.height, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) setOption("height", v) end },
+        { title = "Icon size", desc = "Size of the spell icon.", min = 8, max = 40, step = 1, value = look.iconSize, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) setOption("iconSize", v) end },
+        { title = "Text size", desc = "Font size for the spell name and time left.", min = 8, max = 20, step = 0.5, value = look.textSize, format = function(v) return string.format("%.1f", v) end, onChange = function(v) setOption("textSize", v) end },
+        { title = "Bar opacity", desc = "Overall opacity of the bar and its text.", min = 0.2, max = 1, step = 0.05, value = look.opacity, format = function(v) return string.format("%.0f%%", v * 100) end, onChange = function(v) setOption("opacity", v) end },
+        { title = "Fill opacity", desc = "Opacity of the colored fill.", min = 0.1, max = 1, step = 0.05, value = look.fillAlpha, format = function(v) return string.format("%.0f%%", v * 100) end, onChange = function(v) setOption("fillAlpha", v) end },
+        { title = "Background opacity", desc = "Opacity of the dark background.", min = 0, max = 1, step = 0.05, value = look.bgAlpha, format = function(v) return string.format("%.0f%%", v * 100) end, onChange = function(v) setOption("bgAlpha", v) end },
+    })
+    local colorRows = {
+        { label = "Fill color", color = look.color, onPick = function(c) setOption("color", c) end },
+        { label = cast and "Channel color" or "Channel color", color = look.channelColor, onPick = function(c) setOption("channelColor", c) end },
+    }
+    if not cast then
+        colorRows[#colorRows + 1] = { label = "Uninterruptible color", color = look.uninterruptibleColor, onPick = function(c) setOption("uninterruptibleColor", c) end }
+    end
+    colorRows[#colorRows + 1] = { label = "Background color", color = look.bgColor, onPick = function(c) setOption("bgColor", c) end }
+    y = LookSwatchCard(page, y, width, colorRows)
+    return y
+end
+
 local function RenderSwingSection(page, y, width)
     width = width or 800
     y = Heading(page, y, "Swing timers", "Bars, hints and class helpers", "Turn each swing bar on or off and pick the hint style for ranged shots. Applies to Auto Shot and wand Shoot.", width)
@@ -3786,13 +4217,35 @@ local function RenderSwingSection(page, y, width)
     local hint = W.FS(styleCard, "body", 11, C.dim, "Style hints apply to the ranged bar for Hunters and wand classes (Mage, Priest, Warlock).")
     hint:SetPoint("TOPLEFT", 18, -56)
     y = y + 80 + 18
+
+    local swingLook = module:SwingLook()
+    y = LookPresetCard(page, y, width, "Presets set the width, bar heights, text size, icons and tags for all swing bars.", SWING_PRESETS, module:GetSwingPreset(), function(k) module:SetSwingPreset(k) end)
+    y = LookSlidersCard(page, y, width, {
+        { title = "Swing bar width", desc = "Width of the ranged, main-hand and off-hand bars.", min = 160, max = 360, step = 5, value = swingLook.width, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) module:SetSwingOption("width", v) end },
+        { title = "Ranged bar height", desc = "Height of the Auto Shot / Shoot bar.", min = 10, max = 40, step = 1, value = swingLook.rangedHeight, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) module:SetSwingOption("rangedHeight", v) end },
+        { title = "Main-hand bar height", desc = "Height of the main-hand melee bar.", min = 8, max = 32, step = 1, value = swingLook.mainHeight, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) module:SetSwingOption("mainHeight", v) end },
+        { title = "Off-hand bar height", desc = "Height of the off-hand melee bar when you dual wield.", min = 6, max = 24, step = 1, value = swingLook.offHeight, format = function(v) return string.format("%.0f px", v) end, onChange = function(v) module:SetSwingOption("offHeight", v) end },
+        { title = "Swing text size", desc = "Font size for the timer, Ready, tags and hints.", min = 8, max = 18, step = 1, value = swingLook.textSize, format = function(v) return string.format("%.0f", v) end, onChange = function(v) module:SetSwingOption("textSize", v) end },
+        { title = "STOP window", desc = "Length of the red STOP window at the end of a ranged swing.", min = 0.2, max = 1, step = 0.05, value = swingLook.stopWindow, format = function(v) return string.format("%.2f s", v) end, onChange = function(v) module:SetSwingOption("stopWindow", v) end },
+        { title = "Bar opacity", desc = "Overall opacity of active swing bars.", min = 0.2, max = 1, step = 0.05, value = swingLook.opacity, format = function(v) return string.format("%.0f%%", v * 100) end, onChange = function(v) module:SetSwingOption("opacity", v) end },
+        { title = "Ready opacity", desc = "Opacity of swing bars when the swing is ready.", min = 0.2, max = 1, step = 0.05, value = swingLook.readyAlpha, format = function(v) return string.format("%.0f%%", v * 100) end, onChange = function(v) module:SetSwingOption("readyAlpha", v) end },
+    })
+    y = LookToggleCard(page, y, width, {
+        { title = "Show swing icons", desc = "Show the ranged shot icon and the equipped weapon icons inside the swing bars.", on = swingLook.icon, onChange = function(on) module:SetSwingOption("icon", on) end },
+        { title = "Show tags & hints", desc = "Show MAIN, OFF, SHOT and the MOVE / CAST / SLAM / queued attack hints.", on = swingLook.tags, onChange = function(on) module:SetSwingOption("tags", on) end },
+    })
+    y = LookSwatchCard(page, y, width, {
+        { label = "Swing bar color", color = swingLook.color, onPick = function(c) module:SetSwingOption("color", c) end },
+    })
     return y
 end
 
 local function RenderBars(page, width)
     width = width or 800
     local y = 2
-    y = Heading(page, y, "Bars", "Bars & Spells", "Add, remove or reorder abilities on each bar, and change the bar text below. Drag a row to change order. Drag a spell from your spellbook onto a bar card to add it.", width)
+    y = Heading(page, y, "Bars", "Bars & Spells", "Style the cast bars and swing timers, add or reorder abilities on each bar, and change the bar text below. Drag a row to change order. Drag a spell from your spellbook onto a bar card to add it.", width)
+    y = RenderCastLookSection(page, y, width, "cast")
+    y = RenderCastLookSection(page, y, width, "target")
     y = RenderSwingSection(page, y, width)
     y = RenderBarTextSection(page, y, width)
     y = Heading(page, y, "Spells on each bar", "Edit spells", "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook here.", width)

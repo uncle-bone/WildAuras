@@ -121,6 +121,28 @@ SAO.TexName[strlower(classicTexture)]=fullTextureName
 SAO.TexName[strlower(classicTexture):gsub(" ", "_"):gsub("'", "")]=fullTextureName
 SAO.TextureFilenameFromFullname[fullTextureName]=strlower(filename)
 end
+-- These overlay art files are not shipped locally. Use the matching client-available art.
+local fallbackTextures={
+["30000001"]=1028139,
+["30000002"]=1028139,
+["30000003"]=1028139,
+["30000004"]=1028139,
+["30000005"]=1028139,
+["30000006"]=460831,
+}
+for retailTexture,classicTexture in pairs(mapping)do
+if fallbackTextures[retailTexture] then
+local function mapTex(key, value)
+if key~=nil and key~="" then SAO.TexName[key]=value end
+end
+local filename=strlower(classicTexture:gsub(" ", "_"):gsub("'", ""))
+local value=fallbackTextures[retailTexture]
+mapTex(retailTexture,value)
+mapTex(tonumber(retailTexture,10),value)
+mapTex(strlower(classicTexture),value)
+mapTex(filename,value)
+end
+end
 SAO.MarkedTextures={}
 function SAO.MarkTexture(self,texName)
 if not texName then return end

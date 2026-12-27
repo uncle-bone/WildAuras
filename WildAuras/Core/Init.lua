@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.7.4"
+WA.version = "0.7.5"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -98,6 +98,12 @@ local function DefaultProfile()
         verticalBars = {},
         swingOpts = { off = true, slam = true, queue = true, shield = true, slice = true },
         swingStyle = "basic",
+        swingPreset = "classic",
+        swingLook = { width = 240, rangedHeight = 24, mainHeight = 18, offHeight = 14, textSize = 12, opacity = 1, readyAlpha = 0.75, stopWindow = 0.5, icon = true, text = true, tags = true, color = { 0.96, 0.78, 0.42 } },
+        castStyle = "slim",
+        castLook = { width = 260, height = 16, icon = true, iconSize = 12, textSize = 11, opacity = 1, fillAlpha = 0.85, bgAlpha = 0.85, color = { 0.25, 0.52, 0.95 }, channelColor = { 0.56, 0.42, 0.95 }, bgColor = { 0.03, 0.045, 0.065 } },
+        targetStyle = "slim",
+        targetLook = { width = 260, height = 14, icon = true, iconSize = 10, textSize = 10, opacity = 1, fillAlpha = 0.88, bgAlpha = 0.88, color = { 0.95, 0.62, 0.25 }, uninterruptibleColor = { 0.78, 0.24, 0.24 }, channelColor = { 0.56, 0.42, 0.95 }, bgColor = { 0.03, 0.045, 0.065 } },
         resource = { health = true, power = true },
         anchors = {
             main = { x = 0, y = 126 },

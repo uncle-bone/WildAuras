@@ -76,10 +76,29 @@ self.animOut:Stop()
 OverlayGlowAnimOutFinished(self.animOut)
 end
 end
+local ANTS_FRAME_SIZE=48/256
+local ANTS_FRAMES=22
+local ANTS_COLUMNS=5
+local ANTS_FRAME_TIME=0.04
+local function SetAntsFrame(texture,frame)
+frame=floor(tonumber(frame) or 0)%ANTS_FRAMES
+if frame<0 then frame=frame+ANTS_FRAMES end
+local col=frame%ANTS_COLUMNS
+local row=floor(frame/ANTS_COLUMNS)
+local left=col*ANTS_FRAME_SIZE
+local top=row*ANTS_FRAME_SIZE
+texture:SetTexCoord(left,left+ANTS_FRAME_SIZE,top,top+ANTS_FRAME_SIZE)
+end
 local function OverlayGlow_OnUpdate(self,elapsed)
-AnimateTexCoords(self.ants,256,256,48,48,22,elapsed,0.01)
+self._antAcc=(self._antAcc or 0)+elapsed
+local steps=floor(self._antAcc/ANTS_FRAME_TIME)
+if steps>0 then
+self._antAcc=self._antAcc-steps*ANTS_FRAME_TIME
+self._antFrame=((self._antFrame or 0)+steps)%ANTS_FRAMES
+SetAntsFrame(self.ants,self._antFrame)
+end
 local cooldown=self:GetParent().cooldown
-if cooldown and cooldown:IsShown() and canaccessvalue(cooldown:GetCooldownDuration()) and cooldown:GetCooldownDuration() > 3000 then
+if cooldown and cooldown:IsShown() and (not canaccessvalue or canaccessvalue(cooldown:GetCooldownDuration())) and cooldown:GetCooldownDuration() > 3000 then
 self:SetAlpha(0.5)
 else
 self:SetAlpha(1.0)
@@ -142,11 +161,13 @@ overlay.spark:SetPoint("CENTER")
 overlay.spark:SetAlpha(0)
 overlay.spark:SetTexture([[Interface\SpellActivationOverlay\IconAlert]])
 overlay.spark:SetTexCoord(0.00781250,0.61718750,0.00390625,0.26953125)
+overlay.spark:SetSize(64,64)
 overlay.innerGlow=overlay:CreateTexture(name .. "InnerGlow", "ARTWORK")
 overlay.innerGlow:SetPoint("CENTER")
 overlay.innerGlow:SetAlpha(0)
 overlay.innerGlow:SetTexture([[Interface\SpellActivationOverlay\IconAlert]])
 overlay.innerGlow:SetTexCoord(0.00781250,0.50781250,0.27734375,0.52734375)
+overlay.innerGlow:SetSize(64,64)
 overlay.innerGlowOver=overlay:CreateTexture(name .. "InnerGlowOver", "ARTWORK")
 overlay.innerGlowOver:SetPoint("TOPLEFT",overlay.innerGlow, "TOPLEFT")
 overlay.innerGlowOver:SetPoint("BOTTOMRIGHT",overlay.innerGlow, "BOTTOMRIGHT")
@@ -158,6 +179,7 @@ overlay.outerGlow:SetPoint("CENTER")
 overlay.outerGlow:SetAlpha(0)
 overlay.outerGlow:SetTexture([[Interface\SpellActivationOverlay\IconAlert]])
 overlay.outerGlow:SetTexCoord(0.00781250,0.50781250,0.27734375,0.52734375)
+overlay.outerGlow:SetSize(64,64)
 overlay.outerGlowOver=overlay:CreateTexture(name .. "OuterGlowOver", "ARTWORK")
 overlay.outerGlowOver:SetPoint("TOPLEFT",overlay.outerGlow, "TOPLEFT")
 overlay.outerGlowOver:SetPoint("BOTTOMRIGHT",overlay.outerGlow, "BOTTOMRIGHT")
@@ -168,6 +190,8 @@ overlay.ants=overlay:CreateTexture(name .. "Ants", "OVERLAY")
 overlay.ants:SetPoint("CENTER")
 overlay.ants:SetAlpha(0)
 overlay.ants:SetTexture([[Interface\SpellActivationOverlay\IconAlertAnts]])
+overlay.ants:SetSize(64*0.85,64*0.85)
+SetAntsFrame(overlay.ants,0)
 overlay.animIn=overlay:CreateAnimationGroup()
 CreateScaleAnim(overlay.animIn,overlay.spark,1,0.2,1.5,1.5)
 CreateAlphaAnim(overlay.animIn,overlay.spark,1,0.2,0,1)
@@ -214,6 +238,9 @@ overlay:SetParent(frame)
 overlay:SetFrameLevel(frame:GetFrameLevel() + 5)
 overlay:ClearAllPoints()
 overlay:SetSize(frameWidth * 1.4,frameHeight * 1.4)
+overlay._antFrame=0
+overlay._antAcc=0
+SetAntsFrame(overlay.ants,0)
 overlay:SetPoint("TOPLEFT",frame, "TOPLEFT",-frameWidth * 0.2,frameHeight * 0.2)
 overlay:SetPoint("BOTTOMRIGHT",frame, "BOTTOMRIGHT",frameWidth * 0.2,-frameHeight * 0.2)
 overlay.animIn:Play()

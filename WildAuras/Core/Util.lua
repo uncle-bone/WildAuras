@@ -409,20 +409,44 @@ end
 -- The result is cached on the FontString so repeated updates of the same text are cheap.
 function U.FitText(fs, text, maxWidth)
     if not fs then return text end
+    -- Midnight secret values cannot be measured or compared. Show the text as-is.
+    if secret(maxWidth) then
+        fs._waFitCache = nil
+        if fs.SetText then pcall(fs.SetText, fs, text or "") end
+        return text
+    end
+    if secret(text) then
+        fs._waFitCache = nil
+        if fs.SetText then pcall(fs.SetText, fs, text) end
+        return text
+    end
     text = tostring(text or "")
+    if secret(text) then
+        fs._waFitCache = nil
+        if fs.SetText then pcall(fs.SetText, fs, text) end
+        return text
+    end
     if not maxWidth or maxWidth <= 0 then
         if fs.SetText then pcall(fs.SetText, fs, text) end
         return text
     end
     local cache = fs._waFitCache
-    if cache and cache.raw == text and cache.max == maxWidth then
+    if cache and not secret(cache.raw) and cache.raw == text and cache.max == maxWidth then
         if fs.SetText then pcall(fs.SetText, fs, cache.out) end
         return cache.out
     end
     if not fs.SetText then return text end
     pcall(fs.SetText, fs, text)
     local okW, sw = pcall(fs.GetStringWidth, fs)
+    if secret(sw) then
+        fs._waFitCache = nil
+        return text
+    end
     local width = okW and tonumber(sw) or nil
+    if secret(width) then
+        fs._waFitCache = nil
+        return text
+    end
     if not width or width <= maxWidth then
         fs._waFitCache = { raw = text, max = maxWidth, out = text }
         return text
@@ -431,10 +455,18 @@ function U.FitText(fs, text, maxWidth)
     local function Measure(str)
         pcall(fs.SetText, fs, str)
         local ok, w = pcall(fs.GetStringWidth, fs)
-        return ok and tonumber(w) or nil
+        if not ok or secret(w) then return nil end
+        w = tonumber(w)
+        if secret(w) then return nil end
+        return w
     end
     local ellipsisWidth = Measure(ellipsis)
-    if ellipsisWidth and ellipsisWidth > maxWidth then
+    if not ellipsisWidth then
+        pcall(fs.SetText, fs, text)
+        fs._waFitCache = nil
+        return text
+    end
+    if ellipsisWidth > maxWidth then
         pcall(fs.SetText, fs, "")
         fs._waFitCache = { raw = text, max = maxWidth, out = "" }
         return ""
@@ -443,7 +475,12 @@ function U.FitText(fs, text, maxWidth)
     while lo < hi do
         local mid = math.ceil((lo + hi) / 2)
         local w = Measure(text:sub(1, mid) .. ellipsis)
-        if w and w <= maxWidth then lo = mid else hi = mid - 1 end
+        if not w then
+            pcall(fs.SetText, fs, text)
+            fs._waFitCache = nil
+            return text
+        end
+        if w <= maxWidth then lo = mid else hi = mid - 1 end
     end
     local out = text:sub(1, lo):gsub("%s+$", "") .. ellipsis
     pcall(fs.SetText, fs, out)
