@@ -97,6 +97,8 @@ local function DefaultProfile()
         vertical = false,
         verticalBars = {},
         swingOpts = { off = true, slam = true, queue = true, shield = true, slice = true },
+        swingStyle = "basic",
+        resource = { health = true, power = true },
         anchors = {
             main = { x = 0, y = 126 },
             buffs = { x = 0, y = 190 },
@@ -245,9 +247,16 @@ function WA:CurrentCharInfo()
     if classToken then classToken = classToken:upper() end
     local mod = self.module
     local spec, specName
-    if mod and mod.enabled then
-        if not classToken and mod.classToken then classToken = mod.classToken end
-        if not className and mod.title then className = mod.title end
+    if not classToken and mod and mod.classToken then classToken = mod.classToken end
+    if not className and mod and mod.title and (not classToken or mod.classToken == classToken) then className = mod.title end
+    if mod and classToken and mod.SpecForClass then
+        local okC, idx, name = pcall(mod.SpecForClass, mod, classToken)
+        if okC and type(idx) == "number" and idx >= 1 then
+            spec = idx
+            if type(name) == "string" and name ~= "" then specName = name end
+        end
+    end
+    if mod and mod.enabled and mod.classToken == classToken and not spec then
         if mod.SpecIndex then
             local okS, idx = pcall(mod.SpecIndex, mod)
             if okS and type(idx) == "number" then spec = idx end

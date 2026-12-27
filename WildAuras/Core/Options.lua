@@ -574,6 +574,8 @@ function Options:EnsureSearchIndex()
             local page = CreateFrame("Frame", nil, self.searchTrash)
             page:SetSize(CONTENT_W, 10)
             page:Hide()
+            local savedJournal = WA.BossInfo and WA.BossInfo.journal
+            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil end
             W._capture = lines
             local ok, err = pcall(function()
                 if key == "overview" then
@@ -587,6 +589,7 @@ function Options:EnsureSearchIndex()
                 end
             end)
             W._capture = nil
+            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = savedJournal end
             if not ok then
                 self.searchScanErrors = self.searchScanErrors or {}
                 self.searchScanErrors[#self.searchScanErrors + 1] = tostring(key) .. ": " .. tostring(err)
@@ -755,6 +758,7 @@ function Options:OpenSearchResult(target)
     self.searchResults = nil
     if self.searchPlaceholder then SetRegionShown(self.searchPlaceholder, true) end
     self:HideSearchResults()
+    if res.key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil end
     self:ShowPage(res.key, 0)
     return true
 end

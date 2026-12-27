@@ -1101,14 +1101,14 @@ local function JournalSpellTooltip(row, id, spellName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = false
         if GameTooltip.SetHyperlink then
-            local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "spell:" .. tostring(id))
-            shown = ok
+            local ok, res = pcall(GameTooltip.SetHyperlink, GameTooltip, "spell:" .. tostring(id))
+            shown = ok and res ~= false
         end
         if not shown then
             if GameTooltip.ClearLines then GameTooltip:ClearLines() end
             GameTooltip:AddLine(spellName or JournalSpellName(id), 0.95, 0.97, 1, true)
-            GameTooltip:AddLine("Spell ID: " .. tostring(id), 0.62, 0.70, 0.80)
         end
+        GameTooltip:AddLine("Spell ID: " .. tostring(id), 0.62, 0.70, 0.80)
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
@@ -1199,7 +1199,7 @@ local function JournalAbilityLine(td)
     return text
 end
 
-local function JournalItemTooltip(row, item, bossName)
+local function JournalItemTooltip(row, item, sourceName, sourceLabel)
     if not row or not item then return end
     row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
@@ -1207,19 +1207,21 @@ local function JournalItemTooltip(row, item, bossName)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         local shown = false
         if GameTooltip.SetHyperlink then
-            local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(item[1]))
-            shown = ok
+            local ok, res = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. tostring(item[1]))
+            shown = ok and res ~= false
         end
         if not shown then
             if GameTooltip.ClearLines then GameTooltip:ClearLines() end
             local col = JournalQualityColor(item[4])
             GameTooltip:AddLine(item[2] or "Item", col[1], col[2], col[3], true)
             if item[3] and item[3] ~= "" then GameTooltip:AddLine(tostring(item[3]), 0.62, 0.70, 0.80, true) end
-            GameTooltip:AddLine("Item ID: " .. tostring(item[1]), 0.62, 0.70, 0.80)
-            if item[5] and item[5] ~= "" then GameTooltip:AddLine(tostring(item[5]), 0.85, 0.89, 0.95, true) end
-            if item[6] then GameTooltip:AddLine("Drop chance: " .. tostring(JournalChance(item[6]) or item[6]), 0.62, 0.70, 0.80) end
-            if bossName then GameTooltip:AddLine("Drops from: " .. tostring(bossName), 0.62, 0.70, 0.80, true) end
+        else
+            GameTooltip:AddLine(" ", 0, 0, 0)
         end
+        GameTooltip:AddLine("Item ID: " .. tostring(item[1]), 0.62, 0.70, 0.80)
+        if item[5] and item[5] ~= "" then GameTooltip:AddLine(tostring(item[5]), 0.85, 0.89, 0.95, true) end
+        if item[6] then GameTooltip:AddLine("Drop chance: " .. tostring(JournalChance(item[6]) or item[6]), 0.62, 0.70, 0.80) end
+        if sourceName and sourceName ~= "" then GameTooltip:AddLine((sourceLabel or "Drops from") .. ": " .. tostring(sourceName), 0.62, 0.70, 0.80, true) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
@@ -1373,7 +1375,7 @@ local function JournalQuestRewardRow(card, cy, innerW, item, source)
     local text = "\226\128\162 " .. tostring(item[2] or "Item") .. "  |cff6c7f91(item " .. tostring(item[1]) .. ")|r"
     local fs = W.FS(row, "body", 11.5, col, text)
     fs:SetPoint("LEFT", 0, 0)
-    JournalItemTooltip(row, { item[1], item[2], "", item[3] }, source)
+    JournalItemTooltip(row, { item[1], item[2], "", item[3] }, source, "Reward for")
     return cy + 17
 end
 
@@ -1492,6 +1494,15 @@ local function RenderJournalQuest(page, y, width, pack, q)
     return y + cardH + 6
 end
 
+local function JournalRosterTag(b)
+    if type(b.tag) == "string" and b.tag ~= "" then return "  (" .. string.lower(b.tag) .. ")" end
+    if b.trash then return "  (trash)" end
+    if b.rare then return "  (" .. string.lower(tostring(b.rareLabel or "rare spawn")) .. ")" end
+    if b.optional then return "  (optional)" end
+    if b.chest then return "  (" .. string.lower(tostring(b.chestLabel or "tribute chest")) .. ")" end
+    return ""
+end
+
 local function RenderJournalOverview(page, y, width, pack, j)
     local bosses = j.bosses or {}
     local quests = j.quests or {}
@@ -1542,16 +1553,14 @@ local function RenderJournalOverview(page, y, width, pack, j)
         local rows = math.ceil(#bosses / 2)
         local rh = 36 + rows * 20 + 8
         local roster = Card(page, y, rh, M.card, width)
-        local hd = W.FS(roster, "bodySemi", 9.5, C.accent, "BOSSES (" .. tostring(#bosses) .. ")")
+        local hd = W.FS(roster, "bodySemi", 9.5, C.accent, "BOSSES (" .. tostring(totalBosses) .. ")")
         hd:SetPoint("TOPLEFT", 18, -12)
         local bcolW = math.floor((innerW - 16) / 2)
         for i, b in ipairs(bosses) do
             local col, r
             if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
             local x = 18 + col * (bcolW + 16)
-            local tag = ""
-            if b.trash then tag = b.tag and ("  (" .. string.lower(tostring(b.tag)) .. ")") or "  (trash)" elseif b.rare then tag = "  (rare)" elseif b.optional then tag = "  (optional)" elseif b.chest then tag = "  (chest)" end
-            local f = W.FS(roster, "body", 11.5, b.trash and C.dim or C.text, "\226\128\162 " .. tostring(b.name or "Boss") .. tag)
+            local f = W.FS(roster, "body", 11.5, b.trash and C.dim or C.text, "\226\128\162 " .. tostring(b.name or "Boss") .. JournalRosterTag(b))
             f:SetPoint("TOPLEFT", x, -(36 + r * 20))
             f:SetWidth(bcolW - 68)
             f:SetWordWrap(false)

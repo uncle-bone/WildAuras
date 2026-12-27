@@ -96,7 +96,7 @@ local function IsArray(t)
         count = count + 1
         if k > max then max = k end
     end
-    return count > 0 and count == max
+    return count > 0 and max <= MAX_ENTRIES
 end
 
 local function EncodeValue(v, depth, seen)
@@ -111,7 +111,12 @@ local function EncodeValue(v, depth, seen)
     seen[v] = true
     local out = {}
     if IsArray(v) then
-        for i = 1, #v do out[#out + 1] = EncodeValue(v[i], depth + 1, seen) end
+        local max = 0
+        for k in pairs(v) do if k > max then max = k end end
+        for i = 1, max do
+            local val = v[i]
+            out[#out + 1] = val == nil and "null" or EncodeValue(val, depth + 1, seen)
+        end
         seen[v] = nil
         return "[" .. table.concat(out, ",") .. "]"
     end

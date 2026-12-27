@@ -419,6 +419,31 @@ local function CurrentSpecName(index)
     return names[index] or names[1] or "Marksmanship"
 end
 
+-- Spec for any player class, also before the module enables for that class.
+function module:SpecForClass(classToken)
+    classToken = classToken or module.classToken
+    local names = SPEC_NAMES_BY_CLASS[classToken] or SPEC_NAMES
+    if GetSpecialization then
+        local ok, index = pcall(GetSpecialization)
+        if ok and type(index) == "number" and index >= 1 then
+            if GetSpecializationInfo then
+                local okI, _, name = pcall(GetSpecializationInfo, index)
+                if okI and type(name) == "string" and name ~= "" then return index, name end
+            end
+            return index, names[index] or ("Spec " .. tostring(index))
+        end
+    end
+    local sigs = SPEC_SIGNATURES[classToken]
+    if sigs then
+        for idx, list in ipairs(sigs) do
+            for _, sid in ipairs(list) do
+                if PlayerKnowsSpell(sid) then return idx, names[idx] or names[1] or "Spec" end
+            end
+        end
+    end
+    return nil, nil
+end
+
 -- Bar edits (per character) ---------------------------------------------------
 local function Edits(key)
     local bars = WA.profile.bars
