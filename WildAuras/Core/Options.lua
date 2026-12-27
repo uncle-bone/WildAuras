@@ -1127,18 +1127,19 @@ function Options:RenderProfiles(page)
         sd:SetWordWrap(true)
         y = y + 118 + 10
 
-        local codeCard = self:MakeCard(page, y, 198, M.card)
+        local codeCard = self:MakeCard(page, y, 166, M.card)
         local box = CreateFrame("EditBox", nil, codeCard)
-        box:SetSize(CONTENT_W - 36, 86)
+        box:SetSize(CONTENT_W - 36, 38)
         box:SetPoint("TOPLEFT", 18, -16)
         local bg = box:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(box)
         bg:SetTexture(M.pillSoft)
         W.Slice(bg, 10)
-        if box.SetMultiLine then box:SetMultiLine(true) end
+        -- Single-line EditBox: long codes scroll sideways and never cover the buttons below.
+        if box.SetMultiLine then box:SetMultiLine(false) end
         if box.SetAutoFocus then box:SetAutoFocus(false) end
         if box.SetMaxLetters then box:SetMaxLetters(0) end
-        if box.SetTextInsets then box:SetTextInsets(10, 10, 8, 8) end
+        if box.SetTextInsets then box:SetTextInsets(10, 10, 10, 10) end
         if box.SetTextColor then box:SetTextColor(0.91, 0.93, 0.97, 1) end
         if box.SetFont then
             local ok = pcall(box.SetFont, box, M.fonts.body, 11.5, "")
@@ -1168,7 +1169,7 @@ function Options:RenderProfiles(page)
             end
             Options:RefreshPage()
         end, tip = "Export settings", tipDesc = "Puts this character's settings in the code box. Press Ctrl+A, then Ctrl+C, to copy the code." })
-        exportBtn:SetPoint("TOPLEFT", 18, -112)
+        exportBtn:SetPoint("TOPLEFT", 18, -64)
 
         local exportLayoutBtn = W.Button(codeCard, "Export layout", { height = 32, fontSize = 12, width = 122, onClick = function()
             ps.confirmScope = nil
@@ -1226,13 +1227,13 @@ function Options:RenderProfiles(page)
         clearBtn:SetPoint("LEFT", importBtn, "RIGHT", 10, 0)
 
         local statusText = ps.status or ""
-        if statusText == "" then statusText = "Settings codes start with WAS1. Layout codes start with WAL1 and apply to all characters without changing class settings. Keep the whole code in one piece." end
+        if statusText == "" then statusText = "Settings codes start with WAS1. Layout codes start with WAL1 and apply to all characters without changing class settings. The code box shows one line and scrolls sideways." end
         local status = W.FS(codeCard, "body", 11.5, ps.status ~= "" and (ps.statusKind == "error" and C.red or (ps.statusKind == "ok" and C.green or C.dim)) or C.faint, statusText)
-        status:SetPoint("TOPLEFT", 18, -156)
+        status:SetPoint("TOPLEFT", 18, -108)
         status:SetWidth(CONTENT_W - 40)
         status:SetWordWrap(true)
         status:SetJustifyH("LEFT")
-        y = y + 198 + 16
+        y = y + 166 + 16
     end
 
     y = self:Heading(page, y, "Saved data", "How it works")

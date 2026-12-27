@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.7.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.0/WildAuras-0.7.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.0))
+> **[Download WildAuras 0.7.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.1/WildAuras-0.7.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.1))
 
-**Latest stable release: 0.7.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.7.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
@@ -26,8 +26,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.7.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.0/WildAuras-0.7.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.0)
+- [WildAuras 0.7.1](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.1/WildAuras-0.7.1.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.1)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -58,6 +58,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.7.1
+
+- Fixed the Profiles page settings code box. It is now a single-line EditBox that scrolls sideways, so long WAS1 and WAL1 codes no longer wrap down and cover the Export settings, Export layout, Import settings and Clear buttons or the Saved data section.
+- Moved the button row and status line up and reduced the code card height to fit the single-line box. The default note says that the code box shows one line and scrolls sideways.
+- Lua 5.1 syntax check, mock test suite and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 0.7.0
 
