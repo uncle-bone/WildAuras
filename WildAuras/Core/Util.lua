@@ -482,6 +482,15 @@ function U.FitText(fs, text, maxWidth)
         end
         if w <= maxWidth then lo = mid else hi = mid - 1 end
     end
+    -- Do not cut in the middle of a UTF-8 character.
+    while lo > 0 and lo < #text do
+        local nextByte = text:byte(lo + 1)
+        if nextByte and nextByte >= 128 and nextByte <= 191 then
+            lo = lo - 1
+        else
+            break
+        end
+    end
     local out = text:sub(1, lo):gsub("%s+$", "") .. ellipsis
     pcall(fs.SetText, fs, out)
     fs._waFitCache = { raw = text, max = maxWidth, out = out }

@@ -57,13 +57,6 @@ local function GearQualityColor(quality)
     return QUALITY[quality] or QUALITY[1]
 end
 
-local function FitText(text, maxChars)
-    text = tostring(text or "")
-    if #text <= maxChars then return text end
-    if maxChars <= 3 then return text:sub(1, maxChars) end
-    return text:sub(1, maxChars - 3) .. "..."
-end
-
 local function WrappedLines(text, width, size)
     local chars = math.max(12, math.floor(width / (size * 0.56)))
     local lines = 0
@@ -284,19 +277,20 @@ local function GearItemRow(parent, x, y, width, itemID, opts)
     end
     if opts.alt and meta[7] then reserved = 46 end
     local textW = math.max(40, width - 24 - reserved)
-    local maxChars = math.max(8, math.floor(textW / (size * 0.55)))
-    local name = FitText(meta[1] or ("Item " .. tostring(itemID)), maxChars)
-    local fs = W.FS(row, opts.alt and "body" or "bodySemi", size, col, name)
+    local fullName = tostring(meta[1] or ("Item " .. tostring(itemID)))
+    local fs = W.FS(row, opts.alt and "body" or "bodySemi", size, col, fullName)
     fs:SetPoint("LEFT", 22, 0)
     fs:SetWidth(textW)
     fs:SetWordWrap(false)
+    if U and U.FitText then U.FitText(fs, fullName, textW) end
     row.label = fs
 
     if sw > 0 then
-        local srcFs = W.FS(row, "body", 9.5, C.faint, FitText(src, math.max(8, math.floor(sw / 5.6))))
+        local srcFs = W.FS(row, "body", 9.5, C.faint, src)
         srcFs:SetPoint("RIGHT", 0, 0)
         srcFs:SetWidth(sw)
         srcFs:SetJustifyH("RIGHT")
+        if U and U.FitText then U.FitText(srcFs, tostring(src), sw) end
         row.source = srcFs
     elseif opts.alt and meta[7] then
         local mark = W.FS(row, "body", 9, C.faint, "Classic")
@@ -304,7 +298,6 @@ local function GearItemRow(parent, x, y, width, itemID, opts)
         row.classicMark = mark
     end
 
-    row:EnableMouse(true)
     row:SetScript("OnEnter", function(self)
         W.SetColor(hi, C.white, 0.07)
         GearItemTooltip(self, itemID, opts.slotLabel)
@@ -424,7 +417,10 @@ local function BuildSummary(b, tab)
         local sub = string.format("Simulated %.1f %s \194\183 %s", score, tostring(b.metric or "DPS"), b.lower and "lower is better" or "higher is better")
         return sub, "The main pick is the item in the simulated set. Alternatives are other top items for the slot. Sets use WoWSims Forever data (" .. tostring(G.sim or "") .. ")."
     end
-    return "Wowhead Phase 1 BiS guide \194\183 no simulator set", "These items come from the Wowhead Phase 1 BiS guide. Pre-BiS shows only items that are not from Phase 1 raids."
+    if tab == "pre" then
+        return "Classic WoW Forever Pre-BiS \194\183 no simulator set", "Pre-BiS picks come from the Classic WoW Forever pre-raid BiS list (" .. tostring(G.guideCredit or "CC BY 4.0") .. "), which follows Wowhead Forever guides. Alternatives are the next best items."
+    end
+    return "Classic WoW Forever P1 raid BiS \194\183 no simulator set", "Phase 1 picks come from the Classic WoW Forever P1 raid BiS list (" .. tostring(G.guideCredit or "CC BY 4.0") .. "), which follows Wowhead Forever guides. Alternatives are the next best items."
 end
 
 local function Render(page, width)
@@ -435,7 +431,7 @@ local function Render(page, width)
     if build then state.build = build.key end
 
     local y = 2
-    y = Heading(page, y, "Gear Finder", "Best in Slot gear", "Pre-BiS, Phase 1 and leveling gear for all 9 classes. Pick a class and compare the main pick and alternatives for every slot. Hover an item for its tooltip and source.", width)
+    y = Heading(page, y, "Gear Finder", "Best in Slot gear", "Pre-BiS, Phase 1 and leveling gear for all 9 classes. Pick a class and compare the main pick and alternatives for every slot. Hover an item for its tooltip; sources show when known.", width)
 
     -- Tabs -------------------------------------------------------------------
     local tabCard = Card(page, y, 58, M.card, width)
@@ -541,8 +537,8 @@ local function Render(page, width)
     if state.tab == "level" then
         rows = LevelingRows(cls, state.level)
         title = (CLASS_LABEL[cls] or cls) .. " \194\183 Level " .. tostring(state.level)
-        sub = "Top 3 items per slot \194\183 class-wide list"
-        desc = "Top 3 items per slot from the WoW Forever KB class gear guides. These lists are class-wide, not spec-specific. Some items use Classic data that is hidden in Forever so far."
+        sub = "Up to 3 items per slot \194\183 class-wide list"
+        desc = "Up to 3 items per slot from the WoW Forever KB class gear guides. These lists are class-wide, not spec-specific. Some items use Classic data that is hidden in Forever so far."
     elseif build then
         rows = build[state.tab] or {}
         title = tostring(build.build or build.spec or build.key) .. (state.tab == "pre" and " \194\183 Pre-BiS" or " \194\183 Phase 1")
@@ -584,11 +580,14 @@ local function Render(page, width)
     -- Notes ----------------------------------------------------------------------
     local note
     if state.tab == "level" then
-        note = "Leveling lists (levels 1-59) come from the WoW Forever KB class gear pages. They are class-wide, not spec-specific, and show the top 3 items per slot. Some items use Classic data that is hidden in Forever so far; stats and sources may differ. Updated " .. tostring(G.generated or "") .. "."
+        note = "Leveling lists (levels 1-59) come from the WoW Forever KB class gear pages. They are class-wide, not spec-specific, and show up to 3 items per slot. Some items use Classic data that is hidden in Forever so far; stats and sources may differ. Updated " .. tostring(G.generated or "") .. "."
     elseif build and build.source == "sim" then
-        note = "Pre-BiS and Phase 1 sets use WoWSims Forever simulated gear (version " .. tostring(G.sim or "") .. "). Alternatives are other top items for the same slot. Some item sources are missing. Updated " .. tostring(G.generated or "") .. "."
+        note = "Pre-BiS and Phase 1 sets use WoWSims Forever simulated gear (version " .. tostring(G.sim or "") .. "). Alternatives are other top items for the same slot. Item sources show when known. Updated " .. tostring(G.generated or "") .. "."
     else
-        note = "Restoration Shaman and Restoration Druid have no simulator set, so this page uses the Wowhead Phase 1 BiS guide. Pre-BiS leaves out items from Phase 1 raids. Updated " .. tostring(G.generated or "") .. "."
+        local specUrl = build and build.key == "druid-restoration" and "restoration-druid" or "restoration-shaman"
+        local tabUrl = state.tab == "p1" and "p1/" or ""
+        local tabName = state.tab == "p1" and "P1 raid BiS" or "pre-raid BiS"
+        note = "Restoration Shaman and Restoration Druid have no simulator set. This page uses the Classic WoW Forever " .. tabName .. " list (" .. tostring(G.guideCredit or "CC BY 4.0") .. ", classicwowforever.com/bis-list/" .. specUrl .. "/" .. tabUrl .. "), which follows Wowhead Forever guides. Checked " .. tostring(G.guideUpdated or "") .. "."
     end
     y = NoteCard(page, y, note, width)
     return y + 16
