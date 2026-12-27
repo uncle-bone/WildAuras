@@ -10,6 +10,7 @@ local ProfileShare = {
 WA.ProfileShare = ProfileShare
 
 local PREFIX = "WAS1"
+local LAYOUT_PREFIX = "WAL1"
 local MAX_CODE_BYTES = 400000
 local MAX_DEPTH = 24
 local MAX_ENTRIES = 4000
@@ -473,10 +474,186 @@ function ProfileShare:ExportCurrent()
     return code
 end
 
+-- Layout-only codes: anchors, scale, bar direction, group visibility, swing options and bar text.
+local function LayoutDefaults()
+    local def = WA.DefaultProfile()
+    return {
+        anchors = def.anchors,
+        groups = def.groups,
+        vertical = def.vertical,
+        verticalBars = def.verticalBars,
+        swingStyle = def.swingStyle,
+        swingOpts = def.swingOpts,
+        barText = def.barText,
+        resource = def.resource,
+        hud = { scale = def.hud.scale },
+    }
+end
+
+function ProfileShare:SanitizeLayout(input)
+    if type(input) ~= "table" then return nil, "This layout code does not contain WildAuras layout settings." end
+    local defaults = LayoutDefaults()
+    local clean = CopyFixed(input, defaults, 0, { nodes = MAX_TOTAL })
+    local known = false
+    for k in pairs(defaults) do
+        if input[k] ~= nil then known = true; break end
+    end
+    if not known then return nil, "This layout code does not contain WildAuras layout settings." end
+    FillFromDefaults(clean, defaults)
+    clean.hud = clean.hud or {}
+    if type(clean.hud.scale) == "number" then
+        clean.hud.scale = math.max(0.25, math.min(3, clean.hud.scale))
+    end
+    return clean
+end
+
+function ProfileShare:ExtractLayout(profile)
+    profile = type(profile) == "table" and profile or WA.profile
+    if type(profile) ~= "table" then return nil, "Could not export this layout." end
+    local raw = {
+        anchors = profile.anchors,
+        groups = profile.groups,
+        vertical = profile.vertical,
+        verticalBars = profile.verticalBars,
+        swingStyle = profile.swingStyle,
+        swingOpts = profile.swingOpts,
+        barText = profile.barText,
+        resource = profile.resource,
+        hud = { scale = type(profile.hud) == "table" and profile.hud.scale or 1 },
+    }
+    return self:SanitizeLayout(raw)
+end
+
+function ProfileShare:ApplyLayoutTo(profile, layout)
+    if type(profile) ~= "table" then return profile end
+    local clean = self:SanitizeLayout(layout)
+    if not clean then return profile end
+    profile.anchors = WA.CopyDefaults(clean.anchors)
+    profile.groups = WA.CopyDefaults(clean.groups)
+    profile.vertical = clean.vertical == true
+    profile.verticalBars = WA.CopyDefaults(clean.verticalBars)
+    profile.swingStyle = clean.swingStyle
+    profile.swingOpts = WA.CopyDefaults(clean.swingOpts)
+    profile.barText = WA.CopyDefaults(clean.barText)
+    profile.resource = WA.CopyDefaults(clean.resource)
+    profile.hud = type(profile.hud) == "table" and profile.hud or {}
+    profile.hud.scale = clean.hud and clean.hud.scale or 1
+    return profile
+end
+
+function ProfileShare:EncodeLayout(profile, info)
+    local layout, lerr = self:ExtractLayout(profile)
+    if not layout then return nil, lerr end
+    info = info or WA:CurrentCharInfo()
+    local payload = {
+        v = 1,
+        kind = "wildauras-layout",
+        meta = {
+            class = info.class,
+            classLabel = info.className,
+            spec = info.spec,
+            specName = info.specName,
+            version = WA.version,
+        },
+        layout = layout,
+    }
+    local json = EncodeValue(payload, 0, {})
+    if #json > MAX_CODE_BYTES then return nil, "This layout is too large to export." end
+    return LAYOUT_PREFIX .. "." .. Encode64(json) .. "." .. Checksum(json)
+end
+
+function ProfileShare:DecodeLayout(code)
+    if type(code) ~= "string" then return nil, "Paste a WildAuras layout code first." end
+    local trimmed = code:gsub("%s+", "")
+    if trimmed == "" then return nil, "Paste a WildAuras layout code first." end
+    if #trimmed > MAX_CODE_BYTES * 2 then return nil, "The layout code is too large." end
+    local prefix, b64, sum = trimmed:match("^([%w]+)%.([%w%+/%=]+)%.([0-9a-fA-F]+)$")
+    if not prefix or prefix ~= LAYOUT_PREFIX then
+        return nil, "This is not a WildAuras layout code. It must start with WAL1."
+    end
+    if #sum ~= 8 then return nil, "The layout code is damaged or incomplete." end
+    local json, derr = Decode64(b64)
+    if not json then return nil, derr end
+    if #json > MAX_CODE_BYTES then return nil, "The layout code is too large." end
+    if Checksum(json):lower() ~= sum:lower() then
+        return nil, "The layout code is damaged or incomplete."
+    end
+    local payload = DecodeJSON(json)
+    if type(payload) ~= "table" then return nil, "The layout code is damaged or incomplete." end
+    if payload.kind ~= "wildauras-layout" or tonumber(payload.v) ~= 1 or type(payload.layout) ~= "table" then
+        return nil, "This layout code is not a WildAuras layout."
+    end
+    local layout, lerr = self:SanitizeLayout(payload.layout)
+    if not layout then return nil, lerr end
+    local pm = type(payload.meta) == "table" and payload.meta or {}
+    local meta = {
+        class = type(pm.class) == "string" and pm.class or nil,
+        classLabel = type(pm.classLabel) == "string" and pm.classLabel or nil,
+        spec = tonumber(pm.spec),
+        specName = type(pm.specName) == "string" and pm.specName or nil,
+    }
+    return layout, meta
+end
+
+function ProfileShare:ExportLayout()
+    WA:RefreshProfileKey()
+    local code, err = self:EncodeLayout(WA.profile, WA:CurrentCharInfo())
+    if not code then
+        self:SetStatus(err or "Could not export this layout.", "error")
+        return nil
+    end
+    self.code = code
+    self:SetStatus("Exported this character's layout (" .. tostring(#code)
+        .. " characters of code). Paste it on any character and press Import settings. Layout codes apply to all characters and new characters. Class settings stay unchanged.", "ok")
+    return code
+end
+
+function ProfileShare:ImportLayout(code)
+    local layout, metaOrErr = self:DecodeLayout(code == nil and self.code or code)
+    if not layout then
+        self:SetStatus(metaOrErr or "Import failed.", "error")
+        return false
+    end
+    local DB = WA.db
+    if not DB or type(DB.profiles) ~= "table" then
+        self:SetStatus("Settings are not loaded yet.", "error")
+        return false
+    end
+    WA:RefreshProfileKey()
+    local currentKey = WA:CurrentProfileKey()
+    if type(DB.profiles[currentKey]) ~= "table" then DB.profiles[currentKey] = WA.DefaultProfile() end
+    if type(DB.shared) ~= "table" then DB.shared = { class = {}, spec = {} } end
+    if type(DB.shared.class) ~= "table" then DB.shared.class = {} end
+    if type(DB.shared.spec) ~= "table" then DB.shared.spec = {} end
+    local updated = 0
+    for _, profile in pairs(DB.profiles) do
+        if type(profile) == "table" then
+            self:ApplyLayoutTo(profile, layout)
+            updated = updated + 1
+        end
+    end
+    DB.shared.layout = WA.CopyDefaults(layout)
+    WA.profile = DB.profiles[currentKey]
+    WA.profileBound = true
+    self:SetStatus("Imported layout to all characters (" .. tostring(updated)
+        .. (updated == 1 and " character updated" or " characters updated") .. ". New characters also start with this layout. Class settings stay unchanged.", "ok")
+    self.lastImportCount = updated
+    self.lastImportScope = "layout"
+    WA:OnProfileChanged()
+    return true, updated
+end
+
 function ProfileShare:Import(code, scope)
     scope = scope or self.scope or "spec"
     WA:RefreshProfileKey()
-    local profile, metaOrErr = self:Decode(code == nil and self.code or code)
+    if code == nil then code = self.code end
+    if type(code) == "string" then
+        local probe = code:gsub("%s+", "")
+        if probe:sub(1, #LAYOUT_PREFIX + 1) == LAYOUT_PREFIX .. "." then
+            return self:ImportLayout(probe)
+        end
+    end
+    local profile, metaOrErr = self:Decode(code)
     if not profile then
         self:SetStatus(metaOrErr or "Import failed.", "error")
         return false
@@ -528,6 +705,7 @@ function ProfileShare:Import(code, scope)
             DB.shared.account = WA.CopyDefaults(profile)
             DB.shared.class = {}
             DB.shared.spec = {}
+            DB.shared.layout = nil
         end
     end
     WA.profile = DB.profiles[currentKey]

@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.6.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.6.1/WildAuras-0.6.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.6.1))
+> **[Download WildAuras 0.7.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.0/WildAuras-0.7.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.0))
 
-**Latest stable release: 0.6.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 0.7.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
@@ -15,8 +15,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 - **Raid and dungeon packs:** Barrow Deeps (8 bosses plus optional Umbrinoth), Hyjal Summit, Onyxia's Lair, and dungeon packs with Scarlet Monastery, Dire Maul and Stratholme wings. Shared-map wings pick the wing by its boss. A world boss hook is ready for when world bosses open.
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with alert bars and prewarn bars for each boss. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
 - **Boss & Dungeon Info:** Boss frames for up to 5 bosses with health, percent and cast bars, with readable text on the dark card and thin fill strips below. Boss tip panel shows the journal tip for 10 seconds at pull. Spell tooltips on raid timer bars, prewarn bars and the boss cast bar show spell ID, timings, callout and boss tip. Boss creatures add the journal tip to their unit tooltip. 270 of 317 raid and dungeon bosses have a journal tip. New anchors: BOSS FRAMES and BOSS TIP.
-- **Boss Journal and Loot Browser:** a home list of 38 raids and dungeons with search, kind filters and My level filter. Each instance has Overview, Bosses, Loot and Quests tabs. It covers 346 bosses (401 entries with trash and shared drops), 2,973 loot rows and 547 quests. Overview shows the description, facts, boss roster with tags, quest list, raid player size and 18 raid tier sets. Boss cards show level, portrait, boss tip, abilities with spell IDs and tooltips, tracked timers, drops with estimated drop chances and quest reward links. The Loot tab sorts all instance drops by quality with filter chips and click-to-source. Quest cards show level, objective, experience, rewards, reward items, status, story chain, pick-up and turn-in details. The Loot Browser page searches every drop across all instances and tier sets, lists all sources, filters by group and quality, and opens items on their source boss or expands tier set pieces. Hover a drop for its item tooltip with chance and source.
-- **Settings import and export:** export your character settings as a WAS1 code and import a code to Character, Spec, Class or Account scope. Spec, class and account imports also become the starting settings for new characters. Invalid or damaged codes are rejected, and import needs two clicks to confirm.
+- **Boss Journal and Loot Browser:** a home list of 38 raids and dungeons with search, kind filters and My level filter. Each instance has Overview, Bosses, Loot and Quests tabs. It covers 346 bosses (401 entries with trash and shared drops), 2,973 loot rows and 547 quests. Instance icons show on home cards, headers, search results and Loot Browser sources. Boss icons and portraits show across rosters, boss lists, boss details, boss frames and the boss tip panel. Umbrinoth has its own icon. Dedicated icons cover Trash Drops, Quest Rewards, Shared Drops, Unconfirmed Drops and chests. Item, ability, tracked ability, quest and tier set rows show icons. Overview shows the description, facts, boss roster with tags, quest list, raid player size and 18 raid tier sets. Boss cards show level, portrait or boss icon, group-worded boss tip, abilities with spell icons, spell IDs and tooltips, tracked timers, drops with estimated drop chances and quest reward links. The Loot tab sorts all instance drops by quality with filter chips and click-to-source. Quest cards show level, objective, experience, rewards, reward items, status, story chain, pick-up and turn-in details. The Loot Browser page searches every drop across all instances and tier sets, lists all sources with instance icons, filters by group and quality, and opens items on their source boss or expands tier set pieces. Hover a drop for its item tooltip with chance and source.
+- **Settings import and export:** export your character settings as a WAS1 code and import a code to Character, Spec, Class or Account scope. Spec, class and account imports also become the starting settings for new characters. Invalid or damaged codes are rejected, and import needs two clicks to confirm. The Profiles page also has **Export layout**, which creates a WAL1 layout-only code with anchors, HUD scale, bar direction, group visibility, vertical bars, swing options and style, bar text and resource bar parts. Paste a WAL1 code and press Import settings twice to apply that layout to every character and to new characters of any class, without changing class bars, click options, raid settings or tools.
 - **Buffs & Procs extras:** Watch any buff on you or debuff on your target by name or spell ID. Hide single auras by name or spell ID without hiding a whole category.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
 - **Edit mode:** Move every group and snap it to a grid. Sounds are muted in edit mode. Test mode shows sample icons for every group.
@@ -26,8 +26,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.6.1](https://github.com/uncle-bone/WildAuras/releases/download/v0.6.1/WildAuras-0.6.1.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.6.1)
+- [WildAuras 0.7.0](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.0/WildAuras-0.7.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -58,6 +58,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 0.7.0
+
+- Added icons across the Boss Journal and Loot Browser: dungeon and raid icons on home cards, instance headers, search results and Loot Browser sources; boss icons on rosters, boss lists, boss detail headers, boss frames and the boss tip panel; and a dedicated icon for Umbrinoth. Wide instance art is cropped to a square icon.
+- Added dedicated icons for Trash Drops (skull), Quest Rewards (book), Shared Drops (bag), Unconfirmed Drops (question mark) and chests. Regular bosses without a journal icon use a neutral boss icon.
+- Added item icons to every loot row, quest reward row, tier set piece and search result with a safe fallback. Boss abilities and tracked abilities show spell icons. Boss cast bars show the casting ability icon. Quest rows, quest details, tier set rows and tier set results show icons.
+- Reworded boss tips that only spoke to the tank, healers or ranged players so they read as advice for the whole group. Boss tip panels and tooltips use the journal tip as the one canonical tip, so old and new text no longer mix or duplicate.
+- Added Export layout on the Profiles page. It puts a WAL1 layout-only code in the code box with anchors, HUD scale, bar direction, group visibility, vertical bars, swing options and style, bar text and resource bar parts. Paste that code on any character and press Import settings twice to apply the layout to every character and to new characters of any class. Class bars, click options, raid settings, tools and other class settings stay unchanged. Full WAS1 settings export and import is unchanged.
+- Lua 5.1 syntax check, mock test suite and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 0.6.1
 

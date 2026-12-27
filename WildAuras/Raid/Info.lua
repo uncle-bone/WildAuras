@@ -19,6 +19,42 @@ local MAX_BOSSES = 5
 local TIP_W = 360
 local TIP_DURATION = 10
 local UNIT_TOKENS = { "target", "focus" }
+local FALLBACK_ICON = 134400
+local QUEST_ICON = "Interface\\Icons\\INV_Misc_Book_09"
+
+local function SetJournalIcon(tex, value, fallback, wide)
+    local src = U.TextureValue(value) or U.TextureValue(fallback) or FALLBACK_ICON
+    if not tex then return src end
+    tex:SetTexture(src)
+    if wide then
+        tex:SetTexCoord(0.25, 0.75, 0, 1)
+    else
+        tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    end
+    return src
+end
+
+local function JournalIconTexture(parent, value, size, fallback, wide)
+    local tex = parent:CreateTexture(nil, "ARTWORK")
+    tex:SetSize(size, size)
+    SetJournalIcon(tex, value, fallback, wide)
+    return tex
+end
+
+local function JournalBossIconFor(enc, pack)
+    local J = WA.JournalData or {}
+    local jp = pack and J[pack.key]
+    if jp and enc then
+        local npc = tonumber(enc.npc)
+        local name = type(enc.name) == "string" and enc.name:lower() or nil
+        for _, b in ipairs(jp.bosses or {}) do
+            if (npc and npc > 0 and tonumber(b.npc) == npc) or (name and type(b.name) == "string" and b.name:lower() == name) then
+                if U.TextureValue(b.icon) then return b.icon, false end
+            end
+        end
+    end
+    return nil, false
+end
 
 local function Prof()
     local prof = WA.profile
@@ -171,22 +207,23 @@ local function UnitCastInfo(unit, now)
     local nowMs = (now or GetTime()) * 1000
     local function Read(fn)
         if not fn then return nil end
-        local ok, name, _, _, startMs, endMs = pcall(fn, unit)
+        local ok, name, _, tex, startMs, endMs = pcall(fn, unit)
         name = ok and U.Str(name) or nil
+        tex = ok and U.TextureValue(tex) or nil
         startMs = ok and U.Number(startMs) or nil
         endMs = ok and U.Number(endMs) or nil
         if name and startMs and endMs and endMs > startMs then
             local rem = (endMs - nowMs) / 1000
             if rem > 0.05 then
                 local frac = math.max(0, math.min(1, (nowMs - startMs) / (endMs - startMs)))
-                return name, rem, frac
+                return name, rem, frac, tex
             end
         end
         return nil
     end
-    local name, rem, frac = Read(UnitCastingInfo)
-    if not name then name, rem, frac = Read(UnitChannelInfo) end
-    return name, rem, frac
+    local name, rem, frac, icon = Read(UnitCastingInfo)
+    if not name then name, rem, frac, icon = Read(UnitChannelInfo) end
+    return name, rem, frac, icon
 end
 
 local function PackOf(enc)
@@ -214,10 +251,43 @@ end
 
 -- Journal tips ----------------------------------------------------------------
 local tipIndex
+local journalTips
+
+local function JournalTipMap()
+    if journalTips then return journalTips end
+    local npcMap, nameMap = {}, {}
+    local J = WA.JournalData or {}
+    local keys = {}
+    for key in pairs(J) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local pack = J[key]
+        for _, b in ipairs(pack.bosses or {}) do
+            local tip = type(b.tip) == "string" and b.tip ~= "" and b.tip or nil
+            if tip then
+                local npc = tonumber(b.npc)
+                if npc and npc > 0 and not npcMap[npc] then npcMap[npc] = tip end
+                if type(b.name) == "string" then
+                    local low = b.name:lower()
+                    if not nameMap[low] then nameMap[low] = tip end
+                end
+                for _, a in ipairs(b.aliases or {}) do
+                    local al = tostring(a):lower()
+                    if al ~= "" and not nameMap[al] then nameMap[al] = tip end
+                end
+            end
+        end
+    end
+    journalTips = { npc = npcMap, name = nameMap }
+    return journalTips
+end
 
 local function BuildTipIndex()
     if tipIndex then return tipIndex end
     local byNPC, byName = {}, {}
+    local journal = JournalTipMap()
+    for npc, tip in pairs(journal.npc) do byNPC[npc] = tip end
+    for name, tip in pairs(journal.name) do byName[name] = tip end
     local data = WA.BossInfoData or {}
     local D = WA.RaidData
     for _, pack in ipairs(D and D.packs or {}) do
@@ -225,11 +295,11 @@ local function BuildTipIndex()
             local tip = info:TipFor(enc)
             if tip then
                 local npc = tonumber(enc.npc)
-                if npc and npc > 0 then byNPC[npc] = tip end
-                if type(enc.name) == "string" then byName[enc.name:lower()] = tip end
+                if npc and npc > 0 and not byNPC[npc] then byNPC[npc] = tip end
+                if type(enc.name) == "string" and not byName[enc.name:lower()] then byName[enc.name:lower()] = tip end
                 for _, a in ipairs(enc.aliases or {}) do
                     local al = tostring(a):lower()
-                    if al ~= "" then byName[al] = tip end
+                    if al ~= "" and not byName[al] then byName[al] = tip end
                 end
             end
         end
@@ -245,13 +315,22 @@ end
 
 function info:TipFor(enc)
     if type(enc) ~= "table" then return nil end
+    local journal = JournalTipMap()
+    local npc = tonumber(enc.npc)
+    if npc and journal.npc[npc] then return journal.npc[npc] end
+    local keys = {}
+    if type(enc.name) == "string" then keys[#keys + 1] = enc.name:lower() end
+    if enc.key then keys[#keys + 1] = tostring(enc.key):lower() end
+    for _, a in ipairs(enc.aliases or {}) do keys[#keys + 1] = tostring(a):lower() end
+    for _, key in ipairs(keys) do
+        if key ~= "" and journal.name[key] then return journal.name[key] end
+    end
     if type(enc.tip) == "string" and enc.tip ~= "" then return enc.tip end
     local data = WA.BossInfoData
     if data then
         if type(data.encounter) == "table" and enc.key and data.encounter[enc.key] then
             return data.encounter[enc.key]
         end
-        local npc = tonumber(enc.npc)
         if npc and type(data.npc) == "table" and data.npc[npc] then return data.npc[npc] end
     end
     return nil
@@ -522,9 +601,13 @@ function info:CreateFrames()
         hpBar:SetValue(0)
         hpBar:SetStatusBarColor(0.78, 0.24, 0.22, 0.95)
         hpBar:SetFrameLevel(f:GetFrameLevel() + 1)
+        local bossIcon = f:CreateTexture(nil, "ARTWORK")
+        bossIcon:SetSize(14, 14)
+        bossIcon:SetPoint("TOPLEFT", 7, -5)
+        bossIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         local name = W.FS(f, "bodySemi", 12.5, C.white, "", "OUTLINE")
-        name:SetPoint("TOPLEFT", 12, -6)
-        name:SetWidth(BOSS_W - 74)
+        name:SetPoint("TOPLEFT", 24, -6)
+        name:SetWidth(BOSS_W - 78)
         name:SetJustifyH("LEFT")
         name:SetWordWrap(false)
         local pct = W.FS(f, "displaySemi", 12.5, C.white, "", "OUTLINE")
@@ -571,7 +654,7 @@ function info:CreateFrames()
             if unit and TargetUnit then pcall(TargetUnit, unit) end
         end)
         self.slots[i] = {
-            frame = f, hpBar = hpBar, name = name, pct = pct,
+            frame = f, hpBar = hpBar, name = name, pct = pct, bossIcon = bossIcon,
             castBar = castBar, castIcon = castIcon, castName = castName, castTime = castTime,
         }
     end
@@ -592,9 +675,13 @@ function info:CreateFrames()
     local pack = W.FS(tf, "bodySemi", 10, C.dim, "")
     pack:SetPoint("TOPRIGHT", -16, -10)
     pack:SetJustifyH("RIGHT")
+    local tipIcon = tf:CreateTexture(nil, "ARTWORK")
+    tipIcon:SetSize(22, 22)
+    tipIcon:SetPoint("TOPRIGHT", -16, -26)
+    tipIcon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
     local tipName = W.FS(tf, "displaySemi", 17, C.text, "Boss")
     tipName:SetPoint("TOPLEFT", 24, -24)
-    tipName:SetWidth(TIP_W - 48)
+    tipName:SetWidth(TIP_W - 76)
     tipName:SetJustifyH("LEFT")
     tipName:SetWordWrap(false)
     local tipText = W.FS(tf, "body", 12.5, C.white, "")
@@ -602,7 +689,7 @@ function info:CreateFrames()
     tipText:SetWidth(TIP_W - 48)
     tipText:SetWordWrap(true)
     tipText:SetJustifyH("LEFT")
-    tf.name, tf.pack, tf.text = tipName, pack, tipText
+    tf.name, tf.pack, tf.text, tf.icon = tipName, pack, tipText, tipIcon
     tf:Hide()
 
     self.frames = true
@@ -669,6 +756,7 @@ function info:SampleEntries()
                 entry.castName = AbilityName(def)
                 entry.castRemain = 1.4
                 entry.castFrac = 0.62
+                entry.castTexture = U.SpellTexture(FirstSpellID(def))
             end
         end
         entries[#entries + 1] = entry
@@ -710,7 +798,7 @@ function info:LiveEntries(enc, pack, now)
     for _, entry in ipairs(entries) do
         if entry.unit then
             entry.hpFrac, entry.hpText = UnitHealthFrac(entry.unit)
-            entry.castName, entry.castRemain, entry.castFrac = UnitCastInfo(entry.unit, now)
+            entry.castName, entry.castRemain, entry.castFrac, entry.castTexture = UnitCastInfo(entry.unit, now)
         end
     end
     if #entries == 0 and enc then
@@ -742,7 +830,16 @@ function info:RenderBossFrames(entries, now)
             end
             slot.name:SetText(tostring(entry.name or "Boss"))
             slot.pct:SetText(entry.hpText or "")
+            local bicon, bwide = JournalBossIconFor(entry.enc, entry.pack)
+            SetJournalIcon(slot.bossIcon, bicon, nil, bwide)
             if entry.castName then
+                local castTex = entry.castTexture
+                if not castTex and entry.enc then
+                    for _, td in ipairs(entry.enc.timers or {}) do
+                        if AbilityName(td) == entry.castName then castTex = U.SpellTexture(FirstSpellID(td)); break end
+                    end
+                end
+                SetJournalIcon(slot.castIcon, castTex, nil, false)
                 slot.castBar:SetValue(entry.castFrac or 0)
                 slot.castName:SetText(entry.castName)
                 slot.castTime:SetText(entry.castRemain and string.format("%.1f", entry.castRemain) or "")
@@ -792,6 +889,8 @@ function info:SetTipContent(enc, pack, text)
     tf.name:SetText(tostring(enc.name or "Boss"))
     tf.pack:SetText(pack and pack.name and tostring(pack.name) or "")
     tf.text:SetText(text)
+    local bicon, bwide = JournalBossIconFor(enc, pack)
+    SetJournalIcon(tf.icon, bicon, nil, bwide)
     local height = 64 + EstimateLines(text, 46) * 16
     if tf._height ~= height then
         tf._height = height
@@ -1251,39 +1350,23 @@ end
 
 local function JournalItemIcon(row, itemID, size)
     size = size or 14
-    local tex = row:CreateTexture(nil, "ARTWORK")
-    tex:SetSize(size, size)
+    local tex = JournalIconTexture(row, U.ItemIcon(itemID), size)
     tex:SetPoint("LEFT", 0, 0)
-    local path
-    if C_Item and type(C_Item.GetItemIconByID) == "function" then
-        local ok, res = pcall(C_Item.GetItemIconByID, itemID)
-        if ok and type(res) == "string" and res ~= "" then path = res end
-    end
-    if path then
-        tex:SetTexture(path)
-    else
-        tex:SetTexture(M.white)
-        W.SetColor(tex, C.faint, 0.30)
-    end
     return tex
 end
 
-local function JournalPortraitTexture(parent, displayID, size, x, y)
+local function JournalPortraitTexture(parent, displayID, size, x, y, fallbackIcon, wide)
     local tex = parent:CreateTexture(nil, "ARTWORK")
     tex:SetSize(size, size)
     tex:SetPoint("TOPLEFT", x, -y)
     local done = false
-    if displayID and displayID > 0 then
+    if displayID and tonumber(displayID) and tonumber(displayID) > 0 then
         if type(SetPortraitTextureFromCreatureDisplayID) == "function" then
-            done = pcall(SetPortraitTextureFromCreatureDisplayID, tex, displayID)
-        end
-        if not done and type(SetPortraitTexture) == "function" then
-            done = false
+            done = pcall(SetPortraitTextureFromCreatureDisplayID, tex, tonumber(displayID))
         end
     end
     if not done then
-        tex:SetTexture(M.white)
-        W.SetColor(tex, C.accent, 0.22)
+        SetJournalIcon(tex, nil, fallbackIcon, wide == true)
     end
     return tex
 end
@@ -1310,10 +1393,16 @@ local function JournalButtonRow(parent, text, width, opts)
     paint(opts.selected, false)
     local padLeft = opts.padLeft or 6
     local padRight = opts.padRight or 6
-    local labelText = JournalFit(text, math.floor((width - padLeft - padRight) / 5.9))
+    local iconSize = opts.icon and (opts.iconSize or 16) or 0
+    if opts.icon then
+        local tex = JournalIconTexture(btn, opts.icon, iconSize, opts.iconFallback, opts.iconWide == true)
+        tex:SetPoint("LEFT", padLeft, 0)
+    end
+    local textLeft = padLeft + (iconSize > 0 and (iconSize + 5) or 0)
+    local labelText = JournalFit(text, math.floor((width - textLeft - padRight) / 5.9))
     local fs = W.FS(btn, opts.font or "body", opts.size or 11.5, opts.color or C.text, labelText)
-    fs:SetPoint("LEFT", padLeft, 0)
-    fs:SetWidth(width - padLeft - padRight)
+    fs:SetPoint("LEFT", textLeft, 0)
+    fs:SetWidth(width - textLeft - padRight)
     fs:SetWordWrap(false)
     btn.label = fs
     if opts.onClick then
@@ -1486,9 +1575,9 @@ local function JournalSearchMatches(query, packs, J, allowed)
         return false
     end
     local results, matchingPacks = {}, {}
-    local function add(kind, pack, name, sub, extra, color)
+    local function add(kind, pack, name, sub, extra, color, icon, wide)
         if #results < 200 then
-            results[#results + 1] = { kind = kind, packKey = pack.key, packName = pack.name or "", name = name, sub = sub, extra = extra, color = color }
+            results[#results + 1] = { kind = kind, packKey = pack.key, packName = pack.name or "", name = name, sub = sub, extra = extra, color = color, icon = icon, iconWide = wide }
         end
     end
     for _, pack in ipairs(packs) do
@@ -1502,7 +1591,7 @@ local function JournalSearchMatches(query, packs, J, allowed)
                     for _, a in ipairs(b.aliases or {}) do if matches(a) then hit = true; break end end
                 end
                 if hit then
-                    add("Boss", pack, b.name or "Boss", kindName, { boss = idx }, C.accent)
+                    add("Boss", pack, b.name or "Boss", kindName, { boss = idx }, C.accent, b.icon, false)
                     hitPack = true
                 end
                 for _, row in ipairs(b.loot or {}) do
@@ -1511,7 +1600,7 @@ local function JournalSearchMatches(query, packs, J, allowed)
                         local sub = tostring(b.name or "Drops")
                         if row[6] then sub = sub .. "  \194\183  " .. tostring(JournalChance(row[6], row[8])) end
                         local qcol = JournalQualityColor(row[4])
-                        add("Item", pack, row[2] or ("Item " .. tostring(row[1])), sub, { boss = idx }, qcol)
+                        add("Item", pack, row[2] or ("Item " .. tostring(row[1])), sub, { boss = idx }, qcol, U.ItemIcon(row[1]), false)
                         hitPack = true
                     end
                 end
@@ -1520,7 +1609,7 @@ local function JournalSearchMatches(query, packs, J, allowed)
                 if matches(q.name) then
                     local sub = "Quest " .. tostring(q.id or "")
                     if q.level then sub = sub .. "  \194\183  Level " .. tostring(q.level) end
-                    add("Quest", pack, q.name or "Quest", sub, { quest = tonumber(q.id) }, C.gold)
+                    add("Quest", pack, q.name or "Quest", sub, { quest = tonumber(q.id) }, C.gold, QUEST_ICON, false)
                     hitPack = true
                 end
             end
@@ -1540,15 +1629,10 @@ local function RenderJournalHomeCard(page, y, width, pack, j)
     local descH = JournalWrappedHeight(descText, descW, 11.5)
     local cardH = math.max(112, 54 + descH + 6 + 22 + 10)
     local card = Card(page, y, cardH, M.card, width)
-    local portraitBoss = nil
-    for _, b in ipairs(j.bosses or {}) do
-        if not b.trash and tonumber(b.portrait) and tonumber(b.portrait) > 0 then portraitBoss = b; break end
-    end
-    if not portraitBoss then
-        for _, b in ipairs(j.bosses or {}) do if tonumber(b.portrait) and tonumber(b.portrait) > 0 then portraitBoss = b; break end end
-    end
-    if portraitBoss then
-        JournalPortraitTexture(card, portraitBoss.portrait, 54, 18, 18)
+    local packIcon = U.TextureValue(j.icon) or U.TextureValue(pack.icon)
+    if packIcon then
+        local icon = JournalIconTexture(card, packIcon, 54, nil, j.iconWide == true or pack.iconWide == true)
+        icon:SetPoint("TOPLEFT", 18, -18)
     else
         local ph = card:CreateTexture(nil, "ARTWORK")
         ph:SetSize(54, 54); ph:SetPoint("TOPLEFT", 18, -18)
@@ -1752,6 +1836,7 @@ local function RenderJournalHome(page, width)
                 if r.sub and r.sub ~= "" then label = label .. "  \194\183  " .. tostring(r.sub) end
                 local row = JournalButtonRow(resCard, label, width - 36, {
                     height = 20, size = 11.5, padLeft = 4, color = r.color or C.text,
+                    icon = r.icon, iconSize = 14, iconWide = r.iconWide == true,
                     onClick = function()
                         if r.kind == "Quest" then
                             JournalOpen(r.packKey, "quests", { quest = r.extra and r.extra.quest })
@@ -1856,10 +1941,10 @@ end
 
 local function RenderJournalBoss(parent, width, pack, jboss)
     local card = Card(parent, 0, 80, M.card, width)
-    local hasPortrait = tonumber(jboss.portrait) and tonumber(jboss.portrait) > 0
+    local hasPortrait = (tonumber(jboss.portrait) and tonumber(jboss.portrait) > 0) or U.TextureValue(jboss.icon) ~= nil
     local contentX = 18
     if hasPortrait then
-        JournalPortraitTexture(card, jboss.portrait, 56, 16, 12)
+        JournalPortraitTexture(card, jboss.portrait, 56, 16, 12, jboss.icon, false)
         contentX = 82
     end
     local innerW = width - contentX - 18
@@ -1893,17 +1978,8 @@ local function RenderJournalBoss(parent, width, pack, jboss)
         cy = cy + JournalWrappedHeight(desc, innerW, 12) + 5
     end
     local enc = JournalEncounter(pack, jboss)
-    local tip = JournalBossTip(pack, jboss, enc)
     local journalTip = type(jboss.tip) == "string" and jboss.tip ~= "" and jboss.tip or nil
-    if journalTip then
-        if tip and tip ~= journalTip then
-            if not tip:find(journalTip, 1, true) and not journalTip:find(tip, 1, true) then
-                tip = tip .. "\n" .. journalTip
-            end
-        elseif not tip then
-            tip = journalTip
-        end
-    end
+    local tip = journalTip or JournalBossTip(pack, jboss, enc)
     if tip and tip ~= desc then
         local k = W.FS(card, "bodySemi", 9.5, C.accent, "BOSS TIP")
         k:SetPoint("TOPLEFT", contentX, -cy)
@@ -1921,14 +1997,17 @@ local function RenderJournalBoss(parent, width, pack, jboss)
         cy = cy + 14
         for _, spellID in ipairs(jboss.spells) do
             local spellName = JournalSpellName(spellID)
-            local lineText = "\226\128\162 " .. spellName .. "  \194\183  ID " .. tostring(spellID)
-            local rowH = math.max(16, JournalWrappedHeight(lineText, innerW - 12, 11.5))
+            local lineText = spellName .. "  \194\183  ID " .. tostring(spellID)
+            local textW = innerW - 12 - 19
+            local rowH = math.max(18, JournalWrappedHeight(lineText, textW, 11.5))
             local row = CreateFrame("Frame", nil, card)
             row:SetSize(innerW - 4, rowH)
             row:SetPoint("TOPLEFT", contentX + 4, -cy)
+            local icon = JournalIconTexture(row, U.SpellTexture(spellID), 14)
+            icon:SetPoint("TOPLEFT", 0, -1)
             local fs = W.FS(row, "body", 11.5, C.dim, lineText)
-            fs:SetPoint("TOPLEFT", 0, 0)
-            fs:SetWidth(innerW - 12)
+            fs:SetPoint("TOPLEFT", 19, 0)
+            fs:SetWidth(textW)
             fs:SetWordWrap(true)
             fs:SetJustifyH("LEFT")
             JournalSpellTooltip(row, spellID, spellName)
@@ -1943,12 +2022,21 @@ local function RenderJournalBoss(parent, width, pack, jboss)
         cy = cy + 14
         for _, td in ipairs(timers) do
             local line = JournalAbilityLine(td)
-            local fs = W.FS(card, "body", 11.5, C.dim, "\226\128\162 " .. line)
-            fs:SetPoint("TOPLEFT", contentX + 4, -cy)
-            fs:SetWidth(innerW - 4)
+            local spellID = FirstSpellID(td)
+            local textW = innerW - 12 - 19
+            local rowH = math.max(18, JournalWrappedHeight(line, textW, 11.5))
+            local row = CreateFrame("Frame", nil, card)
+            row:SetSize(innerW - 4, rowH)
+            row:SetPoint("TOPLEFT", contentX + 4, -cy)
+            local icon = JournalIconTexture(row, U.SpellTexture(spellID), 14)
+            icon:SetPoint("TOPLEFT", 0, -1)
+            local fs = W.FS(row, "body", 11.5, C.dim, line)
+            fs:SetPoint("TOPLEFT", 19, 0)
+            fs:SetWidth(textW)
             fs:SetWordWrap(true)
             fs:SetJustifyH("LEFT")
-            cy = cy + JournalWrappedHeight(line, innerW - 12, 11.5) + 1
+            if spellID then JournalSpellTooltip(row, spellID, AbilityName(td)) end
+            cy = cy + rowH + 1
         end
         cy = cy + 5
     end
@@ -2014,8 +2102,7 @@ local function RenderJournalBossList(parent, width, pack, j, state, selectedIdx)
             shown = pcall(SetPortraitTextureFromCreatureDisplayID, ptex, tonumber(b.portrait))
         end
         if not shown then
-            ptex:SetTexture(M.white)
-            W.SetColor(ptex, b.trash and C.faint or C.accent, b.trash and 0.30 or 0.28)
+            SetJournalIcon(ptex, b.icon, nil, false)
         end
         local nameColor = selected and C.text or (b.trash and C.dim or (b.rare and C.gold or C.text))
         local levelW = b.level and 28 or 0
@@ -2206,10 +2293,12 @@ local function RenderJournalQuest(parent, width, pack, q)
     if q.id then meta[#meta + 1] = "Quest " .. tostring(q.id) end
     local metaText = table.concat(meta, "  \194\183  ")
     local metaW = math.min(innerW, math.max(120, #metaText * 6))
-    local nameW = math.max(120, innerW - metaW - 12)
+    local nameW = math.max(100, innerW - 26 - metaW - 12)
     local nameLines = EstimateLines(nameText, JournalChars(nameW, 14))
+    local questIcon = JournalIconTexture(card, QUEST_ICON, 20)
+    questIcon:SetPoint("TOPLEFT", 18, -(cy - 1))
     local title = W.FS(card, "bodySemi", 14, C.text, nameText)
-    title:SetPoint("TOPLEFT", 18, -cy)
+    title:SetPoint("TOPLEFT", 44, -cy)
     title:SetWidth(nameW)
     title:SetWordWrap(true)
     title:SetJustifyH("LEFT")
@@ -2361,14 +2450,16 @@ local function RenderJournalQuestList(parent, width, pack, j, state, selectedIdx
             else bg:SetTexture(M.white); W.SetColor(bg, C.white, 0.0) end
         end
         paint(false)
+        local qicon = JournalIconTexture(row, QUEST_ICON, 14)
+        qicon:SetPoint("LEFT", 8, 0)
         local status = JournalQuestStatus(q)
         local label = q.name or "Quest"
         if status == "Completed" then label = label .. "  \194\183  done"
         elseif status == "In quest log" then label = label .. "  \194\183  active" end
         local levelW = q.level and 24 or 0
-        local nameW = width - 12 - 14 - levelW - 8
+        local nameW = width - 12 - 27 - levelW - 8
         local fs = W.FS(row, "body", 11.5, selected and C.text or (status == "Completed" and C.dim or C.text), JournalFit(label, math.floor(nameW / 6.2)))
-        fs:SetPoint("LEFT", 8, 0)
+        fs:SetPoint("LEFT", 27, 0)
         fs:SetWidth(nameW)
         fs:SetWordWrap(false)
         if q.level then
@@ -2463,9 +2554,10 @@ local function RenderJournalOverview(page, y, width, pack, j)
             local col, r
             if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
             local x = 18 + col * (bcolW + 16)
-            local text = "\226\128\162 " .. tostring(b.name or "Boss") .. JournalRosterTag(b)
+            local text = tostring(b.name or "Boss") .. JournalRosterTag(b)
             local row = JournalButtonRow(roster, text, bcolW, {
-                height = 19, size = 11.5, padLeft = 0, padRight = 0,
+                height = 19, size = 11.5, padLeft = 4, padRight = 4,
+                icon = b.icon, iconSize = 14, iconWide = false,
                 color = b.trash and C.dim or C.text,
                 selected = false,
                 onClick = function() JournalOpen(pack.key, "bosses", { boss = i }) end,
@@ -2487,8 +2579,9 @@ local function RenderJournalOverview(page, y, width, pack, j)
             local x = 18 + col * (qcolW + 16)
             local text = tostring(q.name or "Quest")
             if q.faction and q.faction ~= "Both" then text = text .. " (" .. q.faction .. ")" end
-            local row = JournalButtonRow(roster, "\226\128\162 " .. text, qcolW, {
-                height = 19, size = 11.5, padLeft = 0, padRight = 0, color = C.text,
+            local row = JournalButtonRow(roster, text, qcolW, {
+                height = 19, size = 11.5, padLeft = 4, padRight = 4, color = C.text,
+                icon = QUEST_ICON, iconSize = 14,
                 onClick = function() JournalOpen(pack.key, "quests", { quest = tonumber(q.id) }) end,
             })
             row:SetPoint("TOPLEFT", x, -(35 + r * 21))
@@ -2514,8 +2607,10 @@ local function RenderJournalOverview(page, y, width, pack, j)
             local tipDesc = table.concat(parts, ", ")
             if #craftedParts > 0 then tipDesc = tipDesc .. "\nCrafted: " .. table.concat(craftedParts, ", ") end
             local text = tostring(set.name or "Tier set") .. "  \194\183  " .. tostring(set.class or "") .. "  \194\183  " .. tostring(set.role or "")
+            local setIcon = set.pieces and set.pieces[1] and U.ItemIcon(set.pieces[1][1]) or FALLBACK_ICON
             local row = JournalButtonRow(tierCard, text, tcolW, {
-                height = 20, size = 11, padLeft = 0, padRight = 0, color = C.gold,
+                height = 20, size = 11, padLeft = 4, padRight = 4, color = C.gold,
+                icon = setIcon, iconSize = 14,
                 tip = set.name, tipDesc = tipDesc,
             })
             row:SetPoint("TOPLEFT", x, -(35 + r * 22))
@@ -2537,17 +2632,19 @@ local function RenderJournalDetail(page, y, width, pack, j)
         JournalRefresh()
     end })
     back:SetPoint("TOPLEFT", 18, -14)
+    local headerIcon = JournalIconTexture(header, j.icon or pack.icon, 42, nil, j.iconWide == true or pack.iconWide == true)
+    headerIcon:SetPoint("TOPLEFT", 148, -10)
     local title = W.FS(header, "displaySemi", 21, C.text, pack.name or j.name or "Instance")
-    title:SetPoint("TOPLEFT", 150, -9)
-    title:SetWidth(width - 380)
+    title:SetPoint("TOPLEFT", 202, -9)
+    title:SetWidth(width - 202 - 214)
     title:SetWordWrap(false)
     local bits = { j.kind == "raid" and "Raid" or "Dungeon" }
     if j.kind == "raid" and j.size then bits[#bits + 1] = tostring(j.size) .. "-player" end
     if j.level then bits[#bits + 1] = "Level " .. tostring(j.level) end
     if j.location then bits[#bits + 1] = j.location end
     local meta = W.FS(header, "bodySemi", 10.5, C.accent, table.concat(bits, "  \194\183  "))
-    meta:SetPoint("TOPLEFT", 150, -37)
-    meta:SetWidth(width - 360)
+    meta:SetPoint("TOPLEFT", 202, -37)
+    meta:SetWidth(width - 202 - 200)
     meta:SetWordWrap(true)
     local countFS = W.FS(header, "body", 10.5, C.faint, tostring(totalBosses) .. " bosses  \194\183  " .. tostring(totalLoot) .. " drops  \194\183  " .. tostring(questCount) .. " quests")
     countFS:SetPoint("TOPRIGHT", -18, -16)
@@ -2782,8 +2879,10 @@ local function RenderLootBrowser(page, width)
                 if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
                 local set = item.set
                 local label = tostring(set.name or "Tier set") .. "  \194\183  " .. tostring(set.class or "") .. "  \194\183  " .. tostring(set.role or "")
+                local setIcon = set.pieces and set.pieces[1] and U.ItemIcon(set.pieces[1][1]) or FALLBACK_ICON
                 local row = JournalButtonRow(card, label, colW, {
                     height = 22, size = 11, padLeft = 4, padRight = 4, color = C.gold,
+                    icon = setIcon, iconSize = 14,
                     selected = (b.setIndex == item.index),
                     onClick = function()
                         local st = LootBrowserState()
@@ -2873,6 +2972,7 @@ local function RenderLootBrowser(page, width)
             local label = tostring(pack.name or j.name or "Instance") .. "  \194\183  " .. table.concat(bits, "  \194\183  ")
             local row = JournalButtonRow(card, label, colW, {
                 height = 22, size = 11, padLeft = 4, padRight = 4, color = C.text,
+                icon = j.icon or pack.icon, iconWide = j.iconWide == true or pack.iconWide == true, iconSize = 16,
                 onClick = function() JournalOpen(pack.key, "loot") end,
             })
             row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 24))
@@ -2950,8 +3050,10 @@ local function RenderLootBrowser(page, width)
         if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
         local row
         if e.kind == "tierset" then
+            local setIcon = e.set.pieces and e.set.pieces[1] and U.ItemIcon(e.set.pieces[1][1]) or FALLBACK_ICON
             row = JournalButtonRow(card, e.name .. "  \194\183  " .. tostring(e.set.class or "") .. "  \194\183  " .. tostring(e.set.role or ""), colW, {
                 height = 22, size = 11, padLeft = 4, padRight = 4, color = C.gold,
+                icon = setIcon, iconSize = 14,
                 onClick = function()
                     local st = LootBrowserState()
                     st.kind = "tier"; st.query = ""; st.queryDraft = ""; st.quality = "all"; st.setIndex = e.setIndex

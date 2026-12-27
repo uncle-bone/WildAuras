@@ -1101,7 +1101,7 @@ function Options:RenderProfiles(page)
     y = y + 150 + 16
 
     if ps then
-        y = self:Heading(page, y, "Share settings", "Import and export", "Export your current character settings as a code. Paste a code and pick a scope to import it. Import replaces the settings of the selected scope. Class and spec scopes also become the starting settings for new characters.")
+        y = self:Heading(page, y, "Share settings", "Import and export", "Export your current character settings as a WAS1 code, or export a layout as a WAL1 code that applies across all classes and new characters. Paste a code and pick a scope for settings import. Import replaces the settings of the selected scope. Class and spec scopes also become the starting settings for new characters. Layout codes change only layout keys.")
 
         local scopeCard = self:MakeCard(page, y, 118, M.card)
         local sl = W.FS(scopeCard, "bodySemi", 10, C.accent, "IMPORT TO")
@@ -1157,7 +1157,7 @@ function Options:RenderProfiles(page)
         end
         box:SetPoint("TOPLEFT", 18, -16)
 
-        local exportBtn = W.Button(codeCard, "Export settings", { height = 32, fontSize = 12, width = 138, onClick = function()
+        local exportBtn = W.Button(codeCard, "Export settings", { height = 32, fontSize = 12, width = 132, onClick = function()
             ps.confirmScope = nil
             ps.confirmCode = nil
             local code = ps:ExportCurrent()
@@ -1170,23 +1170,42 @@ function Options:RenderProfiles(page)
         end, tip = "Export settings", tipDesc = "Puts this character's settings in the code box. Press Ctrl+A, then Ctrl+C, to copy the code." })
         exportBtn:SetPoint("TOPLEFT", 18, -112)
 
+        local exportLayoutBtn = W.Button(codeCard, "Export layout", { height = 32, fontSize = 12, width = 122, onClick = function()
+            ps.confirmScope = nil
+            ps.confirmCode = nil
+            local code = ps:ExportLayout()
+            if code then
+                if box.SetText then box:SetText(code) end
+                if box.SetFocus then box:SetFocus() end
+                if box.HighlightText then box:HighlightText() end
+            end
+            Options:RefreshPage()
+        end, tip = "Export layout", tipDesc = "Puts this character's layout in the code box: anchors, scale, bar direction, group visibility, swing options and bar text. Paste it on any character and press Import settings. Layout codes apply to all characters and new characters without changing class settings." })
+        exportLayoutBtn:SetPoint("LEFT", exportBtn, "RIGHT", 10, 0)
+
         local confirming = ps.confirmScope == ps.scope and ps.confirmCode ~= nil and ps.confirmCode == (ps.code or "")
-        local importBtn = W.Button(codeCard, confirming and "Confirm import" or "Import settings", { primary = true, height = 32, fontSize = 12, width = 158, onClick = function()
+        local importBtn = W.Button(codeCard, confirming and "Confirm import" or "Import settings", { primary = true, height = 32, fontSize = 12, width = 152, onClick = function()
             local code = box.GetText and box:GetText() or ps.code or ""
             ps.code = code
             local scope = ps.scope
             local info = ps:CurrentScopeInfo(scope)
-            if code:gsub("%s+", "") == "" then
+            local trimmed = code:gsub("%s+", "")
+            if trimmed == "" then
                 ps.confirmScope = nil
                 ps.confirmCode = nil
                 ps:SetStatus("Paste a WildAuras settings code first.", "error")
                 Options:RefreshPage()
                 return
             end
+            local isLayout = trimmed:sub(1, 5) == "WAL1."
             if not confirming then
                 ps.confirmScope = scope
                 ps.confirmCode = code
-                ps:SetStatus("Click Confirm import again to replace settings for " .. tostring(info.target) .. " (" .. tostring(info.count) .. (info.count == 1 and " character)." or " characters)."), "info")
+                if isLayout then
+                    ps:SetStatus("Click Confirm import again to apply this layout to all characters (" .. tostring(ps:ScopeCount()) .. " saved characters) and new characters. Class settings stay unchanged.", "info")
+                else
+                    ps:SetStatus("Click Confirm import again to replace settings for " .. tostring(info.target) .. " (" .. tostring(info.count) .. (info.count == 1 and " character)." or " characters)."), "info")
+                end
                 Options:RefreshPage()
                 return
             end
@@ -1194,10 +1213,10 @@ function Options:RenderProfiles(page)
             ps.confirmCode = nil
             local ok = ps:Import(code, scope)
             if not ok then Options:RefreshPage() end
-        end, tip = "Import settings", tipDesc = "Applies the code to the selected scope. You must click twice to confirm." })
-        importBtn:SetPoint("LEFT", exportBtn, "RIGHT", 10, 0)
+        end, tip = "Import settings", tipDesc = "Applies the code to the selected scope. Layout codes apply to all characters and new characters. You must click twice to confirm." })
+        importBtn:SetPoint("LEFT", exportLayoutBtn, "RIGHT", 10, 0)
 
-        local clearBtn = W.Button(codeCard, "Clear", { height = 32, fontSize = 12, width = 84, onClick = function()
+        local clearBtn = W.Button(codeCard, "Clear", { height = 32, fontSize = 12, width = 76, onClick = function()
             ps.code = ""
             ps.confirmScope = nil
             ps.confirmCode = nil
@@ -1207,7 +1226,7 @@ function Options:RenderProfiles(page)
         clearBtn:SetPoint("LEFT", importBtn, "RIGHT", 10, 0)
 
         local statusText = ps.status or ""
-        if statusText == "" then statusText = "Codes start with WAS1. Keep the whole code in one piece; do not add spaces or line breaks inside it." end
+        if statusText == "" then statusText = "Settings codes start with WAS1. Layout codes start with WAL1 and apply to all characters without changing class settings. Keep the whole code in one piece." end
         local status = W.FS(codeCard, "body", 11.5, ps.status ~= "" and (ps.statusKind == "error" and C.red or (ps.statusKind == "ok" and C.green or C.dim)) or C.faint, statusText)
         status:SetPoint("TOPLEFT", 18, -156)
         status:SetWidth(CONTENT_W - 40)

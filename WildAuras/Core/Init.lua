@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.6.1"
+WA.version = "0.7.0"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -303,16 +303,23 @@ function WA:SharedStartProfile(info)
     local shared = DB and DB.shared
     if type(shared) ~= "table" or not info then return nil end
     local cls, spec = info.class, info.spec
+    local base
     if cls and spec and type(shared.spec) == "table" then
         local p = shared.spec[cls .. ":" .. tostring(spec)]
-        if type(p) == "table" then return CopyDefaults(p) end
+        if type(p) == "table" then base = CopyDefaults(p) end
     end
-    if cls and type(shared.class) == "table" then
+    if not base and cls and type(shared.class) == "table" then
         local p = shared.class[cls]
-        if type(p) == "table" then return CopyDefaults(p) end
+        if type(p) == "table" then base = CopyDefaults(p) end
     end
-    if type(shared.account) == "table" then return CopyDefaults(shared.account) end
-    return nil
+    if not base and type(shared.account) == "table" then base = CopyDefaults(shared.account) end
+    if type(shared.layout) == "table" then
+        if not base then base = DefaultProfile() end
+        if self.ProfileShare and self.ProfileShare.ApplyLayoutTo then
+            self.ProfileShare:ApplyLayoutTo(base, shared.layout)
+        end
+    end
+    return base
 end
 
 function WA:CurrentProfileKey()
