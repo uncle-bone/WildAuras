@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.4"
+WA.version = "2.1.5"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}

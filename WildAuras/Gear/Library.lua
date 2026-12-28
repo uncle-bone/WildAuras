@@ -106,20 +106,24 @@ local function label(parent, font, size, color, text)
     return W.FS(parent, font, size, color, text)
 end
 
-local function pillTabs(parent, x, y, defs, currentKey, onPick)
+local function pillTabs(parent, x, y, defs, currentKey, onPick, compact)
     local holder = CreateFrame("Frame", nil, parent)
     holder:SetPoint("TOPLEFT", x or 0, y or 0)
     holder:SetSize(10, 32)
+    local gap = compact and 6 or 8
+    local minW = compact and 62 or 84
+    local pad = compact and 24 or 36
+    local fontSize = compact and 12 or 12.5
     local prev
     local total = 0
     for _, def in ipairs(defs) do
         local b = W.Pill(holder, { button = true, soft = def.key ~= currentKey })
-        local probe = W.FS(b, "bodySemi", 12.5, def.key == currentKey and C.text or C.dim, def.label or "")
+        local probe = W.FS(b, "bodySemi", fontSize, def.key == currentKey and C.text or C.dim, def.label or "")
         local tw = probe:GetStringWidth() or 0
         b.label = probe
-        local w = math.max(84, math.ceil(tw) + 36)
+        local w = math.max(minW, math.ceil(tw) + pad)
         b:SetSize(w, 32)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 8, 0) else b:SetPoint("LEFT", 0, 0) end
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", gap, 0) else b:SetPoint("LEFT", 0, 0) end
         probe:ClearAllPoints()
         probe:SetPoint("CENTER")
         probe:Show()
@@ -127,7 +131,7 @@ local function pillTabs(parent, x, y, defs, currentKey, onPick)
             if def.key ~= currentKey then onPick(def.key) end
         end)
         prev = b
-        total = total + w + 8
+        total = total + w + gap
     end
     holder:SetWidth(math.max(10, total))
     return holder, total
@@ -1013,9 +1017,19 @@ function Lib.RenderBiS(page, width)
 end
 
 -- ============================================================================
--- Loot Codex page (dungeon and raid loot, with search and the plan wishlist)
+-- Loot Codex page: dungeons, raids, reputations, PvP, vendors, world bosses, item sets and wishlist
 -- ============================================================================
-local codex = { cat = "dungeons", key = nil, boss = nil, query = "", missingAt = 0 }
+local codex = { cat = "dungeons", key = nil, sec = nil, query = "", missingAt = 0 }
+local CODEX_TABS = {
+    { key = "dungeons", label = "Dungeons" },
+    { key = "raids", label = "Raids" },
+    { key = "rep", label = "Reputations" },
+    { key = "pvp", label = "PvP" },
+    { key = "vendors", label = "Vendors" },
+    { key = "world", label = "World bosses" },
+    { key = "sets", label = "Item sets" },
+    { key = "wish", label = "Wishlist" },
+}
 
 local function instanceLists(D, cat)
     if cat == "raids" then return D.Raids or {} end
@@ -1070,28 +1084,10 @@ local function percentText(D, odds)
     return tostring(text) .. "%"
 end
 
-local function wishIsSet(id)
-    local P = Plan()
-    if not (P and P.HasItem) then return false end
-    local ok, w = pcall(P.HasItem, id, nil)
-    return ok and w and true or false
-end
-
-local function wishToggle(id)
-    local P = Plan()
-    if P and P.ToggleItem then pcall(P.ToggleItem, id, nil) end
-end
-
-local function wishSet()
-    local P = Plan()
-    local out = {}
-    if P and P.Wanted then
-        local ok, w = pcall(P.Wanted)
-        if ok and type(w) == "table" then
-            for id in pairs(w) do out[id] = true end
-        end
-    end
-    return out
+local function percentAny(D, odds)
+    if type(odds) ~= "number" or odds <= 0 then return "" end
+    if odds > 1 then return ("%g"):format(odds) .. "%" end
+    return percentText(D, odds)
 end
 
 local function codexItemsFor(D, cat, inst, bossIdx)
@@ -1112,76 +1108,311 @@ local function codexItemsFor(D, cat, inst, bossIdx)
     return out
 end
 
-local function renderCodexItemList(parent, x, y, w, h, D, items, emptyText)
+local function codexCdx()
+    local A = rawget(_G, "WildAurasNS")
+    return A and A.Codex
+end
+
+local function wishIsSet(id)
+    local D = DJ()
+    if D and D.Runs and D.Runs.IsWished and D.char then
+        local ok, w = pcall(D.Runs.IsWished, id)
+        if ok then return w and true or false end
+    end
+    local P = Plan()
+    if not (P and P.HasItem) then return false end
+    local ok, w = pcall(P.HasItem, id, nil)
+    return ok and w and true or false
+end
+
+local function wishToggle(id)
+    local D = DJ()
+    if D and D.Runs and D.Runs.ToggleWish and D.char then
+        local ok = pcall(D.Runs.ToggleWish, id)
+        if ok then return end
+    end
+    local P = Plan()
+    if P and P.ToggleItem then pcall(P.ToggleItem, id, nil) end
+end
+
+local function wishSet()
+    local out = {}
+    local D = DJ()
+    if D and D.Runs and D.char then
+        if type(D.char.wishes) == "table" then
+            for id in pairs(D.char.wishes) do out[id] = true end
+        end
+        return out
+    end
+    local P = Plan()
+    if P and P.Wanted then
+        local ok, w = pcall(P.Wanted)
+        if ok and type(w) == "table" then
+            for id in pairs(w) do out[id] = true end
+        end
+    end
+    return out
+end
+
+local STANDING_NAMES = { [4] = "Neutral", [5] = "Friendly", [6] = "Honored", [7] = "Revered", [8] = "Exalted" }
+local function standingText(e)
+    local lvl = type(e) == "table" and e[2] or nil
+    if type(lvl) ~= "number" or lvl <= 0 then return nil end
+    local Cdx = codexCdx()
+    if Cdx and Cdx.StandingLabel then
+        local ok, s = pcall(Cdx.StandingLabel, lvl + 1)
+        if ok and type(s) == "string" and s ~= "" then return s end
+    end
+    return STANDING_NAMES[lvl + 1] or ("Standing " .. lvl)
+end
+
+local function makeDungeonCollections(D, cat)
+    local out = {}
+    for _, inst in ipairs(instanceLists(D, cat)) do
+        local secs = {}
+        for _, row in ipairs(lootRows(inst)) do
+            local items, odds = {}, {}
+            for i, id in ipairs(row.loot or {}) do
+                if type(id) == "number" then
+                    items[#items + 1] = id
+                    odds[id] = rowOdds(row, i)
+                end
+            end
+            if #items > 0 then
+                secs[#secs + 1] = { title = row.n or "Boss", items = items, odds = odds }
+            end
+        end
+        if #secs > 0 then
+            out[#out + 1] = { key = inst.key, name = instTitle(D, inst), meta = instMeta(D, inst), range = inst.range, sections = secs }
+        end
+    end
+    return out
+end
+
+local function dataCategory(Cdx, key)
+    for _, c in ipairs(Cdx and Cdx.Data or {}) do
+        if c.key == key then return c end
+    end
+    return nil
+end
+
+local function listSections(Cdx, list)
+    local secs
+    if Cdx and Cdx.SectionsOf then
+        local ok, s = pcall(Cdx.SectionsOf, list)
+        if ok and type(s) == "table" then secs = s end
+    end
+    if not secs or #secs == 0 then
+        local items = {}
+        for _, e in ipairs(list.items or {}) do
+            local id = type(e) == "table" and e[1] or e
+            if type(id) == "number" then items[#items + 1] = id end
+        end
+        if list.sets then
+            secs = {}
+            for _, set in ipairs(list.sets) do
+                secs[#secs + 1] = { title = set[1], items = set[3] }
+            end
+        else
+            secs = { { items = items, odds = list.odds } }
+        end
+    end
+    return secs
+end
+
+
+local function makeDataCollections(Cdx, catKey)
+    local data = dataCategory(Cdx, catKey)
+    if not data then return {} end
+    local out = {}
+    if catKey == "world" then
+        local secs = {}
+        for _, l in ipairs(data.lists or {}) do
+            local body = listSections(Cdx, l)[1] or {}
+            secs[#secs + 1] = { title = l.name, items = body.items or l.items or {}, odds = body.odds or l.odds, info = body.info, live = body.live }
+        end
+        if #secs > 0 then
+            out[1] = { key = "world", name = "World bosses", meta = #secs .. (#secs == 1 and " boss" or " bosses"), sections = secs }
+        end
+        return out
+    end
+    local me = UnitFactionGroup and UnitFactionGroup("player") or nil
+    for _, l in ipairs(data.lists or {}) do
+        if not l.side or l.side == me then
+            local secs = listSections(Cdx, l)
+            if #secs > 0 then
+                local meta = ""
+                if catKey == "rep" then
+                    local standing
+                    if Cdx and Cdx.StandingOf then
+                        local ok, r = pcall(Cdx.StandingOf, l)
+                        if ok and type(r) == "table" and type(r.level) == "number" then
+                            standing = STANDING_NAMES[r.level]
+                        end
+                    end
+                    meta = "Reputation" .. (standing and ("  ·  " .. standing) or "")
+                elseif catKey == "pvp" then
+                    meta = "Honour rewards"
+                elseif catKey == "vendors" then
+                    meta = "Vendor"
+                elseif catKey == "sets" then
+                    meta = #secs .. (#secs == 1 and " set" or " sets")
+                end
+                out[#out + 1] = { key = l.key, name = l.name or l.key, meta = meta, sections = secs }
+            end
+        end
+    end
+    return out
+end
+
+local function mergedEntry(sec, id)
+    local info = sec.info and sec.info[id]
+    local live = sec.live and sec.live[id]
+    if type(info) == "table" and type(live) == "table" then
+        local e = { info[1] or live[1], info[2] or live[2], info[3] or live[3], info[4], info[5], info[6] }
+        if type(live[4]) == "number" and live[4] > 0 then e[4] = live[4] end
+        if type(live[5]) == "table" and #live[5] > 0 then e[5] = live[5] end
+        if type(live[6]) == "table" and #live[6] > 0 then e[6] = live[6] end
+        return e
+    end
+    return info or live
+end
+
+local function buildRows(D, Cdx, coll, secIdx, q, flat)
+    local rows = {}
+    local total = #coll.sections
+    for si, sec in ipairs(coll.sections) do
+        if not secIdx or secIdx == 0 or secIdx == si then
+            local items = {}
+            for _, id in ipairs(sec.items or {}) do
+                if q then
+                    local nm = itemData(id)
+                    if (nm and tostring(nm):lower():find(q, 1, true)) or tostring(id) == q then items[#items + 1] = id end
+                else
+                    items[#items + 1] = id
+                end
+            end
+            if #items > 0 then
+                if not flat and (not secIdx or secIdx == 0) and total > 1 then
+                    rows[#rows + 1] = { header = true, title = sec.title or "Items", count = #items }
+                end
+                for _, id in ipairs(items) do
+                    rows[#rows + 1] = {
+                        id = id,
+                        odds = sec.odds and sec.odds[id],
+                        data = mergedEntry(sec, id),
+                        where = q and (coll.name .. (sec.title and (" · " .. tostring(sec.title)) or "")) or nil,
+                    }
+                end
+            end
+        end
+    end
+    return rows
+end
+
+local function renderCodexRows(parent, x, y, w, h, D, Cdx, cat, rows, emptyText)
     local panel = card(parent, x, y, w, h, false)
     local innerW = w - 24
     local sc = scrollArea(panel, 8, -8, innerW, h - 16)
-    local rowsH = math.max(1, #items) * ITEM_ROW_H
-    sc.content:SetHeight(math.max(rowsH, h - 16))
-    if #items == 0 then
+    if #rows == 0 then
+        sc.content:SetHeight(h - 16)
         local empty = label(panel, "body", 11.5, C.dim, emptyText or "No items here.")
         empty:SetPoint("TOPLEFT", 18, -18)
         return panel
     end
-    local wanted = wishSet()
+    local cy = 0
     local missing = false
-    for i, e in ipairs(items) do
-        local row = newItemRow(sc.content, innerW, ITEM_ROW_H, 132)
-        row:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW_H)
-        local name, quality, ilvl, req, slot = itemData(e.id)
-        if not name then missing = true end
-        local bits = {}
-        if slot and slot ~= "" then bits[#bits + 1] = slot end
-        if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
-        if req and req > 0 then bits[#bits + 1] = "Req " .. req end
-        if e.boss and e.boss ~= "" then bits[#bits + 1] = e.boss end
-        local pc = percentText(D, e.odds)
-        local starred = wanted[e.id] or wishIsSet(e.id)
-        local mark = starred and "In plan" or "Add"
-        local rcol = starred and C.gold or C.accent
-        local right = pc ~= "" and (pc .. "   " .. mark) or mark
-        paintItemRow(row, e.id, table.concat(bits, " · "), right, nil, rcol)
-        row:SetScript("OnClick", function()
-            wishToggle(e.id)
-            redraw("boss-loot")
-        end)
-    end
-    if missing then
-        codex.missingAt = (codex.missingAt or 0) + 1
-        if codex.missingAt <= 3 then
-            C_Timer.After(1.0, function()
-                if WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-loot" then
-                    WA.Options:ShowPage("boss-loot", WA.Options.scroll and WA.Options.scroll:GetVerticalScroll() or 0)
+    for _, row in ipairs(rows) do
+        if row.header then
+            local hf = CreateFrame("Frame", nil, sc.content)
+            hf:SetPoint("TOPLEFT", 0, -cy)
+            hf:SetSize(innerW, 30)
+            local bar = hf:CreateTexture(nil, "ARTWORK")
+            bar:SetPoint("LEFT", 2, 0)
+            bar:SetSize(3, 14)
+            bar:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 0.9)
+            local title = label(hf, "bodySemi", 11.5, C.text, clip(tostring(row.title or ""), 34))
+            title:SetPoint("LEFT", 12, 0)
+            title:SetPoint("RIGHT", -60, 0)
+            title:SetJustifyH("LEFT")
+            local cnt = label(hf, "body", 10.5, C.dim, tostring(row.count or 0))
+            cnt:SetPoint("RIGHT", -8, 0)
+            local line = hf:CreateTexture(nil, "ARTWORK")
+            line:SetPoint("BOTTOMLEFT", 0, 0)
+            line:SetPoint("BOTTOMRIGHT", 0, 0)
+            line:SetHeight(1)
+            line:SetColorTexture(1, 1, 1, 0.06)
+            cy = cy + 30
+        else
+            local erow = newItemRow(sc.content, innerW, ITEM_ROW_H, 128)
+            erow:SetPoint("TOPLEFT", 0, -cy)
+            local id = row.id
+            local name, quality, ilvl, req, slot = itemData(id)
+            if not name then missing = true end
+            local bits = {}
+            if slot and slot ~= "" then bits[#bits + 1] = slot end
+            if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
+            if req and req > 0 then bits[#bits + 1] = "Req " .. req end
+            if row.where and row.where ~= "" then bits[#bits + 1] = row.where end
+            local e = row.data
+            if type(e) == "table" then
+                local st = standingText(e)
+                if st then bits[#bits + 1] = st end
+                if type(e[3]) == "number" and e[3] > 0 then bits[#bits + 1] = "Rank " .. e[3] end
+            end
+            local meta = table.concat(bits, " · ")
+            if type(e) == "table" and Cdx and Cdx.CostText then
+                local okC, cost = pcall(Cdx.CostText, e)
+                if okC and type(cost) == "string" and cost ~= "" then
+                    meta = meta ~= "" and (meta .. " · " .. cost) or cost
                 end
+            end
+            local pc = percentAny(D, row.odds)
+            local starred = wishIsSet(id)
+            local mark = starred and "Wishlist" or "Add"
+            local rcol = starred and C.gold or C.accent
+            local right = pc ~= "" and (pc .. "   " .. mark) or mark
+            paintItemRow(erow, id, meta, right, nil, rcol)
+            erow:SetScript("OnClick", function()
+                wishToggle(id)
+                redraw("boss-loot")
             end)
+            cy = cy + ITEM_ROW_H
         end
+    end
+    sc.content:SetHeight(math.max(cy, h - 16))
+    if missing and (codex.missingAt or 0) < 3 then
+        codex.missingAt = (codex.missingAt or 0) + 1
+        C_Timer.After(1.0, function()
+            if WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-loot" then
+                WA.Options:ShowPage("boss-loot", WA.Options.scroll and WA.Options.scroll:GetVerticalScroll() or 0)
+            end
+        end)
     end
     return panel
 end
 
-local function codexBossList(parent, x, y, w, h, D, inst, selectedIdx, onPick)
+local function codexRail(parent, x, y, w, h, coll, secIdx, cat, onPick)
     local panel = card(parent, x, y, w, h, false)
     local sc = scrollArea(panel, 6, -6, w - 12, h - 12)
-    local rows = lootRows(inst)
-    local listH = (#rows + 1) * 32
-    sc.content:SetHeight(math.max(listH, h - 12))
-    local totalItems = 0
-    for _, row in ipairs(rows) do totalItems = totalItems + #(row.loot or {}) end
-    local defs = { { idx = 0, n = "All bosses", count = totalItems } }
-    for i, row in ipairs(rows) do
-        defs[#defs + 1] = { idx = i, n = row.n or ("Boss " .. i), count = #(row.loot or {}), lv = row.lv }
+    local rows = coll.sections
+    local total = 0
+    for _, sec in ipairs(rows) do total = total + #(sec.items or {}) end
+    local defs = { { idx = 0, n = cat == "dungeons" and "All bosses" or "All items", count = total } }
+    for i, sec in ipairs(rows) do
+        defs[#defs + 1] = { idx = i, n = sec.title or ("Group " .. i), count = #(sec.items or {}) }
     end
+    sc.content:SetHeight(math.max(#defs * 32, h - 12))
     local prev
     for i, def in ipairs(defs) do
         local b = CreateFrame("Button", nil, sc.content)
         b:SetSize(w - 20, 30)
         if prev then b:SetPoint("TOPLEFT", 0, -(i - 1) * 32) else b:SetPoint("TOPLEFT", 0, 0) end
         prev = b
-        local active = (selectedIdx or 0) == def.idx
+        local active = (secIdx or 0) == def.idx
         local bg = b:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], active and 0.18 or (i % 2 == 0 and 0.03 or 0))
-        b.bg = bg
         if active then
             local bar2 = b:CreateTexture(nil, "ARTWORK")
             bar2:SetPoint("TOPLEFT", 4, 6)
@@ -1189,7 +1420,7 @@ local function codexBossList(parent, x, y, w, h, D, inst, selectedIdx, onPick)
             bar2:SetWidth(2)
             bar2:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.95)
         end
-        local name = label(b, "bodySemi", 11.5, active and C.text or C.dim, clip(def.n, 20))
+        local name = label(b, "bodySemi", 11.5, active and C.text or C.dim, clip(def.n, 22))
         name:SetPoint("LEFT", 12, 0)
         name:SetPoint("RIGHT", -34, 0)
         name:SetJustifyH("LEFT")
@@ -1198,7 +1429,8 @@ local function codexBossList(parent, x, y, w, h, D, inst, selectedIdx, onPick)
         b:SetScript("OnEnter", function() if not active then bg:SetColorTexture(1, 1, 1, 0.06) end end)
         b:SetScript("OnLeave", function() if not active then bg:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], i % 2 == 0 and 0.03 or 0) end end)
         b:SetScript("OnClick", function()
-            codex.boss = def.idx ~= 0 and def.idx or nil
+            codex.sec = def.idx ~= 0 and def.idx or nil
+            codex.missingAt = 0
             onPick()
         end)
     end
@@ -1213,21 +1445,35 @@ function Lib.RenderCodex(page, width)
         note:SetPoint("TOPLEFT", 4, -4)
         return 40
     end
-    local y = 0
-    local tabsRow, tabsW = pillTabs(page, 0, 0, {
-        { key = "dungeons", label = "Dungeons" },
-        { key = "raids", label = "Raids" },
-        { key = "wishlist", label = "My plan wishlist" },
-    }, codex.cat, function(key)
+    local Cdx = codexCdx()
+    local cat = codex.cat
+    local validCat = false
+    for _, t in ipairs(CODEX_TABS) do
+        if t.key == cat then validCat = true end
+    end
+    if not validCat then cat = "dungeons" codex.cat = cat end
+    pillTabs(page, 0, 0, CODEX_TABS, cat, function(key)
+        if key == codex.cat then return end
         codex.cat = key
         codex.key = nil
-        codex.boss = nil
+        codex.sec = nil
         codex.query = ""
         codex.missingAt = 0
         redraw("boss-loot")
-    end)
-    local search = W.EditBox(page, {
-        width = 220, height = 30, text = codex.query, hint = "Search items (Enter)",
+    end, true)
+    local y = 42
+    local isWish = cat == "wish"
+    local colls = {}
+    if not isWish then
+        if cat == "dungeons" or cat == "raids" then
+            colls = makeDungeonCollections(D, cat)
+        else
+            colls = makeDataCollections(Cdx, cat)
+        end
+    end
+    local bar = card(page, 0, -y, width, 48, true)
+    local search = W.EditBox(bar, {
+        width = 196, height = 30, text = codex.query, hint = "Search items (Enter)",
         onEnter = function(text)
             codex.query = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
             codex.missingAt = 0
@@ -1237,106 +1483,129 @@ function Lib.RenderCodex(page, width)
             if codex.query ~= "" then codex.query = "" redraw("boss-loot") end
         end,
     })
-    search:SetPoint("TOPRIGHT", 0, 0)
-    y = 42
-
-    local P = Plan()
-    if codex.cat == "wishlist" then
-        local wanted = wishSet()
-        local items = {}
-        for id in pairs(wanted) do items[#items + 1] = { id = id, boss = "" } end
-        table.sort(items, function(a, b)
-            local na, nb = itemData(a.id), itemData(b.id)
-            return tostring(na or a.id) < tostring(nb or b.id)
-        end)
-        local bar = card(page, 0, -y, width, 46, true)
-        local txt = label(bar, "body", 11.5, C.dim, #items == 0 and "Your plan wishlist is empty. Click an item in the Dungeons or Raids tab to add it." or ("Items in your current plan: " .. #items .. ". Click an item to take it out of the plan."))
-        txt:SetPoint("LEFT", 16, 0)
-        y = y + 46 + 10
-        renderCodexItemList(page, 0, -y, width, 400, D, items, "No wishlist items yet.")
-        return y + 400 + 12
+    search:SetPoint("TOPRIGHT", -12, -9)
+    local coll
+    if isWish then
+        local n = 0
+        for _ in pairs(wishSet()) do n = n + 1 end
+        local hint = label(bar, "body", 11.5, C.dim, n == 0 and "Your wishlist is empty. Click Add on any loot row to add an item." or ("Items on your wishlist: " .. n .. ". Click an item to remove it."))
+        hint:SetPoint("LEFT", 16, 0)
+        hint:SetPoint("RIGHT", search, "LEFT", -10, 0)
+        hint:SetJustifyH("LEFT")
+    else
+        for _, c in ipairs(colls) do
+            if c.key == codex.key then coll = c break end
+        end
+        if not coll then
+            if cat == "dungeons" then
+                local lvl = UnitLevel and tonumber(UnitLevel("player")) or 1
+                for _, c in ipairs(colls) do
+                    if c.range and lvl >= c.range[1] and lvl <= c.range[2] then coll = c break end
+                end
+            end
+            coll = coll or colls[1]
+            if coll then
+                codex.key = coll.key
+                codex.sec = cat == "sets" and 1 or nil
+            end
+        end
+        if coll then
+            local itemsMenu = {}
+            for _, c in ipairs(colls) do
+                itemsMenu[#itemsMenu + 1] = {
+                    text = clip(c.name, 30),
+                    on = c.key == coll.key,
+                    tag = c.range and (tostring(c.range[1]) .. "-" .. tostring(c.range[2])) or (c.meta ~= "" and clip(c.meta, 18) or nil),
+                    onClick = function()
+                        codex.key = c.key
+                        codex.sec = cat == "sets" and 1 or nil
+                        codex.missingAt = 0
+                        redraw("boss-loot")
+                    end,
+                }
+            end
+            local pickBtn = dropdownBtn(bar, 14, -9, 280, clip(coll.name, 30), itemsMenu, 330)
+            local meta = label(bar, "body", 11, C.dim, coll.meta or "")
+            meta:SetPoint("LEFT", pickBtn, "RIGHT", 12, 0)
+            meta:SetPoint("RIGHT", search, "LEFT", -10, 0)
+            meta:SetJustifyH("LEFT")
+        end
     end
-
-    local cat = codex.cat
-    local lists = instanceLists(D, cat)
-    local inst = findInstance(D, cat, codex.key)
-    if not inst then
-        inst = lists[1]
-        codex.key = inst and inst.key or nil
-        codex.boss = nil
-    end
-    local bar = card(page, 0, -y, width, 48, true)
-    local itemsDropdown = {}
-    for _, d in ipairs(lists) do
-        itemsDropdown[#itemsDropdown + 1] = {
-            text = instTitle(D, d),
-            on = inst and d.key == inst.key,
-            tag = d.range and (tostring(d.range[1]) .. "-" .. tostring(d.range[2])) or nil,
-            onClick = function()
-                codex.key = d.key
-                codex.boss = nil
-                codex.missingAt = 0
-                redraw("boss-loot")
-            end,
-        }
-    end
-    local instBtn = dropdownBtn(bar, 14, -9, 280, inst and instTitle(D, inst) or "Choose instance", itemsDropdown, 280)
-    local meta = label(bar, "body", 11.5, C.dim, inst and instMeta(D, inst) or "")
-    meta:SetPoint("LEFT", instBtn, "RIGHT", 14, 0)
-    local note = label(bar, "body", 10.5, C.dim, "Click an item to add or remove it from your plan.")
-    note:SetPoint("RIGHT", -14, 0)
     y = y + 48 + 10
 
-    if not inst then
-        local empty = card(page, 0, -y, width, 60, true)
-        local t = label(empty, "body", 11.5, C.dim, "No instances in this category.")
-        t:SetPoint("LEFT", 16, 0)
-        return y + 60 + 12
-    end
-
     if codex.query ~= "" then
-        -- search all items in this category
         local q = codex.query:lower()
-        local hits = {}
-        for _, d in ipairs(lists) do
-            local rows = lootRows(d)
-            for ri, row in ipairs(rows) do
-                for i, id in ipairs(row.loot or {}) do
-                    if type(id) == "number" then
-                        local name = itemData(id)
-                        if (name and name:lower():find(q, 1, true)) or tostring(id) == q then
-                            hits[#hits + 1] = { id = id, boss = instTitle(D, d) .. (row.n and (" · " .. row.n) or ""), odds = rowOdds(row, i) }
-                        end
-                    end
+        local all = {}
+        if isWish then
+            local wanted = wishSet()
+            local ids = {}
+            for id in pairs(wanted) do
+                local nm = itemData(id)
+                if (nm and tostring(nm):lower():find(q, 1, true)) or tostring(id) == q then ids[#ids + 1] = id end
+            end
+            table.sort(ids, function(a, b)
+                local na, nb = itemData(a), itemData(b)
+                return tostring(na or a) < tostring(nb or b)
+            end)
+            for _, id in ipairs(ids) do all[#all + 1] = { id = id } end
+        else
+            for _, c in ipairs(colls) do
+                for _, r in ipairs(buildRows(D, Cdx, c, nil, q, true)) do
+                    all[#all + 1] = r
                 end
             end
         end
-        local cap = 120
-        local shown = hits
-        if #shown > cap then
-            local trimmed = {}
-            for i = 1, cap do trimmed[i] = shown[i] end
-            shown = trimmed
+        local cap = 150
+        local shown = all
+        if #all > cap then
+            shown = {}
+            for i = 1, cap do shown[i] = all[i] end
         end
         local bar2 = card(page, 0, -y, width, 42, true)
-        local t = label(bar2, "body", 11.5, C.dim, ('Search "%s": %d item%s found%s'):format(codex.query, #hits, #hits == 1 and "" or "s", #hits > cap and (" (first " .. cap .. " shown)") or ""))
+        local t = label(bar2, "body", 11.5, C.dim, ('Search "%s": %d item%s found%s'):format(codex.query, #all, #all == 1 and "" or "s", #all > cap and (" (first " .. cap .. " shown)") or ""))
         t:SetPoint("LEFT", 16, 0)
+        t:SetPoint("RIGHT", -118, 0)
+        t:SetJustifyH("LEFT")
         local clear = W.Button(bar2, "Clear search", { height = 26, width = 100, onClick = function()
             codex.query = ""
             redraw("boss-loot")
         end })
         clear:SetPoint("RIGHT", -12, 0)
         y = y + 42 + 10
-        renderCodexItemList(page, 0, -y, width, 400, D, shown, "No item names match your search.")
-        return y + 400 + 12
+        renderCodexRows(page, 0, -y, width, 398, D, Cdx, cat, shown, "No item names match your search.")
+        return y + 398 + 12
     end
 
+    if isWish then
+        local wanted = wishSet()
+        local ids = {}
+        for id in pairs(wanted) do ids[#ids + 1] = id end
+        table.sort(ids, function(a, b)
+            local na, nb = itemData(a), itemData(b)
+            return tostring(na or a) < tostring(nb or b)
+        end)
+        local rows = {}
+        for _, id in ipairs(ids) do rows[#rows + 1] = { id = id } end
+        renderCodexRows(page, 0, -y, width, 398, D, Cdx, cat, rows, "No wishlist items yet.")
+        return y + 398 + 12
+    end
+
+    if not coll then
+        local empty = card(page, 0, -y, width, 60, true)
+        local t = label(empty, "body", 11.5, C.dim, "No lists in this category yet.")
+        t:SetPoint("LEFT", 16, 0)
+        return y + 60 + 12
+    end
+    local secIdx = codex.sec
+    if secIdx and not coll.sections[secIdx] then secIdx = nil codex.sec = nil end
+    if cat == "sets" and not secIdx and #coll.sections > 0 then secIdx = 1 codex.sec = 1 end
     local leftW = 196
     local rightW = width - leftW - 10
-    local listH = 410
-    codexBossList(page, 0, -y, leftW, listH, D, inst, codex.boss, function() redraw("boss-loot") end)
-    local items = codexItemsFor(D, cat, inst, codex.boss)
-    renderCodexItemList(page, leftW + 10, -y, rightW, listH, D, items, "No items for this boss yet.")
+    local listH = 398
+    codexRail(page, 0, -y, leftW, listH, coll, secIdx, cat, function() redraw("boss-loot") end)
+    local rows = buildRows(D, Cdx, coll, secIdx, nil)
+    local emptyText = (cat == "dungeons" or cat == "raids") and "No items for this boss yet." or "No items here yet."
+    renderCodexRows(page, leftW + 10, -y, rightW, listH, D, Cdx, cat, rows, emptyText)
     return y + listH + 12
 end
 

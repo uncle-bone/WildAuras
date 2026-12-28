@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.4 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.4/WildAuras-2.1.4.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.4))
+> **[Download WildAuras 2.1.5 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.5/WildAuras-2.1.5.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.5))
 
-**Latest stable release: 2.1.4 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.5 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.4](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.4/WildAuras-2.1.4.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.4)
+- [WildAuras 2.1.5](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.5/WildAuras-2.1.5.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.5)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,18 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.5
+
+- **Full Loot Codex:** the WildAuras Codex page now has all eight tabs: Dungeons, Raids, Reputations, PvP, Vendors, World bosses, Item sets and Wishlist. The tabs are compact so all eight fit on one row of the WildAuras window.
+- **Reputations:** each faction is in the dropdown; the side column lists its standing tiers (Friendly, Honored, Revered, Exalted) and the item rows show the standing needed, rank, cost in gold or currency, and the Wishlist button.
+- **PvP:** the Honour rewards list for your side, grouped by reward tier, with rank or cost and the Wishlist button.
+- **Vendors:** vendor lists for your side, with price, requirement and the Wishlist button.
+- **World bosses:** Azuregos, Lord Kazzak, Ysondre, Lethon, Emeriss and Taerar in the side column, grouped items and drop chance for each item.
+- **Item sets:** Dungeon sets, Raid tier sets, PvP sets and Other sets in the dropdown; the side column lists the sets and the right side shows the pieces of the chosen set.
+- **Wishlist:** the Wishlist tab shows the items you added. Click Add on any loot row to add an item, and click the item in the Wishlist tab to remove it. The wishlist is saved per character.
+- **Grouped item rows:** the boss or tier group name now shows as a header row above its items when All bosses or All items is selected.
+- **Search:** the search box is in the picker row. It searches every item in the current tab across all lists and shows the list and group for each hit.
 
 ## What's new in 2.1.4
 

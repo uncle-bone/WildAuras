@@ -3808,7 +3808,7 @@ end
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
     { key = "boss-journal", label = "Journal", title = "WildAuras Journal", subtitle = "Every dungeon and raid: bosses, abilities, drops and quests.", icon = WA.Icons.sliders, render = function(page, width) return WA.Library and WA.Library.RenderJournal(page, width) or 60 end },
-    { key = "boss-loot", label = "Loot Codex", title = "WildAuras Codex", subtitle = "Dungeon and raid loot, searchable, with your plan wishlist.", icon = WA.Icons.info, render = function(page, width) return WA.Library and WA.Library.RenderCodex(page, width) or 60 end },
+    { key = "boss-loot", label = "Loot Codex", title = "WildAuras Codex", subtitle = "Dungeons, raids, reputations, PvP, vendors, world bosses, item sets and wishlist, all searchable.", icon = WA.Icons.info, render = function(page, width) return WA.Library and WA.Library.RenderCodex(page, width) or 60 end },
     { key = "boss-bis", label = "BiS Manager", title = "WildAuras BiS Manager", subtitle = "Gear plans for your character and leveling lists for every class and spec.", icon = WA.Icons.check, render = function(page, width) return WA.Library and WA.Library.RenderBiS(page, width) or 60 end },
 }
 
