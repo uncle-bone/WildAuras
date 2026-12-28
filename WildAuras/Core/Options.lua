@@ -1021,6 +1021,20 @@ function Options:SetHeader(title, subtitle, chipText, chipColor)
     end
 end
 
+-- Full-area pages (the BiS Manager, Codex and Dungeon Journal) fill the content area
+-- inside this one WildAuras window instead of opening a separate window.
+function Options:EnsureEmbed()
+    if self.embed then return self.embed end
+    if not self.frame then return nil end
+    local e = CreateFrame("Frame", nil, self.frame)
+    e:SetPoint("TOPLEFT", SIDEBAR_W + 22, -HEADER_H - 6)
+    e:SetPoint("BOTTOMRIGHT", -44, 18)
+    e:Hide()
+    self.embed = e
+    self.embedHosts = {}
+    return e
+end
+
 function Options:ShowPage(key, keepScrollY)
     if not self.frame then return end
     local entries = WA.Host:GetNavEntries()
@@ -1045,6 +1059,32 @@ function Options:ShowPage(key, keepScrollY)
 
     self:HideSearchResults()
     HideChildren(self.content)
+    self:EnsureEmbed()
+    local fullDef, fullMod = WA.Host:FindPage(key)
+    if fullDef and fullDef.build and not fullDef.render then
+        self:SetHeader(fullDef.title or fullDef.label, fullDef.subtitle or "", fullMod and fullMod.title and fullMod.title:upper() or nil, C.accent)
+        self.scroll:Hide()
+        self.embed:Show()
+        local host = self.embedHosts[key]
+        if not host then
+            host = CreateFrame("Frame", nil, self.embed)
+            if fullDef.lift then
+                host:SetPoint("TOPLEFT", self.embed, "TOPLEFT", 0, fullDef.lift)
+                host:SetPoint("BOTTOMRIGHT", self.embed, "BOTTOMRIGHT", 0, 0)
+            else
+                host:SetAllPoints(self.embed)
+            end
+            self.embedHosts[key] = host
+            local ok, err = pcall(fullDef.build, host)
+            if not ok then WA:Print("Could not open " .. tostring(fullDef.title or fullDef.label) .. ": " .. tostring(err)) end
+        end
+        for k, h in pairs(self.embedHosts) do h:SetShown(k == key) end
+        self.pageFrame = host
+        self:UpdateScrollbar()
+        return
+    end
+    if self.embed then self.embed:Hide() end
+    self.scroll:Show()
     local page = CreateFrame("Frame", nil, self.content)
     page:SetPoint("TOPLEFT", 0, 0)
     page:SetSize(CONTENT_W, 10)

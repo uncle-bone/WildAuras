@@ -71,19 +71,29 @@ local function CopyInv(list)
     return next(set) and set or nil
 end
 
+local ARMOR_STEP = { HUNTER = { 40, "Mail" }, SHAMAN = { 40, "Mail" }, WARRIOR = { 40, "Plate" }, PALADIN = { 40, "Plate" } }
+
+local function ReadTableItem(a)
+    return {
+        name = U.Str(a.itemName or a.name),
+        quality = tonumber(a.quality),
+        itemLevel = tonumber(a.itemLevel),
+        requiredLevel = tonumber(a.requiredLevel or a.minLevel or a.reqLevel),
+        itemType = U.Str(a.itemType),
+        itemSubType = U.Str(a.itemSubType or a.subType),
+        equipLoc = U.Str(a.itemEquipLoc or a.equipLoc),
+    }
+end
+
 local function ReadClientItem(id)
     local info = { id = id }
     if C_Item and C_Item.GetItemInfo then
         local ok, a, b, c, d, e, f, g, h, i = pcall(C_Item.GetItemInfo, id)
         if ok then
             if type(a) == "table" then
-                info.name = U.Str(a.itemName or a.name)
-                info.quality = tonumber(a.quality)
-                info.itemLevel = tonumber(a.itemLevel)
-                info.requiredLevel = tonumber(a.requiredLevel)
-                info.itemType = U.Str(a.itemType)
-                info.itemSubType = U.Str(a.itemSubType)
-                info.equipLoc = U.Str(a.itemEquipLoc or a.equipLoc)
+                local t = ReadTableItem(a)
+                info.name, info.quality, info.itemLevel = t.name, t.quality, t.itemLevel
+                info.requiredLevel, info.itemType, info.itemSubType, info.equipLoc = t.requiredLevel, t.itemType, t.itemSubType, t.equipLoc
             else
                 info.name = U.Str(a)
                 info.quality = tonumber(c)
@@ -95,17 +105,18 @@ local function ReadClientItem(id)
             end
         end
     end
-    if (not info.name or info.itemLevel == nil or info.equipLoc == nil) and GetItemInfo then
+    if (not info.name or info.itemLevel == nil or info.equipLoc == nil or info.requiredLevel == nil) and GetItemInfo then
         local ok, a, b, c, d, e, f, g, h, i = pcall(GetItemInfo, id)
         if ok then
             if type(a) == "table" then
-                info.name = info.name or U.Str(a.itemName or a.name)
-                info.quality = info.quality or tonumber(a.quality)
-                info.itemLevel = info.itemLevel or tonumber(a.itemLevel)
-                info.requiredLevel = info.requiredLevel or tonumber(a.requiredLevel)
-                info.itemType = info.itemType or U.Str(a.itemType)
-                info.itemSubType = info.itemSubType or U.Str(a.itemSubType)
-                info.equipLoc = info.equipLoc or U.Str(a.itemEquipLoc or a.equipLoc)
+                local t = ReadTableItem(a)
+                info.name = info.name or t.name
+                info.quality = info.quality or t.quality
+                info.itemLevel = info.itemLevel or t.itemLevel
+                info.requiredLevel = info.requiredLevel or t.requiredLevel
+                info.itemType = info.itemType or t.itemType
+                info.itemSubType = info.itemSubType or t.itemSubType
+                info.equipLoc = info.equipLoc or t.equipLoc
             else
                 info.name = info.name or U.Str(a)
                 info.quality = info.quality or tonumber(c)
@@ -441,13 +452,15 @@ function Cat.ArmorForClass(classToken)
     return classToken and ARMOR_MAX[classToken] or nil
 end
 
-function Cat.Allowed(id, classToken)
+function Cat.Allowed(id, classToken, level)
     id = tonumber(id)
     if not id then return false end
     classToken = classToken or Cat.PlayerClass()
     local info = Cat.Info(id)
     if classToken and ARMOR_MAX[classToken] and info and info.itemSubType then
         local subRank, maxRank = ARMOR_RANK[info.itemSubType], ARMOR_RANK[ARMOR_MAX[classToken]]
+        local step = ARMOR_STEP[classToken]
+        if maxRank and step and (level or Cat.Level()) < step[1] then maxRank = maxRank - 1 end
         if subRank and maxRank and subRank > maxRank then return false end
     end
     local stats = WA.ItemStats and WA.ItemStats[id]
@@ -518,7 +531,7 @@ function Cat.Upgrade(id)
     local level = Cat.Level()
     if info.requiredLevel and info.requiredLevel > level then return nil end
     local classToken = Cat.PlayerClass()
-    if not Cat.Allowed(id, classToken) then return nil end
+    if not Cat.Allowed(id, classToken, level) then return nil end
     local slots = Cat.Slots(id)
     if not slots then return nil end
     local worn = Cat.Worn()
@@ -547,7 +560,7 @@ function Cat.LevelCandidates(invSlot, classToken, level)
             if info and info.loaded and info.name then
                 local ilvl = tonumber(info.itemLevel)
                 local req = tonumber(info.requiredLevel)
-                if ilvl and ilvl > 0 and (req == nil or req <= level) and Cat.Allowed(id, classToken) then
+                if ilvl and ilvl > 0 and req ~= nil and req <= level and Cat.Allowed(id, classToken, level) then
                     local slots = Cat.Slots(id)
                     if slots then
                         local quality = tonumber(info.quality) or tonumber(e.quality) or 1
@@ -585,7 +598,9 @@ function Cat.LevelingPicks(classToken, level, pinned)
             local pick
             if pinnedID then
                 local info = Cat.Info(pinnedID)
-                if info and info.name and Cat.FitsSlot(pinnedID, slot) then
+                local preq = info and tonumber(info.requiredLevel)
+                if info and info.loaded and info.name and Cat.FitsSlot(pinnedID, slot)
+                    and (preq == nil or preq <= level) and Cat.Allowed(pinnedID, classToken, level) then
                     pick = { id = pinnedID, ilvl = tonumber(info.itemLevel) or 0, quality = tonumber(info.quality) or 4,
                         req = tonumber(info.requiredLevel), info = info }
                 end

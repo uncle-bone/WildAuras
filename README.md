@@ -1,10 +1,10 @@
 # WildAuras
 
-> **[Download WildAuras 1.4.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.4.0/WildAuras-1.4.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.4.0))
+> **[Download WildAuras 2.1.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.0/WildAuras-2.1.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.0))
 
-**Latest stable release: 1.4.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
-WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, Boss & Dungeon Info with a full Boss Journal, Loot Browser, Loot Finder and a BiS Manager for level 60 and leveling, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
+WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
 ## Features
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 1.4.0](https://github.com/uncle-bone/WildAuras/releases/download/v1.4.0/WildAuras-1.4.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.4.0)
+- [WildAuras 2.1.0](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.0/WildAuras-2.1.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -49,7 +49,7 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 | `/wa maxlevel on` / `off` | show the level 60 preview slots |
 | `/wa vertical <bar> on` / `off` | turn a bar vertical |
 | `/wa gear` / `on` / `off` / `gathering` / `auto on` / `auto off` / `equip <set name>` | open, toggle or control Gear & Trinkets |
-| `/wa bis` / `open` / `loot` / `leveling` / `endgame` | show BiS progress, open the BiS Manager page, open the Loot Browser with the Wishlist filter, or switch to the Leveling or Level 60 BiS stage |
+| `/wa bis` / `open` / `loot` / `leveling` / `endgame` | open the BiS Manager page (with the Leveling tab for per-level lists), or the Codex loot page for `loot` |
 | `/wa raid on` / `off` / `test` / `timers` / `alerts` / `prewarns` / `sounds` | turn raid packs, timers, alerts, prewarns or sounds on or off |
 | `/wa raid set <1-4>` | select the raid audio set |
 | `/wa pull <sec>`, `/rpull`, `/pull <sec>` | start a pull timer |
@@ -70,6 +70,17 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.0
+
+- **One WildAuras window:** the BiS Manager, the Codex loot browser and the Dungeon Journal are built into the WildAuras window. No second window opens. `/wa`, `/wa bis` and the minimap button all open this same window, and the pages sit in the sidebar next to Boss Info under **Journal & Gear**.
+- **BiS Manager:** a themed planner with Plan, Leveling and Settings tabs; class and spec menus for all 9 classes; plan tabs (new, copy, rename, delete), Templates, Import and Export, stat weights, hit cap, enemy type and phase 1 to 5; a character model with spec pills; slot cards in two side columns plus weapons below, with Equipped, Stored and missing status; item drawer with ranked picks, upgrades, enchants, sources and stat changes; tooltips and drop alerts.
+- **Leveling BiS tab:** pick any class, any spec and any level from 1 to 60. For each slot it ranks the best items you can use at that level and shows the top picks with item level, required level and source, plus Equipped and Stored marks. **Create plan** makes a new plan from the top picks for that class, spec and level.
+- **Leveling rules fixed:** required level is now always checked, so high-level gear no longer shows at low level. Armor proficiency is checked by level: Hunters and Shamans wear Leather below level 40, and Warriors and Paladins wear Mail below level 40. Items with an unknown required level stay out until their data loads.
+- **Codex (loot browser):** tabs for Dungeons, Raids, Reputations, PvP, Vendors, World bosses, Item sets and Wishlist, with icon tabs and search; instance banner with level range and zone; boss sidebar with portraits and item counts (including All bosses); two-column item cards with icon, name, slot, armor, level, New tag and drop chance; view modes and Wishlist filter.
+- **Dungeon Journal:** dungeon and raid pages with banner and crest, level range, boss count, Overview, Map, Quests, Party, Routes, Leaderboard and Wishlist tabs; boss sidebar with level badges and item counts; boss card with portrait, abilities list and items with drop-chance bars and percentage.
+- **Notes:** the new pages come from the bundled WildAuras UI layer under the MIT licence (see `WildAuras/UI/THIRD_PARTY_NOTICES.txt`). The old plain BiS Wishlist, Loot Finder, Loot Browser and Boss Journal pages are retired, and their old tooltip and alert hooks are off so nothing fires twice.
+- Checks: Lua 5.1 syntax check, reference check, banned-name scan, and a stub test of the Leveling tab (level 6 Hunter: no Mail, no high-level gear, dual-wield and two-hand rules, plan creation) passed. Live in-game behavior was not tested.
 
 ## What's new in 1.4.0
 

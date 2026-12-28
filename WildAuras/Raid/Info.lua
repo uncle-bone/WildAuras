@@ -9,7 +9,7 @@ local R = WA.Runtime
 local info = {
     id = "bossinfo",
     secondary = true,
-    title = "Boss & Dungeon Info",
+    title = "Journal & Gear",
     enabled = false,
 }
 WA.BossInfo = info
@@ -1223,7 +1223,8 @@ local function RenderSettings(page, width)
     local journalCard = Card(page, y, 64, M.card, width)
     local journalBtn = W.Button(journalCard, "Open Boss Journal", { primary = true, height = 34, width = 176, icon = WA.Icons.sliders, onClick = function()
         info.journal = nil
-        if WA.Options then WA.Options:ShowPage("boss-journal") end
+        if WA:OpenUI("dungeonjournal") then return end
+        if WA.Options then WA.Options:ShowPage("boss-info") end
     end })
     journalBtn:SetPoint("TOPLEFT", 18, -15)
     local journalNote = W.FS(journalCard, "body", 12, C.dim, "Browse every raid and dungeon: boss notes, tips, tracked abilities, drops and quests.")
@@ -1539,7 +1540,8 @@ local function JournalHome()
 end
 
 local function JournalRefresh()
-    if WA.Options then WA.Options:ShowPage("boss-journal") end
+    if WA:OpenUI("dungeonjournal") then return end
+    if WA.Options then WA.Options:ShowPage("boss-info") end
 end
 
 local function JournalOpen(packKey, tab, extra)
@@ -1563,7 +1565,8 @@ local function LootBrowserState()
 end
 
 local function LootBrowserRefresh()
-    if WA.Options then WA.Options:ShowPage("boss-loot") end
+    if WA:OpenUI("codex") then return end
+    if WA.Options then WA.Options:ShowPage("boss-info") end
 end
 
 local function JournalPackCounts(j)
@@ -1892,7 +1895,8 @@ local function RenderJournalHome(page, width)
     filterButton("My level", home.filter == "level", 82, function() home.filter = "level" end)
     local lootBtn = W.Button(searchCard, "Loot browser", { height = 28, width = 142, fontSize = 11.5, onClick = function()
         commitDraft()
-        WA.Options:ShowPage("boss-loot")
+        if WA:OpenUI("codex") then return end
+        if WA.Options then WA.Options:ShowPage("boss-info") end
     end })
     lootBtn:SetPoint("TOPLEFT", width - 18 - 142, -52)
     y = y + 94 + 14
@@ -3785,12 +3789,27 @@ local function RenderLootFinder(page, width)
     return y
 end
 
+-- The BiS Manager, Codex and Dungeon Journal come from the WildAuras UI layer and are built
+-- inside this window, so everything stays in one WildAuras window.
+local function EmbedNewModule(kind)
+    return function(host)
+        local A = _G.WildAurasNS
+        if kind == "journal" then
+            if A and A.EmbedDungeonJournal then return A.EmbedDungeonJournal(host, 0) end
+        elseif kind == "codex" then
+            if A and A.CreateCodexPage then return A.CreateCodexPage(host) end
+        elseif kind == "bis" then
+            if A and A.CreateGearPage then return A.CreateGearPage(host) end
+        end
+        error("the WildAuras UI layer is not loaded")
+    end
+end
+
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
-    { key = "boss-journal", label = "Boss Journal", title = "Boss Journal", subtitle = "Journal tips and abilities for every boss.", icon = WA.Icons.sliders, render = RenderJournal },
-    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop, filter your wishlist and upgrades, and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
-    { key = "boss-finder", label = "Loot Finder", title = "Loot Finder", subtitle = "Find loot by slot, armor type or stats, or show only wishlist picks and upgrades.", icon = WA.Icons.info, render = RenderLootFinder },
-    { key = "boss-bis", label = "BiS Manager", title = "BiS Manager", subtitle = "Plan level 60 and leveling BiS per slot, track owned and missing gear, tooltips and drop alerts.", icon = WA.Icons.check, render = function(page, width) if WA.BiS then return WA.BiS:RenderPage(page, width) end return 2 end },
+    { key = "boss-journal", label = "Dungeon Journal", title = "Dungeon Journal", subtitle = "Every dungeon and raid: bosses, abilities, drops, quests and routes.", icon = WA.Icons.sliders, build = EmbedNewModule("journal") },
+    { key = "boss-loot", label = "Codex", title = "Codex", subtitle = "Loot browser: every drop, vendor, reputation and PvP reward, with search and filters.", icon = WA.Icons.info, lift = 54, build = EmbedNewModule("codex") },
+    { key = "boss-bis", label = "BiS Manager", title = "BiS Manager", subtitle = "Plan level 60 and leveling BiS for every class and spec, with tooltips and drop alerts.", icon = WA.Icons.check, lift = 54, build = EmbedNewModule("bis") },
 }
 
 WA.Host:RegisterModule(info)
