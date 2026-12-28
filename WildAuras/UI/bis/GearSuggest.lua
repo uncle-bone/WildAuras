@@ -751,12 +751,26 @@ end
 -- Keep up to four complete sets of slot rankings. Changing the target
 -- level repeatedly should not retain every list until the next gear event.
 local ranked, rankKeys, stale = {}, {}, false
+local staleGroups = {}
 local RANK_LIMIT = 4 * #Gear.GROUPS
+local function forgetGroup(key)
+    local prefix = key .. "|"
+    for k in pairs(ranked) do
+        if type(k) == "string" and k:sub(1, #prefix) == prefix then ranked[k] = nil end
+    end
+    for i = #rankKeys, 1, -1 do
+        if type(rankKeys[i]) == "string" and rankKeys[i]:sub(1, #prefix) == prefix then table.remove(rankKeys, i) end
+    end
+end
 function Advisor.ForgetRanked() stale = true end
 
 function Advisor.Contenders(group, opts)
     opts = opts or {}
-    if stale then wipe(ranked); wipe(rankKeys); stale = false end
+    if stale then wipe(ranked); wipe(rankKeys); wipe(staleGroups); stale = false end
+    if staleGroups[group.key] then
+        staleGroups[group.key] = nil
+        forgetGroup(group.key)
+    end
     local c, level = opts.class or class(), opts.level or FDJ.Level()
     local reach = opts.reach or 0
     local weights = opts.weights or Gear.Measure.StatValues(c, opts.spec)
@@ -778,27 +792,36 @@ end
 function Advisor.RankSlot(group, c, level, reach, weights, any)
     local opts = { any = any }
     local list, ahead, waiting = {}, {}, 0
+    local blockedFrontier
     for _, itemID in ipairs(Advisor.Pool(group, c, level)) do
-        local ready = want(itemID)
-        if ready then
-            local score, ilvl, req = Advisor.Rate(itemID, weights, c, level, group.key)
-            if score then
-                local e = { id = itemID, score = score, ilvl = ilvl, req = req }
-                if opts.any or req <= level + reach then
-                    list[#list + 1] = e
-                else
-                    ahead[#ahead + 1] = e
+        -- Leave out items whose source or quest needs a higher level before asking the game
+        -- for their item data, so a low-level list stays small and loads at once.
+        local floor = (not any) and reachable(itemID, nil) or 0
+        if floor > level + reach then
+            if not blockedFrontier or floor < blockedFrontier then blockedFrontier = floor end
+        else
+            local ready = want(itemID)
+            if ready then
+                local score, ilvl, at = Advisor.Rate(itemID, weights, c, level, group.key)
+                if score then
+                    local need = at or 0
+                    local e = { id = itemID, score = score, ilvl = ilvl, req = need }
+                    if opts.any or need <= level + reach then
+                        list[#list + 1] = e
+                    else
+                        ahead[#ahead + 1] = e
+                    end
                 end
+            elseif ready == false then
+                waiting = waiting + 1
             end
-        elseif ready == false then
-            waiting = waiting + 1
         end
     end
     table.sort(list, function(a, b)
         if a.score ~= b.score then return a.score > b.score end
         return a.id < b.id
     end)
-    local nextLevel
+    local nextLevel = blockedFrontier
     if #list == 0 and not opts.any then
         for _, e in ipairs(ahead) do
             if not nextLevel or e.req < nextLevel then nextLevel = e.req end
@@ -1188,10 +1211,9 @@ FDJ:On("GET_ITEM_INFO_RECEIVED", function(itemID, success)
     if not pending[itemID] and not (success and failed[itemID]) then return end
     settled(itemID)
     if success and C_Item.GetItemInfo(itemID) then failed[itemID] = nil else failed[itemID] = true end
-    stale = true
     local g = Gear.SlotFor(itemID)
-    if g then arrived[g.key] = true end
-    if g and g.key == "mainhand" then arrived.offhand = true end
+    if g then arrived[g.key] = true; staleGroups[g.key] = true end
+    if g and g.key == "mainhand" then arrived.offhand = true; staleGroups.offhand = true end
     -- Never query every pending item on each individual reply.
     FDJ.Debounce("bisitems", outstanding > 20 and 1.2 or 0.3, notifyItems)
 end)

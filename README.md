@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.2/WildAuras-2.1.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.2))
+> **[Download WildAuras 2.1.3 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.3/WildAuras-2.1.3.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.3))
 
-**Latest stable release: 2.1.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.3 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.2](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.2/WildAuras-2.1.2.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.2)
+- [WildAuras 2.1.3](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.3/WildAuras-2.1.3.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.3)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,13 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.3
+
+- **BiS Manager crash fixed:** the error `Library.lua:101: bad argument #1 to 'SetSize'` no longer occurs when the BiS Manager page opens. The Leveling tab now draws.
+- **Leveling list fixed:** the Leveling tab only shows items you can get at the chosen level. It now uses the quest required level and the dungeon level range, not only the item's own required level. Level 6 Hunters no longer see level 50+ quest rewards, raid drops or epics. When no item fits, the card shows the next level that has one.
+- **Stutter reduced:** the Leveling tab no longer asks the game to load item data for high-level items. When new item data arrives, only that slot is sorted again instead of every slot. The page also refreshes when late item data arrives, so "Loading items..." clears.
+- Checks: Lua 5.1 syntax check, reference check, banned-name scan, page render stub test and a ranking stub test passed. Live in-game speed and rendering were not viewed.
 
 ## What's new in 2.1.2
 

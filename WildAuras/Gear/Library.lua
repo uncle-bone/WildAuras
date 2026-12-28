@@ -367,12 +367,9 @@ end
 local function resolveBis(P)
     local _, myClass = UnitClass("player")
     myClass = myClass or "WARRIOR"
-    if not bis.class then bis.class = myClass end
-    if not bis.class or not (CLASSES and tContains and tContains(CLASSES, bis.class)) then
-        local valid = false
-        for _, c in ipairs(CLASSES) do if c == bis.class then valid = true end end
-        if not valid then bis.class = myClass end
-    end
+    local validClass = false
+    for _, c in ipairs(CLASSES) do if c == bis.class then validClass = true end end
+    if not validClass then bis.class = myClass end
     local list = specsFor(P, bis.class, myClass)
     local valid = false
     for _, sp in ipairs(list) do if sp.key == bis.spec then valid = true end end
@@ -437,7 +434,7 @@ local function itemIdOf(e)
     return e
 end
 
-local function bisTabs(page, P, myClass, cls)
+local function bisTabs(page, P, myClass, cls, width)
     local D = DJ()
     local view = (cls == myClass) and nil or ("#browse:" .. cls)
     local prev
@@ -795,6 +792,23 @@ local function renderBisLeveling(page, y, width, P, A, myClass, cls, spec, level
         resultsOrder[i] = g
         waiting = waiting + (tonumber(w) or 0)
     end
+    -- refresh when late item data arrives, at most a few times
+    bis.waiting = waiting
+    local waitKey = tostring(cls) .. ":" .. tostring(spec) .. ":" .. tostring(level)
+    if bis.waitKey ~= waitKey then
+        bis.waitKey = waitKey
+        bis.retries = 0
+    end
+    if waiting > 0 and (bis.retries or 0) < 6 then
+        bis.retries = (bis.retries or 0) + 1
+        C_Timer.After(1.5, function()
+            if bis.tab == "leveling" and WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-bis" then
+                WA.Options:ShowPage("boss-bis", 0)
+            end
+        end)
+    elseif waiting == 0 then
+        bis.retries = 0
+    end
     -- remember the top picks for "Create plan"
     bis.picks = {}
     for _, g in ipairs(groups) do
@@ -915,8 +929,32 @@ function Lib.RenderBiS(page, width)
         note:SetPoint("TOPLEFT", 4, -4)
         return 40
     end
+    if not bis.hooked then
+        bis.hooked = true
+        local D = DJ()
+        if D and D.On then
+            pcall(function()
+                D:On("FDJ_GEAR_ITEMS", function()
+                    if bis.tab ~= "leveling" then return end
+                    if not (bis.waiting and bis.waiting > 0) then return end
+                    if bis.refreshQueued then return end
+                    if not (WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-bis") then return end
+                    bis.refreshQueued = true
+                    local function run()
+                        bis.refreshQueued = false
+                        if bis.tab == "leveling" and bis.waiting and bis.waiting > 0
+                            and WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-bis" then
+                            WA.Options:ShowPage("boss-bis", 0)
+                        end
+                    end
+                    local D2 = DJ()
+                    if D2 and D2.Debounce then D2.Debounce("waBisLevelRefresh", 0.6, run) else run() end
+                end)
+            end)
+        end
+    end
     local myClass, cls, spec, level = resolveBis(P)
-    local y = bisTabs(page, P, myClass, cls)
+    local y = bisTabs(page, P, myClass, cls, width)
     local A = P.Advisor
     if bis.tab == "plan" then
         y = renderBisPlan(page, y, width, P, A, myClass, cls, spec)
