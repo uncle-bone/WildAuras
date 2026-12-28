@@ -167,7 +167,7 @@ end
 local function UnitExistsSafe(unit)
     if not UnitExists then return false end
     local ok, v = pcall(UnitExists, unit)
-    return ok and U.Bool(v) == true
+    return ok and U.Truthy(v) == true
 end
 
 local function UnitNameSafe(unit)
@@ -187,19 +187,26 @@ end
 local function UnitIsPlayerSafe(unit)
     if not UnitIsPlayer then return false end
     local ok, v = pcall(UnitIsPlayer, unit)
-    return ok and U.Bool(v) == true
+    return ok and U.Truthy(v) == true
 end
 
 local function UnitIsDeadSafe(unit)
     if not UnitIsDeadOrGhost then return false end
     local ok, v = pcall(UnitIsDeadOrGhost, unit)
-    return ok and U.Bool(v) == true
+    return ok and U.Truthy(v) == true
 end
 
 local function UnitIsTargetSafe(unit)
     if not UnitIsUnit then return false end
     local ok, v = pcall(UnitIsUnit, unit, "target")
-    return ok and U.Bool(v) == true
+    return ok and U.Truthy(v) == true
+end
+
+local function HasLiveBossUnits()
+    for i = 1, MAX_BOSSES do
+        if UnitExistsSafe("boss" .. i) then return true end
+    end
+    return false
 end
 
 local function UnitNPC(unit)
@@ -225,12 +232,16 @@ local function UnitHealthFrac(unit)
         return frac, tostring(math.floor(frac * 100 + 0.5)) .. "%"
     end
     if UnitHealthPercent then
-        local ok, pct = pcall(UnitHealthPercent, unit, true)
-        pct = ok and U.Number(pct) or nil
-        if pct then
-            if pct > 1 then pct = pct / 100 end
-            pct = math.max(0, math.min(1, pct))
-            return pct, tostring(math.floor(pct * 100 + 0.5)) .. "%"
+        local curve = CurveConstants and CurveConstants.ScaleTo100
+        local attempts = curve and { { unit, true, curve }, { unit, false, curve } } or { { unit, true }, { unit, false } }
+        for _, args in ipairs(attempts) do
+            local ok, pct = pcall(UnitHealthPercent, args[1], args[2], args[3])
+            pct = ok and U.Number(pct) or nil
+            if pct then
+                if pct > 1 then pct = pct / 100 end
+                pct = math.max(0, math.min(1, pct))
+                return pct, tostring(math.floor(pct * 100 + 0.5)) .. "%"
+            end
         end
     end
     return 0, ""
@@ -268,6 +279,27 @@ local function PackOf(enc)
         end
     end
     return nil
+end
+
+local npcEncounterCache = {}
+local function EncounterForNPC(npc)
+    if not npc then return nil, nil end
+    local hit = npcEncounterCache[npc]
+    if hit ~= nil then
+        if hit then return hit.enc, hit.pack end
+        return nil, nil
+    end
+    local D = WA.RaidData
+    for _, pack in ipairs(D and D.packs or {}) do
+        for _, e in ipairs(pack.encounters or {}) do
+            if tonumber(e.npc) == npc then
+                npcEncounterCache[npc] = { enc = e, pack = pack }
+                return e, pack
+            end
+        end
+    end
+    npcEncounterCache[npc] = false
+    return nil, nil
 end
 
 local function NameMatches(enc, name)
@@ -576,7 +608,7 @@ function info:OnUnitTooltip(tooltip, data)
     end
     if not unit and tooltip == GameTooltip then
         local okExists, exists = pcall(UnitExists, "mouseover")
-        if okExists and U.Bool(exists) == true then
+        if okExists and U.Truthy(exists) == true then
             unit = "mouseover"
             name = UnitNameSafe(unit)
         end
@@ -818,23 +850,42 @@ end
 
 function info:LiveEntries(enc, pack, now)
     local entries, seen = {}, {}
+    local function FallbackName(unit, npc)
+        if npc then return "Boss #" .. tostring(npc) end
+        local idx = type(unit) == "string" and unit:match("^boss(%d+)$")
+        if idx then
+            if idx == "1" and enc and enc.name then return enc.name end
+            return "Boss " .. idx
+        end
+        if enc and enc.name then return enc.name end
+        return "Boss"
+    end
     local function Add(unit, acceptAny)
         if #entries >= MAX_BOSSES then return end
         if not UnitExistsSafe(unit) then return end
         if not acceptAny and UnitIsPlayerSafe(unit) then return end
         if UnitIsDeadSafe(unit) then return end
-        local name = UnitNameSafe(unit)
-        if not name then return end
         local npc, guid = UnitNPC(unit)
+        local foundEnc, foundPack = EncounterForNPC(npc)
+        local name = UnitNameSafe(unit)
         if not acceptAny then
-            local npcMatch = npc and tonumber(enc and enc.npc) == npc
-            if not npcMatch and not (enc and NameMatches(enc, name)) then return end
+            if not enc and not foundEnc then return end
+            local npcMatch = npc and enc and tonumber(enc.npc) == npc
+            local encMatch = (foundEnc and ((not enc) or foundEnc == enc)) or (name and enc and NameMatches(enc, name))
+            if not (npcMatch or encMatch) then return end
         end
+        if not name and foundEnc and foundEnc.name then name = foundEnc.name end
+        if not name then name = FallbackName(unit, npc) end
         local key = guid or name:lower()
         if seen[key] then return end
         seen[key] = true
+        local useEnc, usePack = enc, pack
+        if foundEnc and (not enc or foundEnc == enc) then
+            useEnc, usePack = foundEnc, foundPack
+            if not UnitNameSafe(unit) then name = foundEnc.name or name end
+        end
         entries[#entries + 1] = {
-            unit = unit, name = name, npc = npc, enc = enc, pack = pack,
+            unit = unit, name = name, npc = npc, enc = useEnc, pack = usePack,
             isTarget = UnitIsTargetSafe(unit),
         }
     end
@@ -1023,9 +1074,10 @@ function info:Update(now)
     local edit = WA.IsEditMode and WA:IsEditMode()
     local testing = raid and raid.testing == true
     local mode = "hide"
+    local liveBosses = HasLiveBossUnits()
     if on and (edit or testing) then
         mode = "sample"
-    elseif on and raid and raid.current then
+    elseif on and ((raid and raid.current) or liveBosses) then
         mode = "live"
     end
     if mode ~= "hide" and p.frames ~= false then
@@ -1033,7 +1085,7 @@ function info:Update(now)
         if mode == "sample" then
             entries = self:SampleEntries()
         else
-            entries = self:LiveEntries(raid.current, raid.currentPack, now)
+            entries = self:LiveEntries(raid and raid.current, raid and raid.currentPack, now)
         end
         self:RenderBossFrames(entries, now)
     else

@@ -217,7 +217,7 @@ end
 local function WeaponEnchantActive(def)
     local enchants = def and WEAPON_ENCHANTS[def.name]
     local query = C_Item and C_Item.GetWeaponEnchantInfo
-    if not enchants or type(query) ~= "function" then return false end
+    if not enchants or type(query) ~= "function" then return false, false end
     local slots = { 0, 1, 2 }
     if Enum and Enum.WeaponSlot then
         slots = {
@@ -226,29 +226,76 @@ local function WeaponEnchantActive(def)
             Enum.WeaponSlot.Ranged or 2,
         }
     end
+    local uncertain = false
     for _, slot in ipairs(slots) do
         local ok, list = pcall(query, slot)
-        if ok and type(list) == "table" then
+        if not ok then
+            uncertain = true
+        elseif type(list) == "table" then
             for _, info in pairs(list) do
                 if type(info) == "table" then
                     local has, id = info.hasEnchant, info.enchantID
-                    if not IsSecretValue(has) and not IsSecretValue(id) and has == true then
+                    if IsSecretValue(has) or IsSecretValue(id) or IsSecretValue(info) then
+                        uncertain = true
+                    elseif has == true then
                         local enchantID = tonumber(id)
-                        if enchantID and enchants[enchantID] then return true end
+                        if enchantID and enchants[enchantID] then return true, false end
                     end
                 end
             end
         end
     end
+    return false, uncertain
+end
+
+-- In combat the client can make aura names and spell IDs secret. Keep the last
+-- readable list from out of combat so active buffs do not turn into false reminders.
+local function RefreshRemembered()
+    if U.AuraFieldsSecret("player", "HELPFUL") then return end
+    local fresh = { ids = {}, names = {} }
+    local now = GetTime()
+    local function add(id, nm, exp)
+        if exp and exp > 0 and exp <= now then return end
+        if id then fresh.ids[id] = (exp and exp > 0) and exp or true end
+        if nm then fresh.names[nm:lower()] = (exp and exp > 0) and exp or true end
+    end
+    local raw = U.GetRawAuras("player", "HELPFUL")
+    if type(raw) == "table" then
+        for _, aura in ipairs(raw) do
+            if type(aura) == "table" then
+                add(U.Number(aura.spellId), U.Str(aura.name), U.Number(aura.expirationTime))
+            end
+        end
+    elseif U.CollectAuras then
+        for _, aura in ipairs(U.CollectAuras("player", "HELPFUL")) do
+            add(aura.spellId, aura.name, aura.expirationTime)
+        end
+    end
+    reminders._remembered = fresh
+end
+
+local function RememberedActive(ids, names)
+    local mem = reminders._remembered
+    if not mem then return false end
+    local now = GetTime()
+    local function live(v)
+        if v == true then return true end
+        if type(v) == "number" and v > 0 then return v > now end
+        return false
+    end
+    for _, id in ipairs(ids or {}) do if live(mem.ids[id]) then return true end end
+    for name in pairs(names or {}) do if live(mem.names[name]) then return true end end
     return false
 end
 
 local function DefActive(def)
-    if WeaponEnchantActive(def) then return true end
+    local enchantActive, enchantUncertain = WeaponEnchantActive(def)
+    if enchantActive then return true end
     local map = U.GetAuraMap("player", "HELPFUL")
     local ids = {}
     for _, id in ipairs(def.spells or {}) do ids[#ids + 1] = id end
-    for _, id in ipairs(U.ExpandSpellIds(ids)) do
+    local expanded = U.ExpandSpellIds(ids)
+    for _, id in ipairs(expanded) do
         if map[id] then return true end
     end
     local names = {}
@@ -260,7 +307,13 @@ local function DefActive(def)
             if nm and names[nm:lower()] then return true end
         end
     end
-    return RawAuraActive("player", "HELPFUL", names)
+    if RawAuraActive("player", "HELPFUL", names) then return true end
+    if RememberedActive(expanded, names) then return true end
+    -- Aura fields are secret in combat. If the buff cannot be proved missing,
+    -- hide the reminder instead of showing a false warning.
+    if U.AuraFieldsSecret("player", "HELPFUL") then return true end
+    if enchantUncertain then return true end
+    return false
 end
 
 local function FindDef(defs, id)
@@ -299,7 +352,9 @@ local function HasAuraName(unit, filter, lowerName)
             if nm and nm:lower() == lowerName then return true end
         end
     end
-    return RawAuraActive(unit, filter, { [lowerName] = true })
+    if RawAuraActive(unit, filter, { [lowerName] = true }) then return true end
+    if U.AuraFieldsSecret(unit, filter) then return true end
+    return false
 end
 
 function reminders:ScopeInfo(key)
@@ -370,7 +425,8 @@ function reminders:TrackedActive(entry)
     local map = U.GetAuraMap("player", "HELPFUL")
     local ids = {}
     if type(entry.id) == "number" then ids[#ids + 1] = entry.id end
-    for _, id in ipairs(U.ExpandSpellIds(ids)) do
+    local expanded = U.ExpandSpellIds(ids)
+    for _, id in ipairs(expanded) do
         if map[id] then return true end
     end
     local name = type(entry.name) == "string" and entry.name ~= "" and entry.name:lower() or nil
@@ -392,7 +448,10 @@ function reminders:TrackedActive(entry)
             end
         end
     end
-    return RawAuraActive("player", "HELPFUL", names)
+    if RawAuraActive("player", "HELPFUL", names) then return true end
+    if RememberedActive(expanded, names) then return true end
+    if U.AuraFieldsSecret("player", "HELPFUL") then return true end
+    return false
 end
 
 function reminders:SampleIcon(classToken, spec)
@@ -418,6 +477,7 @@ function reminders:SampleIcon(classToken, spec)
 end
 
 function reminders:MissingEntries(now)
+    RefreshRemembered()
     local out, seen = {}, {}
     if not self:ShouldShow() then return out end
     local p = Prof()

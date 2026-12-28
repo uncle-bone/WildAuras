@@ -27,6 +27,14 @@ function U.Bool(v)
     return nil
 end
 
+function U.Truthy(v)
+    if secret(v) then return nil end
+    local b = U.Bool(v)
+    if b ~= nil then return b end
+    if type(v) == "number" then return v ~= 0 end
+    return v ~= nil and v ~= false and v ~= 0
+end
+
 function U.FormatTime(rem)
     rem = tonumber(rem) or 0
     if rem <= 0 then return "" end
@@ -839,13 +847,13 @@ end
 function U.HasTarget()
     if not UnitExists then return false end
     local ok, exists = pcall(UnitExists, "target")
-    return ok and U.Bool(exists) == true
+    return ok and U.Truthy(exists) == true
 end
 
 function U.HasPet()
     if not UnitExists then return false end
     local ok, exists = pcall(UnitExists, "pet")
-    if not (ok and U.Bool(exists)) then return false end
+    if not (ok and U.Truthy(exists)) then return false end
     if UnitIsDeadOrGhost then
         local ok2, dead = pcall(UnitIsDeadOrGhost, "pet")
         if ok2 and U.Bool(dead) then return false end
@@ -857,6 +865,7 @@ end
 local function ReadableAura(aura)
     if type(aura) ~= "table" then return nil end
     if secret(aura) then return nil end
+    if issecrettable and issecrettable(aura) then return nil end
     local spellId = U.Number(aura.spellId)
     if not spellId then return nil end
     local expiration = U.Number(aura.expirationTime) or 0
@@ -882,16 +891,45 @@ end
 
 -- Raw aura list (may hold secret fields); used for name matching in combat.
 local rawCache = {}
+local rawSecret = {}
 function U.GetRawAuras(unit, filter)
     local key = tostring(unit) .. "|" .. tostring(filter)
-    if rawCache[key] ~= nil then return rawCache[key] end
+    if rawCache[key] ~= nil then return rawCache[key] or nil end
     local list = nil
     if C_UnitAuras and C_UnitAuras.GetUnitAuras then
         local ok, res = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
-        if ok and type(res) == "table" then list = res end
+        if not ok then
+            rawSecret[key] = true
+        elseif type(res) == "table" then
+            if issecrettable and issecrettable(res) then
+                rawSecret[key] = true
+            else
+                list = res
+            end
+        end
     end
     rawCache[key] = list or false
     return rawCache[key] or nil
+end
+
+-- True when the raw aura list contains fields that cannot be read in combat.
+-- In that state a missing match cannot prove that a buff is absent.
+function U.AuraFieldsSecret(unit, filter)
+    local key = tostring(unit) .. "|" .. tostring(filter)
+    if rawSecret[key] then return true end
+    local raw = U.GetRawAuras(unit, filter)
+    if type(raw) ~= "table" then return false end
+    for _, aura in ipairs(raw) do
+        if type(aura) == "table" then
+            if (issecrettable and issecrettable(aura)) or secret(aura) then return true end
+            for _, field in ipairs({ "spellId", "name", "icon", "expirationTime", "duration", "applications", "charges", "sourceUnit" }) do
+                if secret(aura[field]) then return true end
+            end
+            local sid = aura.spellId
+            if sid ~= nil and U.Number(sid) == nil then return true end
+        end
+    end
+    return false
 end
 
 function U.CollectAuras(unit, filter)
@@ -934,6 +972,7 @@ local auraCache = {}
 function U.ResetAuraCache()
     auraCache = {}
     rawCache = {}
+    rawSecret = {}
 end
 
 function U.GetAuraMap(unit, filter)
