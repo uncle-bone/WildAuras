@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "0.7.7"
+WA.version = "0.7.5"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -94,6 +94,7 @@ WA.CopyDefaults = CopyDefaults
 local function DefaultProfile()
     return {
         hud = { scale = 1.0, test = false, previewMax = false },
+        specOverride = "",
         vertical = false,
         verticalBars = {},
         swingOpts = { off = true, slam = true, queue = true, shield = true, slice = true },
@@ -520,7 +521,7 @@ local function OnSlash(msg)
     elseif cmd == "debug" then
         if WA.module and WA.module.DebugInfo then WA.module:DebugInfo() else WA:Print("No module debug available.") end
     else
-        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-3>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa reset, /wa debug")
+        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa reset, /wa debug")
     end
 end
 

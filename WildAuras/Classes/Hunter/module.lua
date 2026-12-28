@@ -44,6 +44,24 @@ local SPEC_NAMES_BY_CLASS = {
     WARLOCK = { "Affliction", "Demonology", "Destruction" },
     DRUID = { "Balance", "Feral Combat", "Restoration" },
 }
+-- Specs shown in the Class HUD picker. All classes list every talent-tree spec.
+-- Druid splits Feral into two choices that both use Feral Combat rules (index 2).
+local SPEC_CHOICES = {}
+for token, names in pairs(SPEC_NAMES_BY_CLASS) do
+    if token ~= "DRUID" then
+        local list = {}
+        for i, name in ipairs(names) do
+            list[#list + 1] = { key = (name:lower():gsub("[^%w]", "")), name = name, index = i }
+        end
+        SPEC_CHOICES[token] = list
+    end
+end
+SPEC_CHOICES.DRUID = {
+    { key = "balance", name = "Balance", index = 1 },
+    { key = "feralbear", name = "Feral (Bear)", index = 2 },
+    { key = "feralcat", name = "Feral (Cat)", index = 2 },
+    { key = "restoration", name = "Restoration", index = 3 },
+}
 -- Known talent spells used to detect the spec when GetSpecialization is not available.
 local SPEC_SIGNATURES = {
     WARRIOR = { { 12294, 21551, 21552, 21553 }, { 23881, 23892, 23893, 23894 }, { 23922, 23923, 23924, 23925 } },
@@ -258,6 +276,12 @@ local DRUID_ANY_SPELLS = {
     ["Bear Form"] = true, ["Dire Bear Form"] = true, ["Cat Form"] = true, ["Travel Form"] = true,
     ["Aquatic Form"] = true, ["Moonkin Form"] = true,
 }
+-- Druid shapeshift spells. The cost of one shapeshift sets the mana bar lines
+-- and the count of shifts left before the player runs out of mana.
+local DRUID_SHIFT_SPELL_IDS = { 5487, 9631, 768, 783, 1066, 24858 }
+local DRUID_FORM_ID_SPELLS = { [1] = 768, [3] = 783, [4] = 1066, [5] = 5487, [8] = 9631, [31] = 24858 }
+local SHIFT_LINE_POOL = 24
+local DRUID_MANA_BAR_H = 15
 
 local ASPECT_DEFS = {
     { name = "Aspect of the Hawk", spells = { 13165 }, lookup = { "Aspect of the Hawk" } },
@@ -740,8 +764,8 @@ local function DetectSpec(classToken)
     local names = SPEC_NAMES_BY_CLASS[classToken] or SPEC_NAMES
     local idx, nm = TalentTabSpec(classToken)
     if idx then return idx, nm or names[idx] or ("Spec " .. tostring(idx)) end
-    idx, nm = SpecializationAPI(classToken, names)
-    if idx then return idx, nm end
+    -- A known final talent is stronger proof than GetSpecialization: some
+    -- Forever clients return a wrong index (for example Balance for Feral).
     local sigs = SPEC_SIGNATURES[classToken]
     if sigs then
         for i, list in ipairs(sigs) do
@@ -750,17 +774,60 @@ local function DetectSpec(classToken)
             end
         end
     end
+    idx, nm = SpecializationAPI(classToken, names)
+    if idx then return idx, nm end
+    return nil, nil
+end
+
+local function PlayerClassToken()
+    if not UnitClass then return nil end
+    local ok, _, token = pcall(UnitClass, "player")
+    token = ok and U.Str(token) or nil
+    return token and token:upper() or nil
+end
+
+local function SpecChoice(classToken, key)
+    local choices = SPEC_CHOICES[classToken]
+    if not choices or type(key) ~= "string" then return nil end
+    for _, choice in ipairs(choices) do
+        if choice.key == key then return choice end
+    end
+    return nil
+end
+
+local function ManualSpecChoice(classToken)
+    local profile = WA.profile
+    if type(profile) ~= "table" then return nil end
+    local key = profile.specOverride
+    if type(key) ~= "string" then return nil end
+    local playerClass = PlayerClassToken()
+    if playerClass then
+        if classToken ~= playerClass then return nil end
+    elseif classToken ~= module.classToken then
+        return nil
+    end
+    return SpecChoice(classToken, key)
+end
+
+local function ResolveSpec(classToken)
+    classToken = classToken or module.classToken
+    local manual = ManualSpecChoice(classToken)
+    if manual then return manual.index, manual.name, manual.key end
+    local idx, nm = DetectSpec(classToken)
+    if idx then return idx, nm end
     return nil, nil
 end
 
 local function CurrentSpecIndex()
-    local idx = DetectSpec(module.classToken)
+    local idx = ResolveSpec(module.classToken)
     return idx or 1
 end
 
 local function CurrentSpecName(index)
+    local resolved, resolvedName = ResolveSpec(module.classToken)
+    if index == nil then index = resolved or 1 end
+    if resolved and index == resolved and resolvedName then return resolvedName end
     local names = SPEC_NAMES_BY_CLASS[module.classToken] or SPEC_NAMES
-    index = index or CurrentSpecIndex()
     if names[index] then return names[index] end
     if GetSpecializationInfo then
         local ok, id, name = pcall(GetSpecializationInfo, index)
@@ -772,9 +839,47 @@ end
 -- Spec for any player class, also before the module enables for that class.
 function module:SpecForClass(classToken)
     classToken = classToken or module.classToken
+    local idx, nm = ResolveSpec(classToken)
+    if idx then return idx, nm end
+    return nil, nil
+end
+
+function module:SpecChoices()
+    local classToken = PlayerClassToken() or self.classToken
+    return SPEC_CHOICES[classToken] or {}
+end
+
+function module:SpecOverrideKey()
+    local choice = ManualSpecChoice(PlayerClassToken() or self.classToken)
+    return choice and choice.key or nil
+end
+
+function module:AutoSpec()
+    local classToken = PlayerClassToken() or self.classToken
     local idx, nm = DetectSpec(classToken)
     if idx then return idx, nm end
     return nil, nil
+end
+
+function module:SetSpecOverride(key)
+    if type(WA.profile) ~= "table" then return end
+    local classToken = PlayerClassToken() or self.classToken
+    local choice = key and key ~= "auto" and SpecChoice(classToken, key) or nil
+    WA.profile.specOverride = choice and choice.key or ""
+    if WA.UpdateCharMeta then pcall(WA.UpdateCharMeta, WA) end
+    if R then
+        R:RequestFullRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    elseif self.enabled then
+        self:UpdateAll()
+    end
+    if WA.Click and WA.Click.Refresh then WA.Click:Refresh() end
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+    if choice then
+        WA:Print("Class HUD spec set to " .. choice.name .. ".")
+    else
+        WA:Print("Class HUD spec set to automatic scan.")
+    end
 end
 
 -- Bar edits (per character) ---------------------------------------------------
@@ -991,7 +1096,27 @@ function module:BuildResourceBar()
     hpBar:SetStatusBarColor(0.24, 0.72, 0.42, 1)
     local resBar, resText = makeBar()
     resBar:SetStatusBarColor(0.25, 0.52, 0.95, 1)
-    self.resource = { hpBar = hpBar, hpText = hpText, resBar = resBar, resText = resText }
+    local manaBar, manaText = makeBar()
+    manaBar:SetStatusBarColor(0.25, 0.52, 0.95, 1)
+    manaBar:Hide()
+    local function makeShiftLines(sb)
+        local lines = {}
+        for i = 1, SHIFT_LINE_POOL do
+            local line = sb:CreateTexture(nil, "ARTWORK")
+            line:SetTexture(M.white)
+            line:SetVertexColor(0.98, 0.98, 1, 0.62)
+            line:SetSize(1, 13)
+            if line.SetDrawLayer then pcall(line.SetDrawLayer, line, "ARTWORK", 1) end
+            line:Hide()
+            lines[i] = line
+        end
+        return lines
+    end
+    self.resource = {
+        hpBar = hpBar, hpText = hpText, resBar = resBar, resText = resText,
+        manaBar = manaBar, manaText = manaText,
+        shiftLines = makeShiftLines(resBar), manaShiftLines = makeShiftLines(manaBar),
+    }
 end
 
 function module:BuildPetBar()
@@ -3157,7 +3282,110 @@ local function ApplyStatusBar(bar, txt, cur, max, pct)
     if not ok then txt:SetText("") end
 end
 
-function module:ResourceExtraText()
+local function ManaCostAmount(costs)
+    if type(costs) ~= "table" then return nil end
+    if issecrettable and issecrettable(costs) then return nil end
+    local fallback
+    for _, entry in ipairs(costs) do
+        if type(entry) == "table" and not (issecrettable and issecrettable(entry)) then
+            local req, has = entry.requiredAuraID, entry.hasRequiredAura
+            if (req == nil and has == nil) or req == 0 or has == true then
+                local kind = entry.type or entry.powerType
+                local amount = U.Number(entry.cost)
+                if amount == nil then amount = U.Number(entry.minCost) end
+                if amount and amount > 0 then
+                    if kind == nil or kind == 0 or kind == "MANA"
+                        or (Enum and Enum.PowerType and kind == Enum.PowerType.Mana) then
+                        return amount
+                    end
+                    fallback = fallback or amount
+                end
+            end
+        elseif type(entry) == "number" and entry > 0 then
+            fallback = fallback or entry
+        end
+    end
+    return fallback
+end
+
+local function SpellManaCost(spellID)
+    if not spellID or spellID <= 0 then return nil end
+    local costs
+    if C_Spell and C_Spell.GetSpellPowerCost then
+        local ok, value = pcall(C_Spell.GetSpellPowerCost, spellID)
+        if ok and type(value) == "table" and not (issecrettable and issecrettable(value)) then costs = value end
+    end
+    if type(costs) ~= "table" and GetSpellPowerCost then
+        local ok, value = pcall(GetSpellPowerCost, spellID)
+        if ok and type(value) == "table" and not (issecrettable and issecrettable(value)) then costs = value end
+    end
+    if type(costs) ~= "table" then return nil end
+    local ok, amount = pcall(ManaCostAmount, costs)
+    return ok and amount or nil
+end
+
+local function DruidFormSpellID()
+    local index
+    if GetShapeshiftForm then
+        local ok, value = pcall(GetShapeshiftForm)
+        if ok then index = U.Number(value) end
+    end
+    if index and index > 0 then
+        local spellID
+        if GetShapeshiftFormInfo then
+            local ok, _, _, _, sid = pcall(GetShapeshiftFormInfo, index)
+            if ok then spellID = U.Number(sid) end
+        end
+        if spellID and spellID > 0 then return spellID end
+    end
+    if GetShapeshiftFormID then
+        local ok, id = pcall(GetShapeshiftFormID)
+        id = ok and U.Number(id) or nil
+        if id and id > 0 then return DRUID_FORM_ID_SPELLS[id] end
+    end
+    return nil
+end
+
+local function DruidShapeshiftCost()
+    local spellID = DruidFormSpellID()
+    local cost = spellID and SpellManaCost(spellID) or nil
+    if cost then return cost end
+    local known, any
+    for _, id in ipairs(DRUID_SHIFT_SPELL_IDS) do
+        local current = SpellManaCost(id)
+        if current then
+            any = any or current
+            if PlayerKnowsSpell(id) then known = current; break end
+        end
+    end
+    return known or any
+end
+
+local function ShiftLabel(shifts)
+    if shifts == nil then return nil end
+    shifts = math.max(0, math.floor(shifts))
+    if shifts == 1 then return "1 shift left" end
+    return tostring(shifts) .. " shifts left"
+end
+
+local function UpdateShiftLines(bar, lines, cost, max, width, height)
+    if not lines then return end
+    for i, line in ipairs(lines) do
+        local amount = (cost and max and cost > 0 and max > 0) and (cost * i) or nil
+        local x = amount and (amount / max) * width or nil
+        if x and amount < max and x > 2 and x < width - 2 then
+            line:ClearAllPoints()
+            line:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x, 0)
+            line:SetSize(1, height or 13)
+            line:Show()
+        else
+            line:Hide()
+        end
+    end
+end
+
+function module:ResourceExtraText(shifts)
+    local parts = {}
     local token = self.classToken
     if token == "ROGUE" or token == "DRUID" then
         local cp = 0
@@ -3165,16 +3393,25 @@ function module:ResourceExtraText()
             local ok, v = pcall(GetComboPoints, "player", "target")
             if ok then cp = U.Number(v) or 0 end
         end
-        if cp and cp > 0 then return tostring(cp) .. " CP" end
+        if cp and cp > 0 then parts[#parts + 1] = tostring(cp) .. " CP" end
     elseif token == "WARLOCK" then
         local shards = 0
         if GetItemCount then
             local ok, v = pcall(GetItemCount, 6265)
             if ok then shards = U.Number(v) or 0 end
         end
-        if shards and shards > 0 then return tostring(shards) .. " shards" end
+        if shards and shards > 0 then parts[#parts + 1] = tostring(shards) .. " shards" end
     end
-    return nil
+    local label = ShiftLabel(shifts)
+    if label then parts[#parts + 1] = label end
+    if #parts == 0 then return nil end
+    return table.concat(parts, "  ")
+end
+
+local function ShiftInfo(power, powerMax, cost)
+    local cur, max = U.Number(power), U.Number(powerMax)
+    if not cur or not max or max <= 0 or not cost or cost <= 0 then return nil, nil end
+    return math.floor(cur / cost), cost
 end
 
 function module:UpdateResource()
@@ -3183,11 +3420,21 @@ function module:UpdateResource()
     local hpOn, powerOn = self:ResourcePart("health"), self:ResourcePart("power")
     local both = hpOn and powerOn
     local barW = RES_W - 4
-    local frameH = both and RES_H or 18
+    local ptype = powerOn and (U.Number(RawValue(UnitPowerType, "player")) or 0) or 0
+    local power, powerMax
+    if powerOn then
+        power = RawValue(UnitPower, "player", ptype)
+        powerMax = RawValue(UnitPowerMax, "player", ptype)
+    end
+    local druid = self.classToken == "DRUID"
+    local showFormMana = druid and powerOn and ptype ~= 0
+    local extraH = showFormMana and DRUID_MANA_BAR_H or 0
+    local frameH = (both and RES_H or 18) + extraH
     self.groups.resource:SetSize(RES_W, frameH)
+    if WA.Anchors and WA.Anchors.SetBounds then WA.Anchors:SetBounds("resource", RES_W, frameH) end
     if both then
         r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 15)
-        r.resBar:ClearAllPoints(); r.resBar:SetPoint("BOTTOMLEFT", 2, 2); r.resBar:SetSize(barW, 13)
+        r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -19); r.resBar:SetSize(barW, 13)
     elseif hpOn then
         r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 14)
     elseif powerOn then
@@ -3195,6 +3442,19 @@ function module:UpdateResource()
     end
     r.hpBar:SetShown(hpOn); r.hpText:SetShown(hpOn)
     r.resBar:SetShown(powerOn); r.resText:SetShown(powerOn)
+    if r.manaBar then
+        if druid then
+            if showFormMana then
+                r.manaBar:ClearAllPoints()
+                r.manaBar:SetPoint("TOPLEFT", 2, -(both and 34 or 18))
+                r.manaBar:SetSize(barW, 13)
+            end
+            r.manaBar:SetShown(showFormMana)
+            r.manaText:SetShown(showFormMana)
+        elseif r.manaBar:IsShown() then
+            r.manaBar:Hide(); r.manaText:Hide()
+        end
+    end
     if hpOn then
         local hp = RawValue(UnitHealth, "player")
         local hpMax = RawValue(UnitHealthMax, "player")
@@ -3202,12 +3462,15 @@ function module:UpdateResource()
         U.FitText(r.hpText, r.hpText:GetText(), RES_W - 12)
     end
     if powerOn then
-        local ptype = U.Number(RawValue(UnitPowerType, "player")) or 0
-        local power = RawValue(UnitPower, "player", ptype)
-        local powerMax = RawValue(UnitPowerMax, "player", ptype)
+        local shiftCost, shifts
+        if druid and ptype == 0 then
+            shiftCost = DruidShapeshiftCost()
+            shifts = ShiftInfo(power, powerMax, shiftCost)
+            if not shifts then shiftCost = nil end
+        end
         pcall(r.resBar.SetStatusBarColor, r.resBar, 0.25, 0.52, 0.95, 1)
         ApplyStatusBar(r.resBar, r.resText, power, powerMax, ptype == 0 and powerPct(0) or nil)
-        local extra = self:ResourceExtraText()
+        local extra = self:ResourceExtraText(ptype == 0 and shifts or nil)
         if extra then
             local txt = r.resText:GetText()
             if not U.IsSecret(txt) then
@@ -3215,6 +3478,9 @@ function module:UpdateResource()
             end
         end
         U.FitText(r.resText, r.resText:GetText(), RES_W - 12)
+        if druid then
+            UpdateShiftLines(r.resBar, r.shiftLines, ptype == 0 and shiftCost or nil, U.Number(powerMax), barW, both and 13 or 14)
+        end
         local powerNum = U.Number(power)
         if ptype == 0 and powerNum then
             if self.lastMana and powerNum < self.lastMana - 0.5 then self.manaSpendAt = GetTime() end
@@ -3224,6 +3490,23 @@ function module:UpdateResource()
             self.lastMana = nil
             self.manaSpendAt = nil
         end
+    end
+    if showFormMana and r.manaBar then
+        local mana = RawValue(UnitPower, "player", 0)
+        local manaMax = RawValue(UnitPowerMax, "player", 0)
+        local cost = DruidShapeshiftCost()
+        local formShifts = ShiftInfo(mana, manaMax, cost)
+        if not formShifts then cost = nil end
+        ApplyStatusBar(r.manaBar, r.manaText, mana, manaMax, powerPct(0))
+        local label = ShiftLabel(formShifts)
+        if label then
+            local txt = r.manaText:GetText()
+            if not U.IsSecret(txt) then
+                pcall(r.manaText.SetText, r.manaText, (txt and tostring(txt) or "") .. "  " .. label)
+            end
+        end
+        U.FitText(r.manaText, r.manaText:GetText(), RES_W - 12)
+        UpdateShiftLines(r.manaBar, r.manaShiftLines, cost, U.Number(manaMax), barW, 13)
     end
 end
 
@@ -3238,10 +3521,11 @@ function module:UpdateAll()
     end
     local test = (WA.profile and WA.profile.hud.test == true) or (WA:IsEditMode() == true)
     local preview = self:MaxPreview()
-    local specIndex = CurrentSpecIndex()
+    local resolvedIndex, resolvedName = ResolveSpec(self.classToken)
+    local specIndex = resolvedIndex or 1
     self.specIndex = specIndex
     self.specKey = (not self.generic and self.classToken == "HUNTER" and specIndex == 3) and "survival" or "bm"
-    self.specName = CurrentSpecName(specIndex)
+    self.specName = resolvedName or CurrentSpecName(specIndex)
     local druid = self.classToken == "DRUID"
     local function ShowOrHide(slot, active, testNow, useSpec)
         local gateOk = (not useSpec) or (not slot.specs) or test or preview or slot.specs[specIndex] == true
@@ -3344,6 +3628,9 @@ function module:UpdateAll()
         self.groups.resource:Show()
         local hpOn, powerOn = self:ResourcePart("health"), self:ResourcePart("power")
         local h = (hpOn and powerOn) and RES_H or 18
+        if powerOn and self.classToken == "DRUID" and (U.Number(RawValue(UnitPowerType, "player")) or 0) ~= 0 then
+            h = h + DRUID_MANA_BAR_H
+        end
         self.groups.resource:SetSize(RES_W, h)
         WA.Anchors:SetBounds("resource", RES_W, h)
         self:UpdateResource()
@@ -3600,10 +3887,47 @@ local function RenderMaxPreviewCard(page, y, width)
     return y + 64 + 12 + 18
 end
 
+local function RenderSpecCard(page, y, width)
+    y = Heading(page, y, "Current spec", "Select your current spec", "Bars, cooldowns and reminders follow this spec. If the auto scan is wrong, click your spec below. Saved for this character.", width)
+    local choices = module:SpecChoices()
+    local manualKey = module:SpecOverrideKey()
+    local _, autoName = module:AutoSpec()
+    local currentName = module:SpecName()
+    local entries = { { key = "auto", label = "Auto" } }
+    for _, choice in ipairs(choices) do entries[#entries + 1] = { key = choice.key, label = choice.name, desc = "Use " .. choice.name .. " for bars, cooldowns and reminders." } end
+    local card = Card(page, y, 80, M.card, width)
+    local gap = 8
+    local count = #entries
+    local btnW = math.floor((width - 36 - gap * (count - 1)) / count)
+    for i, entry in ipairs(entries) do
+        local selected = entry.key == "auto" and not manualKey or entry.key == manualKey
+        local btn = W.Button(card, entry.label, {
+            primary = selected,
+            width = btnW, height = 34, fontSize = 12,
+            tip = entry.key == "auto" and "Auto-detect spec" or entry.label,
+            tipDesc = entry.key == "auto" and ("Scan the spec from your talents. Detected: " .. tostring(autoName or "unknown") .. ".") or entry.desc,
+            onClick = function()
+                module:SetSpecOverride(entry.key == "auto" and nil or entry.key)
+            end,
+        })
+        btn:SetPoint("TOPLEFT", 18 + (i - 1) * (btnW + gap), -14)
+    end
+    local hintText
+    if manualKey then
+        hintText = "Current: " .. tostring(currentName or "Unknown") .. " (set by hand). Click Auto to scan again."
+    else
+        hintText = "Current: " .. tostring(autoName or currentName or "Unknown") .. " (auto-detected). Click your spec if this is wrong."
+    end
+    local hint = W.FS(card, "body", 11.5, manualKey and C.gold or C.dim, hintText)
+    hint:SetPoint("TOPLEFT", 18, -56)
+    return y + 80 + 18
+end
+
 local function RenderOverview(page, width)
     width = width or 800
     local y = 2
     local classLabel = module.title or "Hunter"
+    y = RenderSpecCard(page, y, width)
     y = Heading(page, y, "Tracked groups", "What shows on your HUD", "Turn whole groups on or off. Icons appear and collapse live as auras and cooldowns change.", width)
     local rowH = 64
     local stance = StanceInfo()
@@ -3665,7 +3989,7 @@ local function RenderOverview(page, width)
         y = y + saoH + 18
     end
 
-    y = Heading(page, y, "Resource bar", "Health and mana separately", "Show or hide the health bar and the resource bar (mana, energy, rage, focus) on their own.", width)
+    y = Heading(page, y, "Resource bar", "Health and mana separately", "Show or hide the health bar and the resource bar (mana, energy, rage, focus) on their own. Druids see shapeshift lines and shifts left on the mana bar, plus a thin mana bar in forms.", width)
     local partCard = Card(page, y, 64 * 2 + 12, M.card, width)
     local partHealth = W.ToggleRow(partCard, {
         width = width - 28, height = 64,
@@ -3676,7 +4000,7 @@ local function RenderOverview(page, width)
     partHealth:SetPoint("TOPLEFT", 8, -8)
     local partPower = W.ToggleRow(partCard, {
         width = width - 28, height = 64,
-        title = "Mana / resource bar", desc = "Blue mana bar for Hunters, or your class resource bar.",
+        title = "Mana / resource bar", desc = "Blue mana bar for Hunters, or your class resource bar. Druid mana bars show shapeshift cost lines and shifts left.",
         on = module:ResourcePart("power"),
         onChange = function(on) module:SetResourcePart("power", on) end,
     })

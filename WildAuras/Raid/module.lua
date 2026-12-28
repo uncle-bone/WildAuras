@@ -28,16 +28,30 @@ WA.Host:RegisterModule(raid)
 local BAR_W, BAR_H, BAR_GAP = 300, 32, 4
 local TIMER_POOL = 10
 local ALERT_W, ALERT_H = 440, 36
+local ALERT_TEXT_W, ALERT_TEXT_H = 420, 22
 local PREWARN_W, PREWARN_H = BAR_W, BAR_H
 local SOUND_DIR = "Interface\\AddOns\\WildAuras\\Sounds\\"
-local AUDIO_SET_COUNT = 3
-local SOUND_FILES = {
+local AUDIO_SET_COUNT = 4
+local CLASSIC_SOUNDS = {
     danger = "Alert.ogg",
     warn = "Warn.ogg",
     info = "Info.ogg",
     prewarn = "Prewarn.ogg",
     berserk = "Berserk.ogg",
     berserksoon = "BerserkSoon.ogg",
+}
+local SOUND_FILES = {
+    CLASSIC_SOUNDS,
+    CLASSIC_SOUNDS,
+    CLASSIC_SOUNDS,
+    {
+        danger = "Alert5.ogg",
+        warn = "PopClick.ogg",
+        info = "Pop1.ogg",
+        prewarn = "Pop2.ogg",
+        berserk = "Berserk.ogg",
+        berserksoon = "Berserk Soon.ogg",
+    },
 }
 local SPECIAL = {}
 
@@ -61,6 +75,8 @@ local BAR_COLORS = {
     warn = { 0.86, 0.62, 0.22 },
     info = { 0.24, 0.52, 0.88 },
 }
+local BAR_EMPH_COLOR = { 1.00, 0.275, 0.333 }
+local ALERT_TEXT_COLOR = { 1.00, 0.82, 0.20 }
 local DEFAULT_ICON = "Interface\\ICONS\\INV_Misc_QuestionMark"
 
 local function rnd(v)
@@ -103,7 +119,8 @@ function raid:PlayRaidSound(name)
     if WA.IsEditMode and WA:IsEditMode() then return end
     local prof = Prof()
     if not prof.sounds or prof.enabled == false then return end
-    local file = SOUND_FILES[name] or SOUND_FILES.warn
+    local files = SOUND_FILES[self:AudioSet()] or SOUND_FILES[1]
+    local file = files[name] or files.warn
     local path = file and self:SoundFilePath(file)
     if path and PlaySoundFile then pcall(PlaySoundFile, path, "Master") end
 end
@@ -391,6 +408,10 @@ function raid:StopEncounter()
     self.prewarnCurrent = nil
     self.testRestartAt = nil
     self.resume = nil
+    self.sonyaState = nil
+    self.delState = nil
+    self.onyxiaStage = nil
+    self.kingWild = nil
     if WA.BossInfo and WA.BossInfo.OnEncounterStop then
         WA.BossInfo:OnEncounterStop()
     end
@@ -521,25 +542,30 @@ function raid:OnTickSpecial(now)
     if sp and sp.onTick then sp.onTick(self, now) end
 end
 
-function raid:PushAlert(text, kind, icon, sound)
+function raid:PushAlert(text, kind, icon, sound, style, dur)
     if not text then return end
     self.alertQueue = self.alertQueue or {}
     while #self.alertQueue >= 5 do table.remove(self.alertQueue, 1) end
-    self.alertQueue[#self.alertQueue + 1] = { text = text, kind = kind or "warn", icon = icon, sound = sound, dur = 3.2 }
+    self.alertQueue[#self.alertQueue + 1] = {
+        text = text,
+        kind = kind or "warn",
+        icon = icon,
+        sound = sound,
+        style = style,
+        dur = dur or 3.2,
+    }
 end
 
 function raid:PushPrewarn(def, rem)
     local name = def.name or (def.spellNameID and self:SpellNameFor(def)) or "Ability"
-    local label = def.pwText and (def.pwText .. ": " .. name) or name
-    local secs = math.max(1, math.ceil(rem or (def.pw or 3) - 0.5))
+    local label = (def.pwText and def.pwText ~= "") and def.pwText or name
+    local secs = math.max(1, math.ceil((rem or (def.pw or 3)) - 0.1))
     self.prewarnQueue = self.prewarnQueue or {}
     while #self.prewarnQueue >= 4 do table.remove(self.prewarnQueue, 1) end
     self.prewarnQueue[#self.prewarnQueue + 1] = {
-        text = label .. " in " .. tostring(secs) .. " s",
         name = label,
         secs = secs,
         kind = def.kind or "warn",
-        icon = def.ids and def.ids[1] or nil,
         sound = "prewarn",
         dur = 2.4,
         def = def,
@@ -548,6 +574,9 @@ end
 
 function raid:TimerIcon(def)
     if type(def.icon) == "string" and def.icon ~= "" then return def.icon end
+    if type(def.iconID) == "number" and def.iconID > 100 then
+        return U.SpellTexture(def.iconID) or self.fallbackIcon or DEFAULT_ICON
+    end
     for _, id in ipairs(def.ids or {}) do
         if type(id) == "number" and id > 100 then
             return U.SpellTexture(id) or self.fallbackIcon or DEFAULT_ICON
@@ -567,101 +596,181 @@ local function StartTimer(def, now, delay, dur, count)
 end
 
 -- Encounter mechanics that need more than a simple repeat. --------------------
-SPECIAL.Amethrax = {
-    onStart = function(self, now)
-        local breaker, expel = FindTimer(self, "breaker"), FindTimer(self, "expel")
-        if breaker then breaker.phase = "done"; breaker.nextAt = nil end
-        if expel then expel.phase = "done"; expel.nextAt = nil end
-    end,
-    onTimer = function(self, def, now)
-        local pulse, attune = FindTimer(self, "pulse"), FindTimer(self, "attune")
-        local breaker, expel = FindTimer(self, "breaker"), FindTimer(self, "expel")
-        if def.key == "attune" then
-            if pulse then pulse.phase = "done"; pulse.nextAt = nil end
-            StartTimer(breaker, now, 9.7, 9.7, 0)
-            StartTimer(expel, now, 30.3, 30.3, 0)
-        elseif def.key == "expel" then
-            if breaker then breaker.phase = "done"; breaker.nextAt = nil end
-            StartTimer(pulse, now, 9.7, 12.1, 0)
-            StartTimer(attune, now, 30.3, 30.3, 0)
-        end
-    end,
-}
-
 SPECIAL.SonyaDarkhallow = {
     onStart = function(self)
-        self.sonyaResume = nil
+        self.sonyaState = { count = 0, resume = nil, firstKick = true, firstFan = true }
     end,
     onTimer = function(self, def, now)
-        if def.key == "enveloping" then
+        local s = self.sonyaState
+        if not s then return end
+        if def.key == "kick" and s.firstKick then
+            s.firstKick = false
+            StartTimer(def, now, 15.75, 20.55, def.count)
+        elseif def.key == "fan" and s.firstFan then
+            s.firstFan = false
+            StartTimer(def, now, 25.3, 30.2, def.count)
+        elseif def.key == "enveloping" then
+            s.count = s.count + 1
             local kick, fan = FindTimer(self, "kick"), FindTimer(self, "fan")
-            local barrage, deepening = FindTimer(self, "barrage"), FindTimer(self, "deepening")
+            local mark, avatar = FindTimer(self, "mark"), FindTimer(self, "avatar")
+            local barrage = FindTimer(self, "barrage")
             if kick then kick.phase = "done"; kick.nextAt = nil end
             if fan then fan.phase = "done"; fan.nextAt = nil end
-            StartTimer(barrage, now, 7.25, 6.05, 0)
-            StartTimer(deepening, now, 3.6, 22, 0)
-            self.sonyaResume = { kickAt = now + 40.65, fanAt = now + 46.05 }
+            if mark then mark.phase = "done"; mark.nextAt = nil end
+            if avatar then avatar.phase = "done"; avatar.nextAt = nil end
+            if barrage then
+                barrage.cd = 6.05
+                barrage.maxCount = 3
+                StartTimer(barrage, now, 7.25, 7.25, 0)
+            end
+            s.resume = {
+                kickAt = now + 40.05,
+                fanAt = now + 45.8,
+                markAt = now + 36.7,
+                avatarAt = s.count == 3 and (now + 30.1) or nil,
+            }
         end
     end,
     onTick = function(self, now)
-        local rs = self.sonyaResume
+        local s = self.sonyaState
+        local rs = s and s.resume
         if not rs then return end
         if rs.kickAt and now >= rs.kickAt then
-            StartTimer(FindTimer(self, "kick"), now, 0, 21.3, 0)
+            local kick = FindTimer(self, "kick")
+            if kick then kick.cd = 20.55 end
+            StartTimer(kick, now, 0, 1, 0)
             rs.kickAt = nil
         end
         if rs.fanAt and now >= rs.fanAt then
-            StartTimer(FindTimer(self, "fan"), now, 0, 30.3, 0)
-            self.sonyaResume = nil
+            local fan = FindTimer(self, "fan")
+            if fan then fan.cd = 30.2 end
+            StartTimer(fan, now, 0, 1, 0)
+            rs.fanAt = nil
+        end
+        if rs.markAt and now >= rs.markAt then
+            local mark = FindTimer(self, "mark")
+            if mark then mark.cd = 25.55 end
+            StartTimer(mark, now, 0, 1, 0)
+            rs.markAt = nil
+        end
+        if rs.avatarAt and now >= rs.avatarAt then
+            StartTimer(FindTimer(self, "avatar"), now, 0, 1, 0)
+            rs.avatarAt = nil
+        end
+        if not rs.kickAt and not rs.fanAt and not rs.markAt and not rs.avatarAt then
+            s.resume = nil
         end
     end,
 }
 
 SPECIAL.DellynarSongwood = {
     onStart = function(self)
-        local advance, cascade = FindTimer(self, "advance"), FindTimer(self, "cascade")
-        if advance then advance.phase = "done"; advance.nextAt = nil end
-        if cascade then cascade.phase = "done"; cascade.nextAt = nil end
-        self.delTempestFlag = false
+        self.delState = { lastOrbAt = nil }
     end,
     onTimer = function(self, def, now)
+        self.delState = self.delState or { lastOrbAt = nil }
+        local st = self.delState
         local orb, tempest = FindTimer(self, "orb"), FindTimer(self, "tempest")
         local advance, cascade = FindTimer(self, "advance"), FindTimer(self, "cascade")
         if def.key == "orb" then
-            if advance then advance.phase = "done"; advance.nextAt = nil end
-            if cascade then cascade.phase = "done"; cascade.nextAt = nil end
-            if (def.count or 0) % 2 == 1 then
-                StartTimer(tempest, now, 6.0 + math.random() * 2.5, 8.5, 0)
-                self.delTempestFlag = false
+            local last = st.lastOrbAt
+            st.lastOrbAt = now
+            if not last or now - last >= 27 then
+                StartTimer(orb, now, 20.4, 20.4, orb and orb.count or 0)
+                StartTimer(tempest, now, 6.1, 6.1, tempest and tempest.count or 0)
+                StartTimer(advance, now, 27.7, 27.7, advance and advance.count or 0)
             else
-                StartTimer(advance, now, self.delTempestFlag and 12.2 or 6.1, 12.2, 0)
-                if orb then orb.nextAt = nil end
+                StartTimer(orb, now, 34.8, 34.8, orb and orb.count or 0)
+                StartTimer(advance, now, 6.05, 6.05, advance and advance.count or 0)
             end
-        elseif def.key == "tempest" then
-            self.delTempestFlag = true
         elseif def.key == "advance" then
-            StartTimer(orb, now, 31.3 + math.random() * 2.6, 33.9, orb and orb.count or 0)
-            StartTimer(tempest, now, 38.6 + math.random() * 2.7, 41, 0)
-            StartTimer(cascade, now, 17.9, 17.9, 0)
-            StartTimer(advance, now, 52, 52, 0)
+            StartTimer(orb, now, 29.0, 29.0, orb and orb.count or 0)
+            StartTimer(tempest, now, 35.3, 35.3, tempest and tempest.count or 0)
+            StartTimer(advance, now, 55.8, 55.8, advance and advance.count or 0)
+            StartTimer(cascade, now, 20.9, 20.9, 0)
         end
     end,
 }
 
-SPECIAL.KhaliththeDreadspinner = {
-    onStart = function(self)
-        local gallows = FindTimer(self, "gallows")
-        if gallows then gallows.phase = "done"; gallows.nextAt = nil end
-    end,
-    onTimer = function(self, def, now)
-        if def.key == "fixate" then
-            StartTimer(FindTimer(self, "gallows"), now, 20, 20, 0)
+local function OnyxiaStage3(self, now)
+    if self.onyxiaStage ~= 3 then
+        self.onyxiaStage = 3
+        for _, key in ipairs({ "blastnova", "wingbuffet", "flamebreath" }) do
+            local t = FindTimer(self, key)
+            if t then t.phase = "done"; t.nextAt = nil end
         end
+        self:PushAlert("Phase 3", "danger", nil, "danger", "special")
+    end
+end
+
+SPECIAL.Onyxia = {
+    onStart = function(self)
+        self.onyxiaStage = 1
     end,
     onSpell = function(self, event, id, now)
-        if event == "UNIT_SPELLCAST_SUCCEEDED" and id == 1308194 then
-            local gallows = FindTimer(self, "gallows")
-            if gallows then gallows.phase = "done"; gallows.nextAt = nil end
+        if event == "UNIT_SPELLCAST_START" and id == 22686 then
+            OnyxiaStage3(self, now)
+        end
+    end,
+    onTimer = function(self, def, now)
+        if def.key == "roar" then OnyxiaStage3(self, now) end
+    end,
+    onTick = function(self, now)
+        if self.onyxiaStage == 1 and self.pullTime and now >= self.pullTime + 30 then
+            self.onyxiaStage = 2
+            for _, key in ipairs({ "flamebreath", "wingbuffet" }) do
+                local t = FindTimer(self, key)
+                if t then t.phase = "done"; t.nextAt = nil end
+            end
+            StartTimer(FindTimer(self, "blastnova"), now, 28.0, 28.0, 0)
+            self:PushAlert("Phase 2", "danger", nil, "danger", "special")
+        end
+    end,
+}
+
+SPECIAL.TheWildKing = {
+    onStart = function(self)
+        self.kingWild = false
+    end,
+    onTimer = function(self, def, now)
+        if def.key == "wildform" then
+            self.kingWild = true
+            local form, slam = FindTimer(self, "formchange"), FindTimer(self, "savageslam")
+            if form then form.phase = "done"; form.nextAt = nil end
+            if slam then slam.phase = "done"; slam.nextAt = nil end
+            local screech = FindTimer(self, "screech")
+            if screech then
+                screech.maxCount = 1
+                StartTimer(screech, now, 15.8, 15.8, 0)
+            end
+            local assim = FindTimer(self, "assimilation")
+            if assim then
+                assim.cd = 10
+                assim.maxCount = 2
+                StartTimer(assim, now, 25.8, 25.8, 0)
+            end
+            local lac = FindTimer(self, "laceration")
+            if lac then
+                lac.cd = 18.7
+                lac.maxCount = 2
+                StartTimer(lac, now, 17.0, 17.0, 0)
+            end
+            local chain = FindTimer(self, "chain")
+            if chain then
+                chain.cd = 13.6
+                chain.maxCount = 2
+                StartTimer(chain, now, 28.3, 28.3, 0)
+            end
+        elseif def.key == "formchange" then
+            self.kingWild = false
+        end
+    end,
+    onTick = function(self, now)
+        if not self.kingWild then return end
+        local wild = FindTimer(self, "wildform")
+        if wild and wild.phase == "done" then
+            self.kingWild = false
+            self:PushAlert("Human Form", "info", nil, "info", "text")
         end
     end,
 }
@@ -743,11 +852,11 @@ function raid:CreateFrames()
     abg:SetTexture(M.pill)
     W.Slice(abg, 12)
     abg:SetVertexColor(0.05, 0.07, 0.10, 0.96)
-    local accent = af:CreateTexture(nil, "ARTWORK")
-    accent:SetTexture(M.white)
-    accent:SetSize(5, ALERT_H - 14)
-    accent:SetPoint("LEFT", 8, 0)
-    accent:SetVertexColor(0.96, 0.78, 0.42, 1)
+    local aaccent = af:CreateTexture(nil, "ARTWORK")
+    aaccent:SetTexture(M.white)
+    aaccent:SetSize(5, ALERT_H - 14)
+    aaccent:SetPoint("LEFT", 8, 0)
+    aaccent:SetVertexColor(0.96, 0.78, 0.42, 1)
     local aicon = af:CreateTexture(nil, "ARTWORK")
     aicon:SetSize(24, 24)
     aicon:SetPoint("LEFT", 20, 0)
@@ -759,9 +868,8 @@ function raid:CreateFrames()
     atext:SetJustifyH("LEFT")
     af:SetSize(ALERT_W, ALERT_H)
     af:Hide()
-    self.alertAccent, self.alertIcon, self.alertText = accent, aicon, atext
+    self.alertBg, self.alertAccent, self.alertIcon, self.alertText = abg, aaccent, aicon, atext
 
-    -- Prewarn bar uses the same size and layout as the raid timer bars.
     local pbg = pf:CreateTexture(nil, "BACKGROUND")
     pbg:SetAllPoints(pf)
     pbg:SetTexture(M.pill)
@@ -847,7 +955,8 @@ function raid:LayoutTimers(active, prof)
         local entry = active[i]
         if entry then
             local def = entry.def
-            local col = BAR_COLORS[def.kind] or BAR_COLORS.warn
+            local emph = def.emphasize and entry.rem <= (def.emphasizeAt or 10)
+            local col = emph and BAR_EMPH_COLOR or (BAR_COLORS[def.kind] or BAR_COLORS.warn)
             local frac = math.max(0, math.min(1, entry.rem / entry.dur))
             slot.bar:SetStatusBarColor(col[1], col[2], col[3], entry.isCast and 0.94 or 0.84)
             slot.bar:SetValue(frac)
@@ -863,11 +972,12 @@ function raid:LayoutTimers(active, prof)
             end
             if entry.isCast then
                 slot.time:SetTextColor(1.0, 0.94, 0.78)
-            elseif entry.rem <= 3 then
+            elseif emph then
                 slot.time:SetTextColor(1.0, 0.62, 0.56)
             else
                 slot.time:SetTextColor(1, 1, 1)
             end
+            slot.frame:SetSize(BAR_W, BAR_H)
             slot.frame:ClearAllPoints()
             slot.frame:SetPoint("TOPLEFT", tf, "CENTER", -BAR_W / 2, topY)
             slot.frame:SetAlpha(entry.isCast and (0.85 + 0.15 * math.abs(math.sin(now * 6))) or 1)
@@ -879,7 +989,7 @@ function raid:LayoutTimers(active, prof)
         end
     end
     if not tf:IsShown() then tf:Show() end
-    WA.Anchors:SetBounds("raidTimers", BAR_W, math.max(24, total))
+    WA.Anchors:SetBounds("raidTimers", BAR_W, math.max(BAR_H, total))
 end
 
 function raid:UpdateAlerts(now, prof)
@@ -890,7 +1000,7 @@ function raid:UpdateAlerts(now, prof)
     if cur and now >= cur.endsAt then cur = nil end
     if not cur and self.alertQueue and #self.alertQueue > 0 then
         cur = table.remove(self.alertQueue, 1)
-        cur.endsAt = now + cur.dur
+        cur.endsAt = now + (cur.dur or 3.2)
         started = true
     end
     self.alertCurrent = cur
@@ -901,16 +1011,39 @@ function raid:UpdateAlerts(now, prof)
         return
     end
     if started then self:PlayRaidSound(cur.sound or cur.kind) end
+    -- Old timer callouts use the icon card. Only explicit "text" callouts use the
+    -- compact yellow text line.
+    local barStyle = cur.style ~= "text"
     local col = ALERT_COLORS[cur.kind] or ALERT_COLORS.warn
-    self.alertText:SetText(cur.text)
-    self.alertAccent:SetVertexColor(col[1], col[2], col[3], 1)
-    local icon = cur.icon and cur.icon > 100 and U.SpellTexture(cur.icon) or self.fallbackIcon
-    self.alertIcon:SetTexture(icon or self.fallbackIcon)
+    self.alertText:ClearAllPoints()
+    if barStyle then
+        af:SetSize(ALERT_W, ALERT_H)
+        self.alertBg:Show()
+        self.alertAccent:Show()
+        self.alertAccent:SetVertexColor(col[1], col[2], col[3], 1)
+        self.alertIcon:Show()
+        local iconID = cur.icon
+        local icon = iconID and iconID > 100 and U.SpellTexture(iconID) or self.fallbackIcon
+        self.alertIcon:SetTexture(icon or self.fallbackIcon)
+        self.alertText:SetTextColor(1, 1, 1)
+        self.alertText:SetPoint("LEFT", 52, 0)
+        self.alertText:SetPoint("RIGHT", -12, 0)
+        self.alertText:SetJustifyH("LEFT")
+    else
+        af:SetSize(ALERT_TEXT_W, ALERT_TEXT_H)
+        self.alertBg:Hide()
+        self.alertAccent:Hide()
+        self.alertIcon:Hide()
+        self.alertText:SetTextColor(ALERT_TEXT_COLOR[1], ALERT_TEXT_COLOR[2], ALERT_TEXT_COLOR[3])
+        self.alertText:SetPoint("LEFT", 4, 0)
+        self.alertText:SetPoint("RIGHT", -4, 0)
+        self.alertText:SetJustifyH("CENTER")
+    end
+    self.alertText:SetText(cur.text or "")
     local left = cur.endsAt - now
     af:SetAlpha(left < 0.35 and math.max(0, left / 0.35) or 1)
-    af:SetSize(ALERT_W, ALERT_H)
     if not af:IsShown() then af:Show() end
-    WA.Anchors:SetBounds("raidAlerts", ALERT_W, ALERT_H)
+    WA.Anchors:SetBounds("raidAlerts", af:GetWidth() or ALERT_W, af:GetHeight() or ALERT_H)
 end
 
 function raid:UpdatePrewarns(now, prof)
@@ -939,7 +1072,7 @@ function raid:UpdatePrewarns(now, prof)
     local secs = tonumber(cur.secs) or 0
     self.prewarnTime:SetText(secs > 0 and ("in " .. tostring(math.floor(secs + 0.5)) .. " s") or "")
     self.prewarnTime:SetTextColor(col[1], col[2], col[3])
-    local icon = cur.icon and cur.icon > 100 and U.SpellTexture(cur.icon) or self.fallbackIcon
+    local icon = cur.def and self:TimerIcon(cur.def) or (cur.icon and cur.icon > 100 and U.SpellTexture(cur.icon)) or self.fallbackIcon
     self.prewarnIcon:SetTexture(icon or self.fallbackIcon)
     local left = cur.endsAt - now
     pf:SetAlpha(left < 0.3 and math.max(0, left / 0.3) or 1)
@@ -999,15 +1132,16 @@ function raid:Update()
     for _, def in ipairs(self.timers) do
         local alerted = self:StepTimer(def, now)
         if alerted then
-            local icon
-            for _, id in ipairs(def.ids or {}) do
-                if type(id) == "number" and id > 100 then icon = id; break end
-            end
             local snd = def.kind
             if def.key == "berserk" then
                 snd = tostring(alerted):lower():find("soon", 1, true) and "berserksoon" or "berserk"
             end
-            self:PushAlert(alerted, def.kind, icon, snd)
+            local icon
+            for _, id in ipairs(def.ids or {}) do
+                if type(id) == "number" and id > 100 then icon = id; break end
+            end
+            if not icon and type(def.iconID) == "number" and def.iconID > 100 then icon = def.iconID end
+            self:PushAlert(alerted, def.kind, icon, snd, def.alertStyle, def.alertDur)
         end
         local rem, dur, isCast
         if def.phase == "cast" then
@@ -1262,8 +1396,8 @@ local function RenderPacks(page, width)
     local switches = {
         { title = "Raid & Dungeon packs", desc = "Master switch for all raid and dungeon packs.", on = prof.enabled ~= false, onChange = function(on) raid:SetEnabled(on) end },
         { title = "Boss timers", desc = "Timer bars on screen with icon, ability name and time left.", on = prof.timers ~= false, onChange = function(on) raid:SetTimersOn(on) end },
-        { title = "Alert banner", desc = "Text callouts for boss abilities, tank hits and raid mechanics.", on = prof.alerts ~= false, onChange = function(on) raid:SetAlertsOn(on) end },
-        { title = "Prewarn line", desc = "Short countdown line before a boss ability lands, from the pack prewarn data.", on = prof.prewarns ~= false, onChange = function(on) raid:SetPrewarnsOn(on) end },
+        { title = "Alert banner", desc = "Callouts for boss abilities, tank hits and raid mechanics. Special alerts use a red bar; text alerts use yellow text.", on = prof.alerts ~= false, onChange = function(on) raid:SetAlertsOn(on) end },
+        { title = "Prewarn bar", desc = "Short countdown bar before a boss ability lands, from the pack prewarn data.", on = prof.prewarns ~= false, onChange = function(on) raid:SetPrewarnsOn(on) end },
         { title = "Audio warnings", desc = "Play alert, prewarn, berserk and pull timer sounds. Turn this off for silent timers.", on = prof.sounds ~= false, onChange = function(on) raid:SetSoundsOn(on) end },
     }
     local swCard = Card(page, y, rowH * #switches + 12, M.card, width)
@@ -1276,7 +1410,7 @@ local function RenderPacks(page, width)
     local setCard = Card(page, y, 62, M.card, width)
     local setTitle = W.FS(setCard, "bodySemi", 13, C.text, "Audio set")
     setTitle:SetPoint("TOPLEFT", 18, -13)
-    local setDesc = W.FS(setCard, "body", 11.5, C.dim, "Choose the warning and pull countdown sound set. Use the arrows to pick 1, 2 or 3.")
+    local setDesc = W.FS(setCard, "body", 11.5, C.dim, "Choose the warning and pull countdown sound set. Use the arrows to pick 1, 2, 3 or 4.")
     setDesc:SetPoint("TOPLEFT", 18, -34)
     local function CycleAudioSet(delta)
         local n = raid:AudioSet() + delta
@@ -1355,7 +1489,7 @@ end
 local function RenderTimers(page, width)
     width = width or 800
     local y = 2
-            y = Heading(page, y, "Boss timers", "Encounters and tracked abilities", "Turn a boss on or off for timers and alerts. Bars sort by the next ability to happen. Red is a danger or tank hit, gold is a normal ability and blue is a raid-wide or add event. Prewarn toggles the short countdown line.", width)
+    y = Heading(page, y, "Boss timers", "Encounters and tracked abilities", "Turn a boss on or off for timers and alerts. Bars sort by the next ability to happen. Red is a danger or tank hit, gold is a normal ability and blue is a raid-wide or add event. Key timers turn bright red near landing. Prewarn toggles the short countdown bar.", width)
     local prof = Prof()
     for _, pack in ipairs(data.packs or {}) do
         for _, enc in ipairs(pack.encounters or {}) do
