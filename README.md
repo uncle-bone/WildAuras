@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 0.7.5 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.5/WildAuras-0.7.5.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.5))
+> **[Download WildAuras 1.0.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.0.0/WildAuras-1.0.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.0.0))
 
-**Latest stable release: 0.7.5 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 1.0.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
@@ -30,8 +30,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 0.7.5](https://github.com/uncle-bone/WildAuras/releases/download/v0.7.5/WildAuras-0.7.5.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v0.7.5)
+- [WildAuras 1.0.0](https://github.com/uncle-bone/WildAuras/releases/download/v1.0.0/WildAuras-1.0.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.0.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -64,9 +64,9 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
 
-## What's new in 0.7.5
+## What's new in 1.0.0
 
-This build returns to the stable 0.7.5 base and adds the newest raid, class HUD, settings and audio updates.
+WildAuras 1.0.0 is the new stable release. It builds on the stable 0.7.5 base and adds the newest raid, class HUD, settings and audio updates. Older builds are kept for reference.
 
 - Resource bars now use the right colors: energy is yellow for Cat Form and Rogues, rage is red for Bear Form and Warriors, and mana is blue. An icon on any spell bar turns blue and dims when you do not have enough mana, rage or energy for it.
 - Fixed the Druid shapeshift cost lines on mana bars, including the thin form mana bar. Cast bars now fill from empty to full for casts; channel bars drain.
@@ -76,8 +76,7 @@ This build returns to the stable 0.7.5 base and adds the newest raid, class HUD,
 - Raid Reminder lists more built-in spells and abilities for each class and spec. Clicking a reminder casts self-only abilities on you, casts group buffs on a friendly target or on you, and casts Hunter's Mark on your target.
 - Settings search results now scroll to the matched setting and glow around it for about 2 seconds. The settings window is clamped on screen, and old off-screen saved positions are repaired.
 - Turning a bar part on or off now shifts directly touching groups to make room, and only through groups in the touching chain. Unrelated groups on the other side of the screen do not move.
-- Added a manual specialization selector to Class HUD for all 9 classes, with separate Druid Bear and Cat choices. The choice is saved per character and included in settings export and import.
-- Druid mana bars now show shapeshift cost lines and shifts left, and a thin mana bar shows in forms.
+- Added a manual specialization selector to Class HUD for all 9 classes, with separate Druid Bear and Cat choices. The choice is saved per character and included in settings export and import. Druid mana bars also show shifts left.
 - Updated Barrow Deeps, Hyjal Summit and Onyxia's Lair raid packs. Barrow Deeps has 9 encounters and 76 tracked abilities, Hyjal Summit has 13 encounters and 123 tracked abilities, and Onyxia's Lair has 1 encounter and 13 tracked abilities. Mechanics and callouts are updated.
 - Fixed the icons for raid timers, Boss Tip and boss frames. Every raid timer has the correct ability icon, including the pack icons for berserk, Wild King Beast Form, Umbrinoth portals and the Onyxia whelp. Boss Tip and boss frames show the boss journal portrait, with the boss icon fallback.
 - Fixed the Circles feature. The CIRCLES anchor now shows a colored countdown ring with the pack callout, such as SPREAD, MOVE, MOVE OUT or Dodge Slam, instead of a generic red glow. Hyjal Summit calls for Putrefaction, Starfall, Soul Rip and Savage Slam match the pack, and Lunar Fire or Umbral Fire shows MOVE OUT with a 20 s ring. Test mode shows the SPREAD sample from the pack options preview.
@@ -86,7 +85,7 @@ This build returns to the stable 0.7.5 base and adds the newest raid, class HUD,
 - Fixed the secret-number error in text fitting. Health and mana text now stay visible while values are secret, and extra resource text skips fitting when it is secret.
 - The level 60 preview switch now updates all class bars immediately, in combat and out of combat, with no reload.
 - Cast bar, target cast bar and all swing timer bars now have six preset styles and live sliders, switches and color swatches. The default cast bar is now 16 px high instead of the old thick bar.
-- Audited every class and specialization main bar and cooldown bar against Forever spell data and added missing abilities for Paladin, Shaman, Mage, Warlock, Druid, Warrior, Rogue, Priest and Hunter, with correct rank IDs. Main bars show all known class abilities without specialization gates, and automatic duplicates are removed across bars. Added a Healing Bar for every class with healing spells, plus expanded Raid Reminder and item tracking lists.
+- Audited every class and specialization main bar and cooldown bar against Forever spell data and added missing abilities for Paladin, Shaman, Mage, Warlock, Druid, Warrior, Rogue, Priest and Hunter, with correct rank IDs.
 - Audited proc glow, icons, Spell Activation Overlay textures and button glow art. Added missing initial glow sizes, fixed the button glow ants animation and frame size, cropped the overlay info icon, and mapped overlay textures that have no local file to existing client art.
 - Lua 5.1 syntax check, mock test suite and banned-name scan passed. Live in-game behavior was not tested.
 
