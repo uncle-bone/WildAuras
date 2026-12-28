@@ -228,6 +228,9 @@ end
 
 function FDJ:LoadStore()
     if self.db then return end
+    -- Before the player exists there is no character to file data under; try again on the next event.
+    local who = UnitName("player")
+    if type(who) ~= "string" or who == "" then return end
     if type(WildAurasUIDB) ~= "table" then WildAurasUIDB = {} end
     if type(WildAurasUIDB.dungeonJournal) ~= "table" then WildAurasUIDB.dungeonJournal = {} end
     self.db = fill(WildAurasUIDB.dungeonJournal, ACCOUNT_DEFAULTS)

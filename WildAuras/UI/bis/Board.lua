@@ -214,13 +214,13 @@ local function buildPlanner(host, top, pad)
         return (type(t) == "number" and t > 0) and t or FDJ.Level()
     end
 
-    local board, settingsFrame, offFrame, levelingFrame
-    local tabs = Kit.Tabs(root, { { "board", L.PLAN_TAB_BOARD }, { "leveling", L.PLAN_TAB_LEVELING or "Leveling" }, { "settings", L.PLAN_TAB_SETTINGS } }, function(key)
+    local board, settingsFrame, offFrame, levelingFrame, levelHost
+    local tabs = Kit.Tabs(root, { { "board", L.PLAN_TAB_BOARD }, { "leveling", L.PLAN_TAB_LEVELING }, { "settings", L.PLAN_TAB_SETTINGS } }, function(key)
         local on = Plan.Enabled()
-        board:SetShown(key == "leveling" or (key == "board" and on))
+        board:SetShown(key == "board" and on)
         offFrame:SetShown(key == "board" and not on)
         settingsFrame:SetShown(key == "settings")
-        if levelingFrame then levelingFrame:SetShown(key == "leveling") end
+        if levelHost then levelHost:SetShown(key == "leveling") end
     end)
     if Addon.Native then tabs.first:SetPoint("TOPLEFT", 0, -7) else tabs.first:SetPoint("TOPLEFT", -14, 0) end
     local rule = root:CreateTexture(nil, "BORDER")
@@ -2721,8 +2721,13 @@ local function buildPlanner(host, top, pad)
         if Plan.AutoFill then Plan.AutoFill() end
     end)
     if Plan.BuildLeveling then
-        levelingFrame = Plan.BuildLeveling(board)
-        levelingFrame:Hide()
+        -- the Leveling tab covers the whole board area, on its own layer above the plan tab
+        levelHost = CreateFrame("Frame", nil, root)
+        levelHost:SetPoint("TOPLEFT", 0, -42)
+        levelHost:SetPoint("BOTTOMRIGHT")
+        levelHost:SetFrameLevel(root:GetFrameLevel() + 4)
+        levelingFrame = Plan.BuildLeveling(levelHost)
+        levelHost:Hide()
     end
     root:SetScript("OnShow", function() tabs:Select(tabs.current or "board") end)
     tabs:Select("board")

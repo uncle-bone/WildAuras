@@ -147,7 +147,7 @@ local THEME_ORDER = { "wow", "ember", "wild", "arcane", "jade", "frost", "fel", 
     "midnight", "bloodmoon", "storm", "worldtree", "abyss", "neon", "holy", "slate" }
 local THEMES = {
     ember = { load = { "ej:moltencore", "ej:firelands1" }, name = "Ember", tag = "Warm forge glow", bg = { glow = { "bottomleft", 1.3, 0.120 }, glow2 = { "topright", 1.0, 0.060 } }, rgb = {1.00,0.30,0.26}, rgb2 = {1.00,0.62,0.20} },
-    wild = { load = { "wide:camelot160/main/loadscreen_camelot_easternkingdom", "ej:default" }, name = "WildAuras", tag = "Azure WildAuras light", bg = { glow = { "topright", 1.3, 0.096 }, glow2 = { "bottomleft", 1.0, 0.060 } }, rgb = {0.31,0.71,1.00}, rgb2 = {0.66,0.88,1.00} },
+    wild = { load = { "wide:camelot160/main/loadscreen_camelot_easternkingdom", "ej:default" }, name = "WildAuras", tag = "Azure and violet WildAuras light", bg = { glow = { "topright", 1.3, 0.096 }, glow2 = { "bottomleft", 1.0, 0.060 } }, rgb = {0.31,0.71,1.00}, rgb2 = {0.49,0.42,1.00} },
     arcane = { load = { "wide:camelot160/main/loadscreen_camelot_dalaran", "ej:violethold", "ej:thenexus" }, name = "Arcane", tag = "Violet light and stars", bg = { glow = { "topright", 1.3, 0.108 }, glow2 = { "bottomleft", 1.0, 0.060 } }, rgb = {0.70,0.48,1.00}, rgb2 = {0.35,0.75,1.00} },
     jade = { load = { "ej:zulgurub", "ej:templeofthejadeserpent" }, name = "Jade", tag = "Cool green light", bg = { glow = { "bottomright", 1.3, 0.096 }, glow2 = { "topleft", 1.0, 0.048 } }, rgb = {0.20,0.88,0.66}, rgb2 = {0.75,0.95,0.40} },
     frost = { load = { "ej:icecrowncitadel", "ej:utgardepinnacle", "ej:naxxramas" }, name = "Frost", tag = "Cold light and frost", bg = { glow = { "topleft", 1.3, 0.096 }, glow2 = { "bottomright", 1.0, 0.060 } }, rgb = {0.36,0.86,1.00}, rgb2 = {0.82,0.95,1.00} },
@@ -213,6 +213,30 @@ function applyTheme(key)
     local theme = THEMES[key] or THEMES.wild
     local r,g,b = unpack(theme.rgb)
     themePalette(theme, COLORS)
+    if key == "wild" or not THEMES[key] then
+        -- WildAuras house skin: deep navy surfaces, azure light, violet second light and gold marks.
+        -- This is the look of the WildAuras window itself, so the pages inside it match.
+        COLORS.frame = {0.031,0.039,0.055}
+        COLORS.header = {0.047,0.071,0.102}
+        COLORS.sidebar = {0.035,0.047,0.067}
+        COLORS.content = {0.055,0.086,0.125}
+        COLORS.panel = {0.067,0.102,0.149}
+        COLORS.field = {0.043,0.067,0.098}
+        COLORS.fieldHover = {0.075,0.114,0.165}
+        COLORS.border = {0.196,0.290,0.400}
+        COLORS.borderDim = {0.125,0.188,0.263}
+        COLORS.button = {0.075,0.114,0.165}
+        COLORS.buttonHover = {0.114,0.176,0.255}
+        COLORS.scroll = {0.086,0.129,0.184}
+        COLORS.title = {0.945,0.973,1.000}
+        COLORS.text = {0.910,0.933,0.969}
+        COLORS.dim = {0.600,0.670,0.760}
+        COLORS.tab = {0.780,0.840,0.930}
+        COLORS.tabHover = {1,1,1}
+        COLORS.accent = {0.310,0.706,1.000}
+        COLORS.accent2 = {0.486,0.420,1.000}
+        COLORS.gold = {0.961,0.784,0.420}
+    end
     if theme.blizzard then
         -- the game's own look: stone backdrops, dark see-through insets, gold headings, white text
         local function c(r, g, b, a) return { r, g, b, a = a } end

@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.0/WildAuras-2.1.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.0))
+> **[Download WildAuras 2.1.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.1/WildAuras-2.1.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.1))
 
-**Latest stable release: 2.1.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.0](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.0/WildAuras-2.1.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.0)
+- [WildAuras 2.1.1](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.1/WildAuras-2.1.1.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.1)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.1
+
+- **Error fixed:** the journal no longer throws `Clears.lua:138: attempt to index local 'db'` when a game event arrives before the saved data is loaded. The journal data now loads before any event handler runs, and the clear-times table has a fallback.
+- **WildAuras skin for the new pages:** the BiS Manager, Codex and Journal now use the WildAuras look: deep navy panels, azure light with violet and gold marks, the WildAuras crest in window headers, and the WildAuras logo in place of the old F mark. Window headers get an azure wash and an azure-to-violet top line.
+- **Separate windows re-skinned:** pop-out windows (BiS Manager, Journal, prompts and text windows) use the same WildAuras header, crest, top line and colours. They are now titled WildAuras BiS Manager and WildAuras Journal.
+- **Leveling tab fixed:** the Leveling tab no longer shows raw text keys such as `PLAN_LEVELING_CREATE` or `PLAN_TAB_LEVELING`. All labels are now real text: Leveling, My character, Create plan, Top pick, Equipped, Stored, iLvl, Req and the hint line.
+- **Leveling tab layout fixed:** the Leveling tab is on its own layer below the tabs, so the Plan tab slots, character model and buttons no longer show through it. Slot cards have clean rows with icon, name, item level, required level and source.
+- Checks: Lua 5.1 syntax check, reference check, banned-name scan, locale key check and the Leveling tab stub test passed. Live in-game behavior was not tested.
 
 ## What's new in 2.1.0
 

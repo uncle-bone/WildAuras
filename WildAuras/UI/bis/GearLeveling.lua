@@ -7,21 +7,6 @@ local RGB = Kit.RGB
 local Plan = FDJ.Gear
 local Measure, Advisor = Plan.Measure, Plan.Advisor
 
-L.PLAN_TAB_LEVELING = L.PLAN_TAB_LEVELING or "Leveling"
-L.PLAN_LEVELING_HINT = L.PLAN_LEVELING_HINT or "Best items you can wear at level %d: %s · %s. Picks respect required level, armor type, weapon skills and dual wield."
-L.PLAN_LEVELING_MY = L.PLAN_LEVELING_MY or "My character"
-L.PLAN_LEVELING_CREATE = L.PLAN_LEVELING_CREATE or "Create plan"
-L.PLAN_LEVELING_PLAN = L.PLAN_LEVELING_PLAN or "Leveling %d"
-L.PLAN_LEVELING_MADE = L.PLAN_LEVELING_MADE or "Plan \"%s\" created with %d picks for level %d."
-L.PLAN_LEVELING_NONE = L.PLAN_LEVELING_NONE or "No wearable upgrade found at this level."
-L.PLAN_LEVELING_NEXT = L.PLAN_LEVELING_NEXT or "No wearable upgrade at this level · next at level %d."
-L.PLAN_LEVELING_LOADING = L.PLAN_LEVELING_LOADING or "Loading items..."
-L.PLAN_LEVELING_LEVEL = L.PLAN_LEVELING_LEVEL or "Level %d"
-L.PLAN_LEVELING_BIS = L.PLAN_LEVELING_BIS or "BiS"
-L.PLAN_LEVELING_EQUIPPED = L.PLAN_LEVELING_EQUIPPED or "Equipped"
-L.PLAN_LEVELING_STORED = L.PLAN_LEVELING_STORED or "Stored"
-L.PLAN_LEVELING_ILVL = L.PLAN_LEVELING_ILVL or "iLvl %s"
-L.PLAN_LEVELING_REQ = L.PLAN_LEVELING_REQ or "Req %s"
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local SLOT_ART = {
@@ -74,7 +59,7 @@ local function itemSource(itemID)
 end
 
 local PER = 3
-local ROW_H, HEAD_H, GAP = 38, 26, 10
+local ROW_H, HEAD_H, GAP = 38, 28, 10
 local CARD_H = HEAD_H + ROW_H * PER + 8
 
 function Plan.BuildLeveling(parent)
@@ -114,11 +99,11 @@ function Plan.BuildLeveling(parent)
     head:SetHeight(30)
 
     local hint = Kit.Text(root, "tiny", C.muted)
-    hint:SetPoint("TOPLEFT", 2, -35)
-    hint:SetPoint("TOPRIGHT", -2, -35)
+    hint:SetPoint("TOPLEFT", 2, -38)
+    hint:SetPoint("TOPRIGHT", -2, -38)
 
     local scroll = Kit.Scroller(root)
-    scroll:SetPoint("TOPLEFT", 0, -54)
+    scroll:SetPoint("TOPLEFT", 0, -58)
     scroll:SetPoint("BOTTOMRIGHT", 0, 0)
 
     local paintHeader, refresh, createPlan, hasPicks
@@ -176,13 +161,13 @@ function Plan.BuildLeveling(parent)
         row.icon = Kit.ItemIcon(row, 28)
         row.icon:SetPoint("LEFT", 6, 0)
         row.name = Kit.Text(row, "small", C.white)
-        row.name:SetPoint("TOPLEFT", row.icon, "RIGHT", 7, 1)
-        row.name:SetPoint("RIGHT", -62, 1)
+        row.name:SetPoint("TOPLEFT", row.icon, "RIGHT", 8, 2)
+        row.name:SetPoint("RIGHT", -78, 2)
         row.meta = Kit.Text(row, "tiny", C.muted)
-        row.meta:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -1)
+        row.meta:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -2)
         row.meta:SetPoint("RIGHT", -8, 1)
         row.badge = Kit.Text(row, "tiny", C.accent, "RIGHT")
-        row.badge:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -7)
+        row.badge:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -8)
         row:EnableMouse(true)
         row:SetScript("OnEnter", function(self)
             if not self.itemID then return end
@@ -208,14 +193,14 @@ function Plan.BuildLeveling(parent)
         Kit.Paint(card.top, C.accent, 0.35)
         card.icon = card:CreateTexture(nil, "ARTWORK")
         card.icon:SetSize(18, 18)
-        card.icon:SetPoint("TOPLEFT", 8, -5)
+        card.icon:SetPoint("TOPLEFT", 9, -5)
         card.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         card.title = Kit.Text(card, "small", C.white)
-        card.title:SetPoint("LEFT", card.icon, "RIGHT", 6, 0)
+        card.title:SetPoint("LEFT", card.icon, "RIGHT", 7, 0)
         card.count = Kit.Text(card, "tiny", C.muted, "RIGHT")
-        card.count:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -7)
+        card.count:SetPoint("TOPRIGHT", card, "TOPRIGHT", -9, -8)
         card.empty = Kit.Text(card, "tiny", C.dim)
-        card.empty:SetPoint("TOPLEFT", 10, -HEAD_H - 10)
+        card.empty:SetPoint("TOPLEFT", 10, -HEAD_H - 12)
         card.empty:SetPoint("RIGHT", -8, 0)
         card.rows = {}
         for i = 1, PER do card.rows[i] = makeRow(card) end
@@ -252,7 +237,7 @@ function Plan.BuildLeveling(parent)
                 badge, color = L.PLAN_LEVELING_STORED, C.amber
             end
         end
-        if not badge and rank == 1 then badge, color = L.PLAN_LEVELING_BIS, C.accent end
+        if not badge and rank == 1 then badge, color = L.PLAN_LEVELING_TOP, C.accent end
         row.badge:SetText(badge or "")
         row.badge:SetTone(color or C.accent)
         row.bg:SetColorTexture(RGB(C.accent, rank == 1 and 0.10 or 0))

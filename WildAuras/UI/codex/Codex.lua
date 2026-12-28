@@ -1884,7 +1884,7 @@ local function buildBanner(parent)
     b.sub:SetWordWrap(false)
     b.where = Kit.Button(b, "", nil, 28, function(self) Codex.VendorMenu(self) end, "square", "ui-wowpin")
     b.where:Hide()
-    b.journal = Kit.IconButton(b, "icon-journal", 30, "Open in Dungeon Journal", function() Codex.OpenJournal() end, "square")
+    b.journal = Kit.IconButton(b, "icon-journal", 30, "Open in WildAuras Journal", function() Codex.OpenJournal() end, "square")
     b.journal:Hide()
     b:SetScript("OnHide", function() if Codex.CloseFlyout then Codex.CloseFlyout() end end)
     return b
@@ -2781,7 +2781,7 @@ function Codex.Toggle()
 end
 
 if Addon.Keybinds then
-    Addon.Keybinds.Register({ id = "codex", label = "Codex", group = "Windows", groupOrder = 1, order = 25,
+    Addon.Keybinds.Register({ id = "codex", label = "WildAuras Codex", group = "Windows", groupOrder = 1, order = 25,
         run = function() Codex.Toggle() end })
 end
 

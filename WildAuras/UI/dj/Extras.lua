@@ -15,7 +15,7 @@ local function addSources(tooltip, itemID)
     local wished = FDJ.char and FDJ.char.wishes[itemID]
     if not sources and not needs and not reward and not g and not wished then return end
     tooltip:AddLine(" ")
-    tooltip:AddLine(Addon.TrText(("|T%s:12:12:0:0|t %s"):format(FDJ.icon, FDJ.Paint("accent", "Dungeon Journal"))))
+    tooltip:AddLine(Addon.TrText(("|T%s:12:12:0:0|t %s"):format(FDJ.icon, FDJ.Paint("accent", FDJ.title))))
     if reward and not sources then
         tooltip:AddLine(L.PLAN_QUEST_SHORT:format(FDJ.Q(reward.t)), C.text[1], C.text[2], C.text[3])
     end
@@ -506,7 +506,7 @@ function FDJ.ApplyJournalKey()
 end
 FDJ:On("PLAYER_LOGIN", function() FDJ.ApplyJournalKey() end)
 if Addon.Keybinds then
-    Addon.Keybinds.Register({ id = "journal", label = "Dungeon Journal", group = "Windows", groupOrder = 1, order = 20,
+    Addon.Keybinds.Register({ id = "journal", label = "WildAuras Journal", group = "Windows", groupOrder = 1, order = 20,
         get = function() return FDJ.db and FDJ.db.options.journalKey or "SHIFT-J" end,
         set = function(key) FDJ:SetOption("journalKey", key) FDJ.ApplyJournalKey() end })
 end

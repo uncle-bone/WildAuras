@@ -135,6 +135,11 @@ end
 local opened
 local function store()
     local db = FDJ.db
+    if type(db) ~= "table" then
+        if FDJ.LoadStore then FDJ:LoadStore() end
+        db = FDJ.db
+    end
+    if type(db) ~= "table" then return {} end
     if type(db.clears) ~= "table" then db.clears = {} end
     if db.clearsVersion ~= RECORD then
         db.clears = {}

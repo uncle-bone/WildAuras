@@ -6,38 +6,41 @@ local FDJ = Addon.DJ
 
 FDJ.core = Addon
 FDJ.addon = "WildAurasDJ"
-FDJ.title = "Dungeon Journal"
+FDJ.title = "WildAuras Journal"
 FDJ.media = "Interface\\AddOns\\WildAuras\\UI\\core\\textures\\DungeonJournal\\"
 FDJ.coreMedia = "Interface\\AddOns\\WildAuras\\UI\\core\\textures\\UI\\"
-FDJ.icon = "Interface\\AddOns\\WildAuras\\UI\\core\\textures\\F_icon_teal.png"
+FDJ.icon = "Interface\\AddOns\\WildAuras\\Media\\textures\\logo"
 FDJ.TRASH_ICON = 1542860
 
+-- WildAuras house skin: deep navy surfaces, azure light, violet second light and gold marks.
+-- FDJ.SyncTheme keeps these in step with the WildAuras theme colours.
 FDJ.Colors = {
-    frame = { 0.071, 0.075, 0.082 },
-    header = { 0.090, 0.094, 0.104 },
-    sidebar = { 0.073, 0.077, 0.084 },
-    content = { 0.113, 0.117, 0.125 },
-    panel = { 0.142, 0.146, 0.154 },
-    field = { 0.079, 0.083, 0.090 },
-    fieldHover = { 0.102, 0.108, 0.120 },
-    border = { 0.240, 0.248, 0.264 },
-    borderDim = { 0.183, 0.188, 0.199 },
-    button = { 0.167, 0.172, 0.182 },
-    buttonHover = { 0.210, 0.222, 0.245 },
-    scroll = { 0.182, 0.187, 0.197 },
-    title = { 0.90, 0.94, 1.00 },
+    frame = { 0.031, 0.039, 0.055 },
+    header = { 0.047, 0.071, 0.102 },
+    sidebar = { 0.035, 0.047, 0.067 },
+    content = { 0.055, 0.086, 0.125 },
+    panel = { 0.067, 0.102, 0.149 },
+    field = { 0.043, 0.067, 0.098 },
+    fieldHover = { 0.075, 0.114, 0.165 },
+    border = { 0.196, 0.290, 0.400 },
+    borderDim = { 0.125, 0.188, 0.263 },
+    button = { 0.075, 0.114, 0.165 },
+    buttonHover = { 0.114, 0.176, 0.255 },
+    scroll = { 0.086, 0.129, 0.184 },
+    title = { 0.945, 0.973, 1.000 },
     white = { 1, 1, 1 },
-    text = { 0.90, 0.91, 0.93 },
-    tab = { 0.80, 0.82, 0.85 },
-    muted = { 0.64, 0.66, 0.70 },
-    dim = { 0.46, 0.48, 0.52 },
-    accent = { 0.40, 0.70, 1.00 },
-    accent2 = { 0.55, 0.40, 1.00 },
-    amber = { 1.0, 0.72, 0.30 },
-    good = { 0.40, 0.86, 0.46 },
-    warn = { 1.0, 0.82, 0.25 },
-    bad = { 0.95, 0.40, 0.40 },
-    info = { 0.45, 0.70, 1.0 },
+    text = { 0.910, 0.933, 0.969 },
+    tab = { 0.780, 0.840, 0.930 },
+    muted = { 0.600, 0.670, 0.760 },
+    dim = { 0.432, 0.482, 0.547 },
+    accent = { 0.310, 0.706, 1.000 },
+    accent2 = { 0.486, 0.420, 1.000 },
+    gold = { 0.961, 0.784, 0.420 },
+    amber = { 0.961, 0.784, 0.420 },
+    good = { 0.400, 0.870, 0.620 },
+    warn = { 1.0, 0.80, 0.32 },
+    bad = { 0.960, 0.420, 0.420 },
+    info = { 0.310, 0.706, 1.00 },
     quest = { 1.0, 0.82, 0.0 },
     xp = { 1.0, 0.52, 0.80 },
     alliance = { 0.25, 0.55, 1.0 },
@@ -76,14 +79,14 @@ function FDJ.SyncTheme()
 end
 
 FDJ.RouteColors = {
-    { 0.40, 0.70, 1.00 },
-    { 1.0, 0.72, 0.30 },
-    { 0.95, 0.40, 0.55 },
-    { 0.50, 0.90, 0.40 },
-    { 0.75, 0.55, 1.0 },
-    { 0.95, 0.95, 0.95 },
-    { 0.98, 0.30, 0.25 },
-    { 0.30, 0.90, 0.85 },
+    { 0.310, 0.706, 1.000 },
+    { 0.961, 0.784, 0.420 },
+    { 0.486, 0.420, 1.000 },
+    { 0.400, 0.870, 0.620 },
+    { 0.960, 0.540, 0.700 },
+    { 0.910, 0.933, 0.969 },
+    { 0.960, 0.420, 0.420 },
+    { 0.360, 0.840, 0.900 },
 }
 
 local function hex(c)
@@ -126,7 +129,7 @@ end
 
 function FDJ.PrintAs(label, text)
     if Addon.ChatPrefix then
-        local head = (label and label ~= "Dungeon Journal" and label ~= "WildAuras") and FDJ.Paint(FDJ.Colors.accent, label) .. " " or ""
+        local head = (label and label ~= FDJ.title and label ~= "WildAuras") and FDJ.Paint(FDJ.Colors.accent, label) .. " " or ""
         DEFAULT_CHAT_FRAME:AddMessage(Addon.ChatPrefix() .. head .. tostring(Addon.TrText(text)))
         return
     end
@@ -134,7 +137,7 @@ function FDJ.PrintAs(label, text)
 end
 
 function FDJ.Print(text)
-    FDJ.PrintAs("Dungeon Journal", text)
+    FDJ.PrintAs(FDJ.title, text)
 end
 
 local listeners = {}
@@ -173,7 +176,9 @@ function FDJ:Emit(event, ...)
 end
 
 hub:SetScript("OnEvent", function(_, event, ...)
-    if event == "ADDON_LOADED" and ... == FDJ.addon and FDJ.LoadStore then
+    -- Load the saved data before any listener runs: several of them read FDJ.db.
+    if not FDJ.db and FDJ.LoadStore then FDJ:LoadStore() end
+    if event == "ADDON_LOADED" and ... == FDJ.addon and FDJ.db then
         FDJ:LoadStore()
         FDJ.db.options.enabled = nil
     end

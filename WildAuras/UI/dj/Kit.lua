@@ -1169,13 +1169,43 @@ function Kit.Window(name, title, width, height, parent)
     head:SetHeight(38)
     Kit.Fill(head, C.header)
     Kit.Line(head, "BOTTOM", C.borderDim)
+    if not native() then
+        -- WildAuras window chrome: navy header, azure wash from the left, violet from the right,
+        -- a gold mark and an azure top light, with the WildAuras crest beside the title.
+        local wash = Kit.Gradient(head, "HORIZONTAL", C.accent, 0.20, 0, "BACKGROUND", 1)
+        wash:SetPoint("TOPLEFT", 0, 0)
+        wash:SetPoint("BOTTOMLEFT", 0, 0)
+        wash:SetWidth(300)
+        local glow = Kit.Gradient(head, "HORIZONTAL", C.accent2, 0.14, 0, "BACKGROUND", 1)
+        glow:SetPoint("TOPRIGHT", 0, 0)
+        glow:SetPoint("BOTTOMRIGHT", 0, 0)
+        glow:SetWidth(240)
+        local topRule = Kit.Gradient(f, "HORIZONTAL", C.accent, 0.95, 0.20, "OVERLAY", 6)
+        topRule:SetPoint("TOPLEFT", 1, -1)
+        topRule:SetPoint("TOPRIGHT", -1, -1)
+        topRule:SetHeight(2)
+        local mark = f:CreateTexture(nil, "OVERLAY", nil, 7)
+        mark:SetSize(72, 2)
+        mark:SetPoint("TOPLEFT", 1, -1)
+        Kit.Paint(mark, C.gold or C.amber, 0.95)
+        local crest = head:CreateTexture(nil, "ARTWORK")
+        crest:SetSize(20, 20)
+        crest:SetPoint("LEFT", 12, 0)
+        crest:SetTexture(LOGO .. "logo-small-base")
+        f.crest = crest
+        f.brandRule = topRule
+    end
     head:EnableMouse(true)
     head:RegisterForDrag("LeftButton")
     head:SetScript("OnDragStart", function() Kit.BeginDrag(f) end)
     head:SetScript("OnDragStop", function() Kit.EndDrag() end)
     f.head = head
     f.title = Kit.Text(head, "title", C.white)
-    f.title:SetPoint("LEFT", Style.gap.group, 0)
+    if f.crest then
+        f.title:SetPoint("LEFT", f.crest, "RIGHT", 8, 0)
+    else
+        f.title:SetPoint("LEFT", Style.gap.group, 0)
+    end
     f.title:SetText(title)
     f.close = closeButton(head, function() f:Hide() end)
     f.close:SetPoint("RIGHT", -6, 0)
