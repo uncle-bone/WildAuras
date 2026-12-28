@@ -1,10 +1,10 @@
 # WildAuras
 
-> **[Download WildAuras 1.2.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.2/WildAuras-1.2.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.2))
+> **[Download WildAuras 1.3.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.3.0/WildAuras-1.3.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.3.0))
 
-**Latest stable release: 1.2.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 1.3.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
-WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, Boss & Dungeon Info with a full Boss Journal, Loot Browser and BiS Wishlist, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
+WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, Boss & Dungeon Info with a full Boss Journal, Loot Browser, Loot Finder and a BiS Module for level 60 and leveling, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
 ## Features
 
@@ -19,8 +19,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 - **Raid audio:** Four raid audio sets. Set 4 adds new alert, prewarn, berserk and pull sounds. Select it with `/wa raid set 4`.
 - **Boss & Dungeon Info:** Boss frames for up to 5 bosses with health, percent and cast bars, with the boss journal portrait or boss icon, and readable text on the dark card and thin fill strips below. Boss frames also start from live `boss1` to `boss5` units without encounter detection, and keep working when unit names or health values are secret in combat. Boss tip panel shows the journal tip for 10 seconds at pull. Spell tooltips on raid timer bars, prewarn bars and the boss cast bar show spell ID, timings, callout and boss tip. Boss creatures add the journal tip to their unit tooltip. 270 of 317 raid and dungeon bosses have a journal tip. New anchors: BOSS FRAMES and BOSS TIP.
 - **Boss Journal and Loot Browser:** a home list of 38 raids and dungeons with search, kind filters and My level filter. Each instance has Overview, Bosses, Loot and Quests tabs. It covers 346 bosses (401 entries with trash and shared drops), 2,973 loot rows and 547 quests. Instance icons show on home cards, headers, search results and Loot Browser sources. Boss icons and portraits show across rosters, boss lists, boss details, boss frames and the boss tip panel. Umbrinoth has its own icon. Dedicated icons cover Trash Drops, Quest Rewards, Shared Drops, Unconfirmed Drops and chests. Item, ability, tracked ability, quest and tier set rows show icons. Overview shows the description, facts, boss roster with tags, quest list, raid player size and 18 raid tier sets. Boss cards show level, portrait or boss icon, group-worded boss tip, abilities with spell icons, spell IDs and tooltips, tracked timers, drops with estimated drop chances and quest reward links. The Loot tab sorts all instance drops by quality with filter chips and click-to-source. Quest cards show level, objective, experience, rewards, reward items, status, story chain, pick-up and turn-in details. The Loot Browser page searches every drop across all instances and tier sets, lists all sources with instance icons, filters by group and quality, and opens items on their source boss or expands tier set pieces. Hover a drop for its item tooltip with chance and source.
-- **BiS Wishlist:** ranked Best-in-Slot picks for all 28 class specializations, with trinkets and item sources built in. Each character keeps its own spec choice and one pick per slot, or uses the top-ranked default. The BiS page under Boss & Dungeon Info shows every slot with owned, equipped or missing status, a picker for ranked alternatives, progress totals and item sources. Item tooltips show BiS status, rank and source. Missing picks trigger a drop alert with a toast, chat line and sound when loot opens, and can also be checked with `/wa bis`.
-- **Loot Finder and Loot Browser integration:** the Loot Finder page under Boss & Dungeon Info filters every dungeon and raid drop by slot, armor type, character stats and resistances, puts missing BiS picks first, marks BiS rows in gold and opens a result's source boss in the Boss Journal. The Loot Browser has a `My BiS` filter chip that limits drops and matching tier sets to your current picks, lists missing picks first and shows unique pick counts. `/wa bis loot` opens the Loot Browser with the My BiS filter.
+- **BiS Module (level 60 and leveling):** ranked Best-in-Slot picks for all 28 class specializations, with trinkets and item sources built in. A stage card at the top of the page switches between Level 60 BiS and Leveling BiS, and Auto follows your level. Each character keeps its own spec choice and one pick per slot, or uses the top-ranked default. The page shows every slot with owned, equipped or missing status, a picker for ranked alternatives with a leveling upgrade gain, a progress bar, a Missing only switch, item sources and item tooltips. Missing picks trigger a drop alert with a toast, chat line and sound when loot opens. With the optional Forever Leveling BiS add-on installed, the Leveling BiS stage shows your spec, weapon setup, stat weights, talent build card, hit, expertise and defense caps, gear score, and the best upgrades for your level from WildAuras loot data. It reads the public Forever Leveling BiS API at run time and copies none of its data.
+- **Loot Finder and Loot Browser:** the Loot Finder filters every dungeon and raid drop by slot, armor type, character stats and resistances, puts missing BiS picks first, marks BiS rows in gold and opens a result's source boss in the Boss Journal. With Forever Leveling BiS installed it adds Only upgrades and Wish listed filters, shows the upgrade gain and sorts by gain. The Loot Browser searches every drop across all instances and tier sets, lists all sources with instance icons, filters by group and quality, and has My BiS and Upgrades filter chips; Upgrades shows items with a gain over your worn gear at your level, best gain first, with a +gain tag on each row. `/wa bis loot` opens the Loot Browser with the My BiS filter. Item tooltips also show the leveling upgrade gain and source.
 - **Gear & Trinkets sets:** a movable equipment-set bar with click to equip (queued safely in combat), Shift-click to save current gear, Ctrl-click to rename and right-click for settings. Turn on **Click equipped set to take it off** to click the equipped set again and restore the gear you wore before it. Sets show equipped and missing-item borders, and a `+` button creates a new set from your current gear. `/wa gear equip <set name>` equips a set by name.
 - **Trinket and weapon bar:** a movable secure bar for trinket slots and, optionally, weapon slots. Each icon shows the equipped item with a cooldown sweep and countdown, works in combat, and supports right-click to choose a fitting item from your bags. Empty slots show placeholders in edit mode so you can position the bar before gearing up.
 - **Automatic swaps:** optional rules swap gear on mount, while drinking, in Druid forms, in dungeons, raids and battlegrounds, for professions and gathering, while resting, by primary or secondary spec, and in the open world. Each rule picks a saved set, shows the active rule in the bar, and restores your previous gear when you leave the rule. The active automatic swap and its previous-gear backup are saved in your profile, so the restore also works after a reload. The Gear Sets and Automatic Swaps pages are in the WildAuras options window.
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 1.2.2](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.2/WildAuras-1.2.2.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.2)
+- [WildAuras 1.3.0](https://github.com/uncle-bone/WildAuras/releases/download/v1.3.0/WildAuras-1.3.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.3.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -49,7 +49,7 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 | `/wa maxlevel on` / `off` | show the level 60 preview slots |
 | `/wa vertical <bar> on` / `off` | turn a bar vertical |
 | `/wa gear` / `on` / `off` / `gathering` / `auto on` / `auto off` / `equip <set name>` | open, toggle or control Gear & Trinkets |
-| `/wa bis` / `open` / `loot` | show BiS progress, open the BiS page or open the Loot Browser's My BiS filter |
+| `/wa bis` / `open` / `loot` / `leveling` / `endgame` | show BiS progress, open the BiS page, open the Loot Browser's My BiS filter, or switch to the Leveling or Level 60 BiS stage |
 | `/wa raid on` / `off` / `test` / `timers` / `alerts` / `prewarns` / `sounds` | turn raid packs, timers, alerts, prewarns or sounds on or off |
 | `/wa raid set <1-4>` | select the raid audio set |
 | `/wa pull <sec>`, `/rpull`, `/pull <sec>` | start a pull timer |
@@ -70,6 +70,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 1.3.0
+
+- **BiS Module with a Leveling stage:** the BiS page is now the BiS Module. A stage card switches between Level 60 BiS and Leveling BiS, and Auto follows your level. The Level 60 stage adds a progress bar, a Missing only switch, a leveling upgrade gain column in each slot picker, and leveling upgrade lines in item tooltips. Drop alerts can also fire for leveling upgrades.
+- **Forever Leveling BiS integration:** WildAuras now lists ForeverLevelingBiS as an optional dependency and reads its public API at run time. It shows your spec and weapon setup, stat weights, level range, talent build card, hit, expertise and defense caps, gear score against your best list, item scores and item sources. The Leveling BiS stage lists the best upgrades for your level from WildAuras loot data, ranked by gain, and marks items on your Forever Leveling BiS wish list. No Forever Leveling BiS data or code is copied into WildAuras; that add-on is needed at run time for these features.
+- **Loot Browser upgrades:** a new Upgrades filter chip shows items that beat your worn gear at your level, best gain first, with a +gain tag on each row and a level note. My BiS is unchanged.
+- **Loot Finder upgrades:** with Forever Leveling BiS installed, the Loot Finder adds a For You card with Only upgrades and Wish listed filters, shows upgrade gains and sorts by gain.
+- **Back on the 1.2.2 base:** the 2.0.0 interface layer commit was reverted, so WildAuras uses its own window, theme and pages again.
+- Lua 5.1 syntax check, reference check and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 1.2.2
 

@@ -1555,6 +1555,7 @@ local function LootBrowserState()
     if b.kind ~= "dungeon" and b.kind ~= "raid" and b.kind ~= "tier" then b.kind = "all" end
     if b.quality ~= "epic" and b.quality ~= "rare" and b.quality ~= "uncommon" and b.quality ~= "other" then b.quality = "all" end
     b.bis = b.bis == true
+    b.upgrades = b.upgrades == true
     b.query = type(b.query) == "string" and b.query or ""
     if type(b.queryDraft) ~= "string" then b.queryDraft = b.query end
     if type(b.setIndex) ~= "number" then b.setIndex = nil end
@@ -2866,8 +2867,11 @@ local function LootBrowserDrawItemRow(card, width, e, onClick)
     JournalItemIcon(row, e.row[1], 14)
     local chanceText = e.chanceText or ""
     local chanceW = 46
+    local tagText = e.tag or ""
+    local tagW = tagText ~= "" and 58 or 0
+    local tagSpace = tagW > 0 and (tagW + 6) or 0
     local sourceW = math.min(156, math.floor(width * 0.42))
-    local nameW = width - 22 - sourceW - chanceW - 6
+    local nameW = width - 22 - sourceW - chanceW - tagSpace - 6
     local labelText = e.bisSlot and ("BiS: " .. (e.name or "Item")) or (e.name or "Item")
     local nameText = JournalFit(labelText, math.max(6, math.floor(nameW / 6.0)))
     local fs = W.FS(row, "body", 11.5, e.bisSlot and C.gold or JournalQualityColor(e.row[4]), nameText)
@@ -2875,8 +2879,16 @@ local function LootBrowserDrawItemRow(card, width, e, onClick)
     fs:SetWidth(math.max(20, nameW))
     fs:SetWordWrap(false)
     row.label = fs
+    if tagW > 0 then
+        local tg = W.FS(row, "bodySemi", 10, e.tagColor or C.green, tagText)
+        tg:SetPoint("RIGHT", -(chanceW + 4), 0)
+        tg:SetWidth(tagW)
+        tg:SetJustifyH("RIGHT")
+        tg:SetWordWrap(false)
+    end
+    local srcRight = chanceW + 4 + tagSpace
     local src = W.FS(row, "body", 9.5, C.faint, JournalFit(e.source or "", math.max(8, math.floor(sourceW / 6.0))))
-    src:SetPoint("RIGHT", -(chanceW + 4), 0)
+    src:SetPoint("RIGHT", -srcRight, 0)
     src:SetWidth(sourceW)
     src:SetJustifyH("RIGHT")
     if (e.chanceText or "") ~= "" then
@@ -2915,7 +2927,7 @@ local function RenderLootBrowser(page, width)
     end
     local tierSets = WA.JournalTierSets or {}
     local bisAPI = b.bis == true and WA.BiS or nil
-    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, filter My BiS picks, browse an instance source, or open a tier set to see its pieces. Use Loot Finder for slot, armor and stat filters.", width)
+    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, filter My BiS picks, turn on Upgrades to see leveling upgrades from Forever Leveling BiS, browse an instance source, or open a tier set to see its pieces. Use Loot Finder for slot, armor and stat filters.", width)
     local searchCard = Card(page, y, 122, M.card, width)
     local hint = W.FS(searchCard, "body", 12, C.faint, "Search items, bosses, instances or item IDs...")
     local box = RenderJournalHomeSearch(searchCard, width, b, hint, LootBrowserRefresh)
@@ -2938,6 +2950,9 @@ local function RenderLootBrowser(page, width)
     filterButton("Raids", b.kind == "raid", 68, function() b.kind = "raid" end)
     filterButton("Tier sets", b.kind == "tier", 88, function() b.kind = "tier" end)
     filterButton("My BiS", b.bis == true, 72, function() b.bis = not b.bis end)
+    if WA.Leveling and WA.Leveling.Available() then
+        filterButton("Upgrades", b.upgrades == true, 84, function() b.upgrades = not b.upgrades end)
+    end
     fx = 18
     local function qualityButton(label, key, w)
         local btn = W.Button(searchCard, label, { primary = (b.quality == key) or (key == "all" and b.quality == "all"), height = 26, width = w, fontSize = 11, onClick = function()
@@ -2967,7 +2982,7 @@ local function RenderLootBrowser(page, width)
         return false
     end
 
-    if b.kind == "tier" then
+    if b.kind == "tier" and not b.upgrades then
         local list = {}
         for si, set in ipairs(tierSets) do
             local hasPick, missing = LootBrowserTierSetBis(bisAPI, set)
@@ -3056,7 +3071,7 @@ local function RenderLootBrowser(page, width)
         return y
     end
 
-    local activeSearch = query ~= "" or b.quality ~= "all" or b.bis == true
+    local activeSearch = query ~= "" or b.quality ~= "all" or b.bis == true or b.upgrades == true
     if not activeSearch then
         local list = {}
         for _, pack in ipairs(packs) do
@@ -3106,7 +3121,10 @@ local function RenderLootBrowser(page, width)
     end
 
     if b.bis and not bisAPI then
-        return Info(page, y, "The BiS Wishlist is not loaded.", width)
+        return Info(page, y, "The BiS Module is not loaded.", width)
+    end
+    if b.upgrades and not (WA.Leveling and WA.Leveling.Available()) then
+        return Info(page, y, "The Forever Leveling BiS add-on is not installed, so upgrade scoring is not available. Clear the Upgrades filter or install Forever Leveling BiS.", width)
     end
     if bisAPI and not bisAPI:ActiveSpec() then
         return Info(page, y, "No BiS list is available for this character.", width)
@@ -3115,7 +3133,7 @@ local function RenderLootBrowser(page, width)
     local seenBis = {}
     for _, pack in ipairs(packs) do
         local j = J[pack.key]
-        if j and (b.kind == "all" or (b.kind == "raid" and j.kind == "raid") or (b.kind == "dungeon" and j.kind ~= "raid")) then
+        if j and (b.kind == "all" or (b.kind == "tier" and b.upgrades) or (b.kind == "raid" and j.kind == "raid") or (b.kind == "dungeon" and j.kind ~= "raid")) then
             for bi, boss in ipairs(j.bosses or {}) do
                 local bossName = boss.name or "Boss"
                 local hitBoss = query ~= "" and (matches(bossName) or matches(pack.name) or matches(j.name))
@@ -3126,22 +3144,29 @@ local function RenderLootBrowser(page, width)
                         elseif hitBoss or matches(row[2]) or matches(pack.name) then hit = true
                         elseif numeric and (tostring(row[1]) == qlow or tostring(row[1]):find(qlow, 1, true) ~= nil) then hit = true end
                         local bisPick = WA.BiS and WA.BiS:PickInfo(row[1]) or nil
-                        if (not b.bis or bisPick) and hit and #entries < 4500 then
-                            local dup = false
-                            if b.bis then
+                        if (not b.bis or bisPick) and hit then
+                            local gain
+                            if b.upgrades then gain = WA.Leveling.Gain(row[1]) end
+                            local gainOk = not b.upgrades or (type(gain) == "number" and gain >= WA.Leveling.UpgradeGain())
+                            if gainOk and #entries < 4500 then
                                 local key = tonumber(row[1]) or row[1]
-                                if seenBis[key] then dup = true else seenBis[key] = true end
-                            end
-                            if not dup then
-                                entries[#entries + 1] = {
-                                    kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
-                                    source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
-                                    quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
-                                    bossIndex = bi, bossName = bossName,
-                                    chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
-                                    bisSlot = bisPick and bisPick.slot or nil,
-                                    bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
-                                }
+                                local dup = false
+                                if (b.bis or b.upgrades) and seenBis[key] then dup = true end
+                                if not dup then
+                                    if b.bis or b.upgrades then seenBis[key] = true end
+                                    entries[#entries + 1] = {
+                                        kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
+                                        source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
+                                        quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
+                                        bossIndex = bi, bossName = bossName,
+                                        chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
+                                        bisSlot = bisPick and bisPick.slot or nil,
+                                        bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
+                                        gain = gain,
+                                        tag = b.upgrades and type(gain) == "number" and string.format("+%.2f", gain) or nil,
+                                        tagColor = C.green,
+                                    }
+                                end
                             end
                         end
                     end
@@ -3149,7 +3174,7 @@ local function RenderLootBrowser(page, width)
             end
         end
     end
-    if b.kind == "all" then
+    if b.kind == "all" and not b.upgrades then
         for si, set in ipairs(tierSets) do
             local hasPick, missing = LootBrowserTierSetBis(bisAPI, set)
             if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query)
@@ -3164,6 +3189,10 @@ local function RenderLootBrowser(page, width)
         end
     end
     table.sort(entries, function(a, bb)
+        if b.upgrades then
+            local ag, bg = tonumber(a.gain) or 0, tonumber(bb.gain) or 0
+            if ag ~= bg then return ag > bg end
+        end
         if b.bis then
             local ao, bo = a.bisOwned == true, bb.bisOwned == true
             if ao ~= bo then return not ao end
@@ -3178,8 +3207,11 @@ local function RenderLootBrowser(page, width)
     end)
     local total = #entries
     if total == 0 then
+        if b.upgrades then
+            return Info(page, y, "No upgrades for your level match this search or filter. Clear a filter or raise the quality.", width)
+        end
         if b.bis then
-            return Info(page, y, "No My BiS picks match this search or filter. Open BiS Wishlist to choose picks, or clear the search, kind and quality filters.", width)
+            return Info(page, y, "No My BiS picks match this search or filter. Open the BiS Module to choose picks, or clear the search, kind and quality filters.", width)
         end
         return Info(page, y, "No items or tier sets match \"" .. query .. "\". Try another word, quality or group filter.", width)
     end
@@ -3187,7 +3219,7 @@ local function RenderLootBrowser(page, width)
     local rows = math.ceil(showN / 2)
     local cardH = 38 + rows * 24 + 8
     local card = Card(page, y, cardH, M.card, width)
-    local groupName = b.bis and "MY BIS" or (b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or "ALL GROUPS"))
+    local groupName = b.upgrades and "UPGRADES" or (b.bis and "MY BIS" or (b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or "ALL GROUPS")))
     local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  " .. groupName)
     hd:SetPoint("TOPLEFT", 18, -12)
     local ownedCount, pickCount = 0, 0
@@ -3200,7 +3232,10 @@ local function RenderLootBrowser(page, width)
         end
     end
     local subText
-    if total > showN then
+    if b.upgrades then
+        subText = "Upgrades at level " .. tostring(WA.Leveling.Level()) .. "  \194\183  Best gain first"
+        if total > showN then subText = subText .. "  \194\183  showing " .. tostring(showN) end
+    elseif total > showN then
         subText = "Showing the first " .. tostring(showN)
         if b.bis then subText = subText .. "  \194\183  " .. tostring(pickCount - ownedCount) .. " missing picks" end
     elseif b.bis then
@@ -3318,6 +3353,8 @@ local function LootFinderState()
     local s = info.lootFinder
     if type(s) ~= "table" then s = { picked = {} }; info.lootFinder = s end
     if type(s.picked) ~= "table" then s.picked = {} end
+    s.upgrades = s.upgrades == true
+    s.wished = s.wished == true
     return s
 end
 
@@ -3388,11 +3425,51 @@ local function RenderLootFinder(page, width)
         end
     end
     y = Heading(page, y, "Loot Finder", "Find loot by slot, armor type or stats",
-        "Pick any filters, then see every boss, trash and chest drop that fits across all dungeons and raids. Slot and armor picks match any selected choice; stat and resistance picks match items that have every selected stat. Missing BiS picks come first. Click a result to open its source boss in the Boss Journal.", width)
-    if activePicks > 0 then
-        local clear = W.Button(page, "Clear picks", { height = 28, width = 108, fontSize = 11.5, onClick = function()
+        "Pick any filters, then see every boss, trash and chest drop that fits across all dungeons and raids. Slot and armor picks match any selected choice; stat and resistance picks match items that have every selected stat. Missing BiS picks come first. With Forever Leveling BiS installed, only upgrades and wish listed items can be filtered too. Click a result to open its source boss in the Boss Journal.", width)
+    local levelingOn = WA.Leveling ~= nil and WA.Leveling.Available() or false
+    local useUpgrades = levelingOn and s.upgrades == true
+    local useWished = levelingOn and s.wished == true
+    if levelingOn then
+        local levelCard = Card(page, y, 80, M.cardSoft, width)
+        local lk = W.FS(levelCard, "bodySemi", 9.5, C.accent, "FOR YOU")
+        lk:SetPoint("TOPLEFT", 18, -12)
+        local spec, setup = WA.Leveling.PlayerSpec()
+        local setupNames = { twohand = "Two-Hand", dualwield = "Dual Wield", shield = "Shield", held = "Held Off-hand", onehand = "One-Hand" }
+        local setupName = setup and setupNames[setup] or ""
+        local text = "Forever Leveling BiS scores every drop for " .. WA.Leveling.SpecLabel(spec)
+            .. (setupName ~= "" and (" (" .. setupName .. ")") or "")
+            .. " at level " .. tostring(WA.Leveling.Level()) .. ". Turn on Only upgrades to list items with a gain over your worn gear."
+        local desc = W.FS(levelCard, "body", 11, C.dim, text)
+        desc:SetPoint("TOPLEFT", 18, -28)
+        desc:SetWidth(width - 36 - 200)
+        desc:SetWordWrap(true)
+        desc:SetJustifyH("LEFT")
+        local upBtn = W.Button(levelCard, useUpgrades and "Only upgrades: on" or "Only upgrades", {
+            height = 28, width = 168, fontSize = 11.5, primary = useUpgrades,
+            onClick = function()
+                local st = LootFinderState()
+                st.upgrades = not st.upgrades
+                if WA.Options and WA.Options.RefreshPage then WA.Options:RefreshPage() end
+            end,
+        })
+        upBtn:SetPoint("TOPRIGHT", -18, -12)
+        local wishBtn = W.Button(levelCard, useWished and "Wish listed: on" or "Wish listed", {
+            height = 28, width = 168, fontSize = 11.5, primary = useWished,
+            onClick = function()
+                local st = LootFinderState()
+                st.wished = not st.wished
+                if WA.Options and WA.Options.RefreshPage then WA.Options:RefreshPage() end
+            end,
+        })
+        wishBtn:SetPoint("TOPRIGHT", -18, -44)
+        y = y + 80 + 10
+    end
+    if activePicks > 0 or useUpgrades or useWished then
+        local clear = W.Button(page, "Clear filters", { height = 28, width = 108, fontSize = 11.5, onClick = function()
             local st = LootFinderState()
             st.picked = {}
+            st.upgrades = false
+            st.wished = false
             if WA.Options and WA.Options.RefreshPage then WA.Options:RefreshPage() end
         end })
         clear:SetPoint("TOPRIGHT", -2, -2)
@@ -3437,8 +3514,9 @@ local function RenderLootFinder(page, width)
         end
         y = y + cardH + 10
     end
-    if activePicks == 0 then
-        return Info(page, y, "Pick a slot, an armor type or a stat to find loot from every dungeon and raid.", width)
+    if activePicks == 0 and not useUpgrades and not useWished then
+        return Info(page, y, "Pick a slot, an armor type or a stat to find loot from every dungeon and raid."
+            .. (levelingOn and " Or turn on Only upgrades to see items that beat your worn gear." or ""), width)
     end
     local bisAPI = WA.BiS
     if bisAPI then bisAPI:RequestAll() end
@@ -3454,16 +3532,26 @@ local function RenderLootFinder(page, width)
                     if slot then
                         local stats = statsData[tonumber(row[1]) or -1]
                         if LootFinderFitsAll(s.picked, slot, armor, stats) then
-                            local bisPick = bisAPI and bisAPI:PickInfo(row[1]) or nil
-                            entries[#entries + 1] = {
-                                kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
-                                source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
-                                quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
-                                bossIndex = bi, bossName = bossName,
-                                chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
-                                bisSlot = bisPick and bisPick.slot or nil,
-                                bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
-                            }
+                            local wished = useWished and WA.Leveling.IsWished(row[1]) or false
+                            if not useWished or wished then
+                                local gain
+                                if useUpgrades then gain = WA.Leveling.Gain(row[1]) end
+                                if not useUpgrades or (type(gain) == "number" and gain >= WA.Leveling.UpgradeGain()) then
+                                    local bisPick = bisAPI and bisAPI:PickInfo(row[1]) or nil
+                                    entries[#entries + 1] = {
+                                        kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
+                                        source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
+                                        quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
+                                        bossIndex = bi, bossName = bossName,
+                                        chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
+                                        bisSlot = bisPick and bisPick.slot or nil,
+                                        bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
+                                        gain = gain, wished = wished,
+                                        tag = useUpgrades and type(gain) == "number" and string.format("+%.2f", gain) or nil,
+                                        tagColor = C.green,
+                                    }
+                                end
+                            end
                         end
                     end
                 end
@@ -3471,6 +3559,11 @@ local function RenderLootFinder(page, width)
         end
     end
     table.sort(entries, function(a, b)
+        if useUpgrades then
+            local ag, bg = tonumber(a.gain) or 0, tonumber(b.gain) or 0
+            if ag ~= bg then return ag > bg end
+        end
+        if useWished and a.wished ~= b.wished then return a.wished == true end
         local ap, bp = a.bisSlot ~= nil, b.bisSlot ~= nil
         if ap ~= bp then return ap end
         if ap then
@@ -3494,7 +3587,14 @@ local function RenderLootFinder(page, width)
     local card = Card(page, y, cardH, M.card, width)
     local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  LOOT FINDER")
     hd:SetPoint("TOPLEFT", 18, -12)
-    local subText = total > showN and ("Showing the first " .. tostring(showN)) or "BiS picks first, then quality and drop chance"
+    local subText
+    if useUpgrades then
+        subText = total > showN and ("Showing the first " .. tostring(showN) .. "  \194\183  best gain first") or "Best upgrade gain first"
+    elseif total > showN then
+        subText = "Showing the first " .. tostring(showN)
+    else
+        subText = "BiS picks first, then quality and drop chance"
+    end
     local sub = W.FS(card, "body", 10.5, C.dim, subText)
     sub:SetPoint("TOPRIGHT", -18, -12)
     sub:SetJustifyH("RIGHT")
@@ -3521,9 +3621,9 @@ end
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
     { key = "boss-journal", label = "Boss Journal", title = "Boss Journal", subtitle = "Journal tips and abilities for every boss.", icon = WA.Icons.sliders, render = RenderJournal },
-    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop, filter My BiS picks and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
-    { key = "boss-finder", label = "Loot Finder", title = "Loot Finder", subtitle = "Find loot by slot, armor type or stats across every dungeon and raid.", icon = WA.Icons.info, render = RenderLootFinder },
-    { key = "boss-bis", label = "BiS Wishlist", title = "BiS Wishlist", subtitle = "Ranked BiS picks, owned and missing gear, and Loot Browser and Loot Finder upgrades.", icon = WA.Icons.check, render = function(page, width) if WA.BiS then return WA.BiS:RenderPage(page, width) end return 2 end },
+    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop, filter My BiS picks and leveling upgrades, and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
+    { key = "boss-finder", label = "Loot Finder", title = "Loot Finder", subtitle = "Find loot by slot, armor type or stats, or show only upgrades for your level.", icon = WA.Icons.info, render = RenderLootFinder },
+    { key = "boss-bis", label = "BiS Module", title = "BiS Module", subtitle = "Level 60 and leveling BiS picks, owned and missing gear, tooltips and drop alerts.", icon = WA.Icons.check, render = function(page, width) if WA.BiS then return WA.BiS:RenderPage(page, width) end return 2 end },
 }
 
 WA.Host:RegisterModule(info)

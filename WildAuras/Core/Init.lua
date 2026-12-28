@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "1.2.2"
+WA.version = "1.3.0"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -168,7 +168,7 @@ local function DefaultProfile()
                 primary = "", secondary = "", world = "", forms = {},
             },
         },
-        bis = { spec = "", picks = {}, tooltip = true, alert = true, alertSound = true },
+        bis = { spec = "", picks = {}, tooltip = true, alert = true, alertSound = true, alertLeveling = true, mode = "", onlyMissing = false },
         pull = { enabled = true, sounds = true },
         raidTools = {
             enabled = true, showBar = true, hideSolo = false,
@@ -543,11 +543,11 @@ local function OnSlash(msg)
     elseif cmd == "gear" then
         if WA.Gear then WA.Gear:Slash(rawArgs) else WA:Print("Gear & Trinkets is not loaded.") end
     elseif cmd == "bis" then
-        if WA.BiS then WA.BiS:Slash(rawArgs) else WA:Print("BiS Wishlist is not loaded.") end
+        if WA.BiS then WA.BiS:Slash(rawArgs) else WA:Print("BiS Module is not loaded.") end
     elseif cmd == "debug" then
         if WA.module and WA.module.DebugInfo then WA.module:DebugInfo() else WA:Print("No module debug available.") end
     else
-        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa bis, /wa reset, /wa debug")
+        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa bis [open|loot|leveling|endgame], /wa reset, /wa debug")
     end
 end
 
