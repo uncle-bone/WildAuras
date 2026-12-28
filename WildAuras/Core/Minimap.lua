@@ -4,7 +4,7 @@ local M = WA.Media
 local Mini = {}
 WA.Minimap = Mini
 
-local TIP_LEFT = "Left click: open settings"
+local TIP_LEFT = "Left click: open WildAuras"
 local TIP_RIGHT = "Right click: toggle click-to-cast"
 local DEFAULT_ANGLE = 215
 local RING_GAP = 12
@@ -23,7 +23,7 @@ end
 function Mini:OnClick(button)
     if button == "RightButton" then
         ToggleCast()
-    elseif WA.Options then
+    elseif not WA:OpenUI() and WA.Options then
         WA.Options:Toggle()
     end
 end

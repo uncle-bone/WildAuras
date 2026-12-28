@@ -970,8 +970,7 @@ function BiS:Slash(msg)
     end
 end
 
-InstallTooltipHook()
-BiS:RefreshAlerts()
+-- The old BiS Wishlist hooks are retired: the WildAuras UI layer (BiS Manager) owns tooltips and alerts now.
 
 local statusFrame = CreateFrame("Frame")
 for _, event in ipairs({ "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE_DELAYED", "LOOT_CLOSED", "PLAYER_ENTERING_WORLD", "GET_ITEM_INFO_RECEIVED" }) do
@@ -995,6 +994,5 @@ end)
 local boot = CreateFrame("Frame")
 boot:RegisterEvent("PLAYER_LOGIN")
 boot:SetScript("OnEvent", function()
-    InstallTooltipHook()
-    if WA.BiS then WA.BiS:OnProfileChanged() end
+    -- retired: see the BiS Manager in the WildAuras UI layer
 end)

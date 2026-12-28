@@ -1,10 +1,10 @@
 # WildAuras
 
-> **[Download WildAuras 1.2.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.2/WildAuras-1.2.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.2))
+> **[Download WildAuras 2.0.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.0.0/WildAuras-2.0.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.0.0))
 
-**Latest stable release: 1.2.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.0.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
-WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, Boss & Dungeon Info with a full Boss Journal, Loot Browser and BiS Wishlist, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
+WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a new themed interface with a Dungeon Journal, Codex loot browser and BiS Manager, Boss & Dungeon Info, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
 ## Features
 
@@ -18,9 +18,10 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 - **Raid timers, alerts and prewarns:** Boss ability timers for Forever raids, with rounded timer cards, accent strips, correct ability icons, gloss, cast pulse and time colors. Timer bars and prewarn bars show hover tooltips with spell ID, timings, callout and boss tip. Key timers turn bright red near landing. Explicit text callouts use compact yellow text. Dungeon bosses with reference timings also get timed bars, 2 s prewarns and repeat times; the other dungeon abilities alert on cast.
 - **Raid audio:** Four raid audio sets. Set 4 adds new alert, prewarn, berserk and pull sounds. Select it with `/wa raid set 4`.
 - **Boss & Dungeon Info:** Boss frames for up to 5 bosses with health, percent and cast bars, with the boss journal portrait or boss icon, and readable text on the dark card and thin fill strips below. Boss frames also start from live `boss1` to `boss5` units without encounter detection, and keep working when unit names or health values are secret in combat. Boss tip panel shows the journal tip for 10 seconds at pull. Spell tooltips on raid timer bars, prewarn bars and the boss cast bar show spell ID, timings, callout and boss tip. Boss creatures add the journal tip to their unit tooltip. 270 of 317 raid and dungeon bosses have a journal tip. New anchors: BOSS FRAMES and BOSS TIP.
-- **Boss Journal and Loot Browser:** a home list of 38 raids and dungeons with search, kind filters and My level filter. Each instance has Overview, Bosses, Loot and Quests tabs. It covers 346 bosses (401 entries with trash and shared drops), 2,973 loot rows and 547 quests. Instance icons show on home cards, headers, search results and Loot Browser sources. Boss icons and portraits show across rosters, boss lists, boss details, boss frames and the boss tip panel. Umbrinoth has its own icon. Dedicated icons cover Trash Drops, Quest Rewards, Shared Drops, Unconfirmed Drops and chests. Item, ability, tracked ability, quest and tier set rows show icons. Overview shows the description, facts, boss roster with tags, quest list, raid player size and 18 raid tier sets. Boss cards show level, portrait or boss icon, group-worded boss tip, abilities with spell icons, spell IDs and tooltips, tracked timers, drops with estimated drop chances and quest reward links. The Loot tab sorts all instance drops by quality with filter chips and click-to-source. Quest cards show level, objective, experience, rewards, reward items, status, story chain, pick-up and turn-in details. The Loot Browser page searches every drop across all instances and tier sets, lists all sources with instance icons, filters by group and quality, and opens items on their source boss or expands tier set pieces. Hover a drop for its item tooltip with chance and source.
-- **BiS Wishlist:** ranked Best-in-Slot picks for all 28 class specializations, with trinkets and item sources built in. Each character keeps its own spec choice and one pick per slot, or uses the top-ranked default. The BiS page under Boss & Dungeon Info shows every slot with owned, equipped or missing status, a picker for ranked alternatives, progress totals and item sources. Item tooltips show BiS status, rank and source. Missing picks trigger a drop alert with a toast, chat line and sound when loot opens, and can also be checked with `/wa bis`.
-- **Loot Finder and Loot Browser integration:** the Loot Finder page under Boss & Dungeon Info filters every dungeon and raid drop by slot, armor type, character stats and resistances, puts missing BiS picks first, marks BiS rows in gold and opens a result's source boss in the Boss Journal. The Loot Browser has a `My BiS` filter chip that limits drops and matching tier sets to your current picks, lists missing picks first and shows unique pick counts. `/wa bis loot` opens the Loot Browser with the My BiS filter.
+- **New WildAuras interface:** the main window now uses a dark, sidebar-based interface layer with page search, window scaling, a colour-theme picker and chat and tooltip integration. Its default theme is WildAuras azure (`|cff4fb4ffWild|r|cffffffffAuras|r`). Pages: Dungeon Journal, Codex, BiS Manager, Tweaks, Keybindings, Appearance & Profiles, Modules, About, and a WildAuras HUD & Raid page with buttons that open the class HUD, layout and raid settings window. The interface layer is adapted from a third-party add-on under the MIT licence (see `WildAuras/UI/THIRD_PARTY_NOTICES.txt`).
+- **Dungeon Journal:** replaces the old Boss Journal. It has bosses, loot, maps, quests, routes and guide pages for dungeons and raids, with an instance map, pins, waypoints and `/way` support. The old Boss Journal, Loot Finder and Loot Browser pages are retired from the WildAuras settings window; Boss & Dungeon Info settings stay there.
+- **Codex (loot browser):** replaces the old Loot Browser and Loot Finder. It lists loot tables for dungeons, reputations, honour, vendors, world bosses and sets, with costs and standing, and has a search page.
+- **BiS Manager:** replaces the old BiS Wishlist. Plan the gear you want for every slot by stage, with item sources, upgrades, enchants, vendors, world drops and simulation sets. The old wishlist tooltip lines and drop alerts are retired so only the BiS Manager shows them.
 - **Gear & Trinkets sets:** a movable equipment-set bar with click to equip (queued safely in combat), Shift-click to save current gear, Ctrl-click to rename and right-click for settings. Turn on **Click equipped set to take it off** to click the equipped set again and restore the gear you wore before it. Sets show equipped and missing-item borders, and a `+` button creates a new set from your current gear. `/wa gear equip <set name>` equips a set by name.
 - **Trinket and weapon bar:** a movable secure bar for trinket slots and, optionally, weapon slots. Each icon shows the equipped item with a cooldown sweep and countdown, works in combat, and supports right-click to choose a fitting item from your bags. Empty slots show placeholders in edit mode so you can position the bar before gearing up.
 - **Automatic swaps:** optional rules swap gear on mount, while drinking, in Druid forms, in dungeons, raids and battlegrounds, for professions and gathering, while resting, by primary or secondary spec, and in the open world. Each rule picks a saved set, shows the active rule in the bar, and restores your previous gear when you leave the rule. The active automatic swap and its previous-gear backup are saved in your profile, so the restore also works after a reload. The Gear Sets and Automatic Swaps pages are in the WildAuras options window.
@@ -35,21 +36,23 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 1.2.2](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.2/WildAuras-1.2.2.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.2)
+- [WildAuras 2.0.0](https://github.com/uncle-bone/WildAuras/releases/download/v2.0.0/WildAuras-2.0.0.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.0.0)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
 
 | Command | |
 |---|---|
-| `/wa` or `/wildauras` | open the WildAuras window |
+| `/wa` or `/wildauras` | open the new WildAuras interface |
+| `/wa hud` or `/wa settings` | open the class HUD, raid and gear settings window |
+| `/wa ui` | open the new interface |
 | `/wa test` | turn test mode on or off |
 | `/wa click on` / `off` | turn click-to-cast on or off |
 | `/wa maxlevel on` / `off` | show the level 60 preview slots |
 | `/wa vertical <bar> on` / `off` | turn a bar vertical |
 | `/wa gear` / `on` / `off` / `gathering` / `auto on` / `auto off` / `equip <set name>` | open, toggle or control Gear & Trinkets |
-| `/wa bis` / `open` / `loot` | show BiS progress, open the BiS page or open the Loot Browser's My BiS filter |
+| `/wa bis` | open the BiS Manager |
 | `/wa raid on` / `off` / `test` / `timers` / `alerts` / `prewarns` / `sounds` | turn raid packs, timers, alerts, prewarns or sounds on or off |
 | `/wa raid set <1-4>` | select the raid audio set |
 | `/wa pull <sec>`, `/rpull`, `/pull <sec>` | start a pull timer |
@@ -70,6 +73,16 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.0.0
+
+- **New interface layer:** WildAuras now carries a themed, sidebar-based interface layer with a page search, window scaling, themes (default: WildAuras azure), tooltips, keybindings, profiles and a minimap launcher. `/wa` opens it; `/wa hud` opens the class HUD, raid and gear settings window.
+- **Dungeon Journal:** new journal window and page with bosses, loot, maps, quests, routes and guides. `/fdj` opens the journal directly.
+- **Codex loot browser:** new searchable loot browser for dungeons, reputations, honour, vendors, world bosses and sets, with costs and standing.
+- **BiS Manager:** new gear planner with stages, item sources, upgrades, enchants and simulation sets.
+- **Old pages retired:** the BiS Wishlist, Loot Finder, Loot Browser and Boss Journal pages are removed from the WildAuras settings window. Their tooltip hooks and drop alerts are turned off so the new BiS Manager owns tooltips and alerts. Boss & Dungeon Info keeps its settings page and its buttons now open the Dungeon Journal or Codex.
+- **WildAuras HUD & Raid page:** a page in the new interface opens the class HUD, layout and raid settings window while the settings for those features move into the new interface in a later update.
+- **Not in this build yet:** the leveling BiS sets from ForeverLevelingBiS are not included yet. They come in the next update.
 
 ## What's new in 1.2.2
 

@@ -2,8 +2,8 @@
 ## Title: |cff4fb4ffWild|r|cffffffffAuras|r
 ## Notes: Native class HUD packs for World of Warcraft: Forever.
 ## Author: Uncle_Bone
-## Version: 1.2.2
-## SavedVariables: WildAurasDB, WildAurasSAODB
+## Version: 2.0.0
+## SavedVariables: WildAurasDB, WildAurasSAODB, WildAurasUIDB
 ## IconTexture: Interface\AddOns\WildAuras\Media\textures\minimap.tga
 ## AddonCompartmentFunc: WildAuras_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: WildAuras_OnAddonCompartmentEnter
@@ -102,3 +102,121 @@ SpellActivationOverlay\options\variants.lua
 SpellActivationOverlay\SpellActivationOverlay.lua
 Core\SAO.lua
 SpellActivationOverlay\SpellActivationOverlay.xml
+
+# --- WildAuras UI layer: themed interface, Dungeon Journal, BiS Manager and Codex ---
+UI\core\libs\LibStub\LibStub.lua
+UI\core\libs\CallbackHandler-1.0\CallbackHandler-1.0.xml
+UI\core\libs\LibSharedMedia-3.0\lib.xml
+UI\core\libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+UI\core\libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+UI\core\Locale.lua
+UI\core\Locale\zhCN.lua
+UI\core\Locale\zhTW.lua
+UI\core\Locale\koKR.lua
+UI\core\Locale\ruRU.lua
+UI\core\Locale\frFR.lua
+UI\core\Profile.lua
+UI\core\Forever\Backend.lua
+UI\core\Media.lua
+UI\core\Tooltips.lua
+UI\core\Keys.lua
+UI\core\Inflate.lua
+UI\core\Movers.lua
+UI\core\Perf.lua
+UI\core\Forever\Scripts.lua
+UI\core\Items.lua
+UI\core\Messages.lua
+UI\core\Forever\Spec.lua
+UI\core\Forever\Sync.lua
+UI\core\Forever\Linked.lua
+UI\core\VoicePacks.lua
+UI\core\SoundFiles.lua
+UI\core\OptionsMenu.lua
+UI\core\UIKit.lua
+UI\core\Search.lua
+UI\core\Skin.lua
+UI\core\VersionCheck.lua
+UI\core\Options.lua
+UI\core\WhatsNew.lua
+UI\core\Vendor.lua
+UI\core\Guild.lua
+UI\core\GuildUI.lua
+UI\core\QoL.lua
+UI\core\Graphics.lua
+UI\core\QoLPage.lua
+UI\dj\Init.lua
+UI\dj\Locale.lua
+UI\dj\Codec.lua
+UI\dj\Data\Charts.lua
+UI\dj\Data\Dungeons.lua
+UI\dj\Data\Raids.lua
+UI\dj\Data\Entrances.lua
+UI\dj\Data\Themes.lua
+UI\dj\Data\Quests.lua
+UI\dj\Data\Chains.lua
+UI\dj\Data\QuestInfo.lua
+UI\dj\Data\Items.lua
+UI\dj\Data\Givers.lua
+UI\dj\Data\QuestStarts.lua
+UI\dj\Data\Skyborne.lua
+UI\dj\Data\Ferries.lua
+UI\dj\Data\Guides.lua
+UI\dj\Data\Tier05.lua
+UI\dj\Data\BloodOfHeroes.lua
+UI\dj\Data\Books.lua
+UI\dj\Store.lua
+UI\dj\Lookup.lua
+UI\dj\Comm.lua
+UI\dj\Quests.lua
+UI\dj\Party.lua
+UI\dj\Pins.lua
+UI\dj\Beam.lua
+UI\dj\Way.lua
+UI\dj\Routes.lua
+UI\dj\Runs.lua
+UI\dj\QuestTrack.lua
+UI\dj\Kit.lua
+UI\dj\Chart.lua
+UI\dj\QuestList.lua
+UI\dj\PartyGrid.lua
+UI\dj\BossList.lua
+UI\dj\RouteList.lua
+UI\dj\Clears.lua
+UI\dj\ClearBoard.lua
+UI\dj\Journal.lua
+UI\dj\WorldLayer.lua
+UI\dj\Waypoints.lua
+UI\dj\SkyPage.lua
+UI\dj\Ferry.lua
+UI\dj\Nodes.lua
+UI\dj\InstanceMap.lua
+UI\dj\Dock.lua
+UI\dj\Pocket.lua
+UI\dj\Guide.lua
+UI\dj\Tier05.lua
+UI\dj\Extras.lua
+UI\dj\Levelling.lua
+UI\dj\Characters.lua
+UI\dj\GoldRate.lua
+UI\dj\QuestItems.lua
+UI\bis\Gear.lua
+UI\bis\GearStats.lua
+UI\bis\EnchantData.lua
+UI\bis\Enchants.lua
+UI\bis\GearPreRaid.lua
+UI\bis\Vendors.lua
+UI\bis\VendorCosts.lua
+UI\bis\WorldDrops.lua
+UI\bis\SimsSets.lua
+UI\bis\GearSuggest.lua
+UI\bis\Upgrades.lua
+UI\bis\Stage.lua
+UI\bis\Board.lua
+UI\codex\Codex.lua
+UI\codex\Words.lua
+UI\codex\Find.lua
+UI\codex\View.lua
+UI\codex\Data.lua
+UI\codex\Raids.lua
+UI\codex\Sources.lua
+UI\codex\Checked.lua
