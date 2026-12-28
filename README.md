@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.5 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.5/WildAuras-2.1.5.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.5))
+> **[Download WildAuras 2.1.6 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.6/WildAuras-2.1.6.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.6))
 
-**Latest stable release: 2.1.5 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.6 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.5](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.5/WildAuras-2.1.5.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.5)
+- [WildAuras 2.1.6](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.6/WildAuras-2.1.6.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.6)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.6
+
+- **Codex scroll fixed:** the Loot Codex no longer jumps back to the top when you scroll down. Item names that load late now update in their rows in place, without rebuilding the page, so the list keeps its scroll position.
+- **Wishlist click keeps your place:** clicking Add or Wishlist on an item row now keeps the list at the same scroll position.
+- **Journal scroll fixed:** the same late item name update in the Journal Bosses and Loot tabs now also updates in place and no longer resets the page.
 
 ## What's new in 2.1.5
 

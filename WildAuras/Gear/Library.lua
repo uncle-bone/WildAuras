@@ -314,6 +314,39 @@ local function paintItemRow(row, id, meta, right, nameColor, rightColor)
     row:Paint(id, meta, right, nameColor, rightColor)
 end
 
+-- Repaint item rows when their item data arrives. This updates the rows in place
+-- and never rebuilds the page, so the list keeps its scroll position.
+local function rowPinger(pageKey)
+    local pending, scheduled = {}, false
+    local function run(tries)
+        scheduled = false
+        if not (WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == pageKey) then
+            pending = {}
+            return
+        end
+        local left = {}
+        for _, fn in ipairs(pending) do
+            if fn() then left[#left + 1] = fn end
+        end
+        pending = left
+        if #left > 0 and tries < 4 then
+            scheduled = true
+            C_Timer.After(1.0, function() run(tries + 1) end)
+        end
+    end
+    local function ping(fn)
+        pending[#pending + 1] = fn
+        if not scheduled then
+            scheduled = true
+            C_Timer.After(0.7, function() run(1) end)
+        end
+    end
+    local function reset() pending = {} end
+    return ping, reset
+end
+local pingCodex, resetCodexPings = rowPinger("boss-loot")
+local pingJournal, resetJournalPings = rowPinger("boss-journal")
+
 -- ============================================================================
 -- BiS Manager page
 -- ============================================================================
@@ -1019,7 +1052,7 @@ end
 -- ============================================================================
 -- Loot Codex page: dungeons, raids, reputations, PvP, vendors, world bosses, item sets and wishlist
 -- ============================================================================
-local codex = { cat = "dungeons", key = nil, sec = nil, query = "", missingAt = 0 }
+local codex = { cat = "dungeons", key = nil, sec = nil, query = "", listScroll = 0 }
 local CODEX_TABS = {
     { key = "dungeons", label = "Dungeons" },
     { key = "raids", label = "Raids" },
@@ -1313,15 +1346,23 @@ end
 local function renderCodexRows(parent, x, y, w, h, D, Cdx, cat, rows, emptyText)
     local panel = card(parent, x, y, w, h, false)
     local innerW = w - 24
+    resetCodexPings()
     local sc = scrollArea(panel, 8, -8, innerW, h - 16)
+    sc:SetScript("OnMouseWheel", function(self, delta)
+        local maxS = math.max(0, (self.content:GetHeight() or 0) - (self:GetHeight() or 0))
+        local cur = (self:GetVerticalScroll() or 0) - delta * 44
+        if cur < 0 then cur = 0 elseif cur > maxS then cur = maxS end
+        self:SetVerticalScroll(cur)
+        codex.listScroll = cur
+    end)
     if #rows == 0 then
+        codex.listScroll = 0
         sc.content:SetHeight(h - 16)
         local empty = label(panel, "body", 11.5, C.dim, emptyText or "No items here.")
         empty:SetPoint("TOPLEFT", 18, -18)
         return panel
     end
     local cy = 0
-    local missing = false
     for _, row in ipairs(rows) do
         if row.header then
             local hf = CreateFrame("Frame", nil, sc.content)
@@ -1347,32 +1388,36 @@ local function renderCodexRows(parent, x, y, w, h, D, Cdx, cat, rows, emptyText)
             local erow = newItemRow(sc.content, innerW, ITEM_ROW_H, 128)
             erow:SetPoint("TOPLEFT", 0, -cy)
             local id = row.id
-            local name, quality, ilvl, req, slot = itemData(id)
-            if not name then missing = true end
-            local bits = {}
-            if slot and slot ~= "" then bits[#bits + 1] = slot end
-            if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
-            if req and req > 0 then bits[#bits + 1] = "Req " .. req end
-            if row.where and row.where ~= "" then bits[#bits + 1] = row.where end
             local e = row.data
-            if type(e) == "table" then
-                local st = standingText(e)
-                if st then bits[#bits + 1] = st end
-                if type(e[3]) == "number" and e[3] > 0 then bits[#bits + 1] = "Rank " .. e[3] end
-            end
-            local meta = table.concat(bits, " · ")
-            if type(e) == "table" and Cdx and Cdx.CostText then
-                local okC, cost = pcall(Cdx.CostText, e)
-                if okC and type(cost) == "string" and cost ~= "" then
-                    meta = meta ~= "" and (meta .. " · " .. cost) or cost
+            local where = row.where
+            local function paint()
+                local name, quality, ilvl, req, slot = itemData(id)
+                local bits = {}
+                if slot and slot ~= "" then bits[#bits + 1] = slot end
+                if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
+                if req and req > 0 then bits[#bits + 1] = "Req " .. req end
+                if where and where ~= "" then bits[#bits + 1] = where end
+                if type(e) == "table" then
+                    local st = standingText(e)
+                    if st then bits[#bits + 1] = st end
+                    if type(e[3]) == "number" and e[3] > 0 then bits[#bits + 1] = "Rank " .. e[3] end
                 end
+                local meta = table.concat(bits, " · ")
+                if type(e) == "table" and Cdx and Cdx.CostText then
+                    local okC, cost = pcall(Cdx.CostText, e)
+                    if okC and type(cost) == "string" and cost ~= "" then
+                        meta = meta ~= "" and (meta .. " · " .. cost) or cost
+                    end
+                end
+                local pc = percentAny(D, row.odds)
+                local starred = wishIsSet(id)
+                local mark = starred and "Wishlist" or "Add"
+                local rcol = starred and C.gold or C.accent
+                local right = pc ~= "" and (pc .. "   " .. mark) or mark
+                paintItemRow(erow, id, meta, right, nil, rcol)
+                return name == nil
             end
-            local pc = percentAny(D, row.odds)
-            local starred = wishIsSet(id)
-            local mark = starred and "Wishlist" or "Add"
-            local rcol = starred and C.gold or C.accent
-            local right = pc ~= "" and (pc .. "   " .. mark) or mark
-            paintItemRow(erow, id, meta, right, nil, rcol)
+            if paint() then pingCodex(paint) end
             erow:SetScript("OnClick", function()
                 wishToggle(id)
                 redraw("boss-loot")
@@ -1381,13 +1426,11 @@ local function renderCodexRows(parent, x, y, w, h, D, Cdx, cat, rows, emptyText)
         end
     end
     sc.content:SetHeight(math.max(cy, h - 16))
-    if missing and (codex.missingAt or 0) < 3 then
-        codex.missingAt = (codex.missingAt or 0) + 1
-        C_Timer.After(1.0, function()
-            if WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-loot" then
-                WA.Options:ShowPage("boss-loot", WA.Options.scroll and WA.Options.scroll:GetVerticalScroll() or 0)
-            end
-        end)
+    if (codex.listScroll or 0) > 0 then
+        local maxS = math.max(0, (sc.content:GetHeight() or 0) - (sc:GetHeight() or 0))
+        local pos = math.min(codex.listScroll, maxS)
+        sc:SetVerticalScroll(pos)
+        codex.listScroll = pos
     end
     return panel
 end
@@ -1430,7 +1473,7 @@ local function codexRail(parent, x, y, w, h, coll, secIdx, cat, onPick)
         b:SetScript("OnLeave", function() if not active then bg:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], i % 2 == 0 and 0.03 or 0) end end)
         b:SetScript("OnClick", function()
             codex.sec = def.idx ~= 0 and def.idx or nil
-            codex.missingAt = 0
+            codex.listScroll = 0
             onPick()
         end)
     end
@@ -1458,7 +1501,7 @@ function Lib.RenderCodex(page, width)
         codex.key = nil
         codex.sec = nil
         codex.query = ""
-        codex.missingAt = 0
+        codex.listScroll = 0
         redraw("boss-loot")
     end, true)
     local y = 42
@@ -1476,11 +1519,11 @@ function Lib.RenderCodex(page, width)
         width = 196, height = 30, text = codex.query, hint = "Search items (Enter)",
         onEnter = function(text)
             codex.query = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-            codex.missingAt = 0
+            codex.listScroll = 0
             redraw("boss-loot")
         end,
         onEscape = function()
-            if codex.query ~= "" then codex.query = "" redraw("boss-loot") end
+            if codex.query ~= "" then codex.query = "" codex.listScroll = 0 redraw("boss-loot") end
         end,
     })
     search:SetPoint("TOPRIGHT", -12, -9)
@@ -1519,7 +1562,7 @@ function Lib.RenderCodex(page, width)
                     onClick = function()
                         codex.key = c.key
                         codex.sec = cat == "sets" and 1 or nil
-                        codex.missingAt = 0
+                        codex.listScroll = 0
                         redraw("boss-loot")
                     end,
                 }
@@ -1568,6 +1611,7 @@ function Lib.RenderCodex(page, width)
         t:SetJustifyH("LEFT")
         local clear = W.Button(bar2, "Clear search", { height = 26, width = 100, onClick = function()
             codex.query = ""
+            codex.listScroll = 0
             redraw("boss-loot")
         end })
         clear:SetPoint("RIGHT", -12, 0)
@@ -1739,12 +1783,10 @@ local function renderJournalBosses(page, y, width, D, inst)
     dh:SetPoint("TOPLEFT", 16, top)
     top = top - 14
     local drops = {}
-    local missing = false
     for i, id in ipairs(b.loot or {}) do
         local odds = b.odds and b.odds[i]
         if type(id) == "number" then
             drops[#drops + 1] = { id = id, odds = odds }
-            if not itemData(id) then missing = true end
         end
     end
     local dscH = math.max(40, listH + top - 16)
@@ -1754,25 +1796,20 @@ local function renderJournalBosses(page, y, width, D, inst)
     else
         local dsc = scrollArea(dp, 8, top, rightW - 16, dscH)
         dsc.content:SetHeight(math.max(#drops * ITEM_ROW_H, dscH))
+        resetJournalPings()
         for i, e in ipairs(drops) do
             local row = newItemRow(dsc.content, rightW - 24, ITEM_ROW_H, 66)
             row:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW_H)
-            local name, quality, ilvl, req, slot = itemData(e.id)
-            local bits = {}
-            if slot and slot ~= "" then bits[#bits + 1] = slot end
-            if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
-            local pc = percentText(D, e.odds)
-            paintItemRow(row, e.id, table.concat(bits, " · "), pc, nil, C.accent)
-        end
-        if missing then
-            journal.missingAt = (journal.missingAt or 0) + 1
-            if journal.missingAt <= 3 then
-                C_Timer.After(1.0, function()
-                    if WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-journal" then
-                        WA.Options:ShowPage("boss-journal", 0)
-                    end
-                end)
+            local id, odds = e.id, e.odds
+            local function paint()
+                local name, quality, ilvl, req, slot = itemData(id)
+                local bits = {}
+                if slot and slot ~= "" then bits[#bits + 1] = slot end
+                if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
+                paintItemRow(row, id, table.concat(bits, " · "), percentText(D, odds), nil, C.accent)
+                return name == nil
             end
+            if paint() then pingJournal(paint) end
         end
     end
     return y + listH
@@ -1787,28 +1824,22 @@ local function renderJournalLoot(page, y, width, D, inst)
         local none = label(panel, "body", 11.5, C.dim, "No loot listed for this instance yet.")
         none:SetPoint("TOPLEFT", 18, -18)
     else
-        local missing = false
+        resetJournalPings()
         for i, e in ipairs(items) do
             local row = newItemRow(sc.content, width - 34, ITEM_ROW_H, 76)
             row:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW_H)
-            local name, quality, ilvl, req, slot = itemData(e.id)
-            if not name then missing = true end
-            local bits = {}
-            if slot and slot ~= "" then bits[#bits + 1] = slot end
-            if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
-            if req and req > 0 then bits[#bits + 1] = "Req " .. req end
-            if e.boss and e.boss ~= "" then bits[#bits + 1] = e.boss end
-            paintItemRow(row, e.id, table.concat(bits, " · "), percentText(D, e.odds), nil, C.accent)
-        end
-        if missing then
-            journal.missingAt = (journal.missingAt or 0) + 1
-            if journal.missingAt <= 3 then
-                C_Timer.After(1.0, function()
-                    if WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-journal" then
-                        WA.Options:ShowPage("boss-journal", 0)
-                    end
-                end)
+            local id, odds, boss = e.id, e.odds, e.boss
+            local function paint()
+                local name, quality, ilvl, req, slot = itemData(id)
+                local bits = {}
+                if slot and slot ~= "" then bits[#bits + 1] = slot end
+                if ilvl and ilvl > 0 then bits[#bits + 1] = "iLvl " .. ilvl end
+                if req and req > 0 then bits[#bits + 1] = "Req " .. req end
+                if boss and boss ~= "" then bits[#bits + 1] = boss end
+                paintItemRow(row, id, table.concat(bits, " · "), percentText(D, odds), nil, C.accent)
+                return name == nil
             end
+            if paint() then pingJournal(paint) end
         end
     end
     return y + 430
