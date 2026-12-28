@@ -61,9 +61,11 @@ jobs:
           ZIP="dist/WildAuras-$VERSION.zip"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --clobber
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "WildAuras $VERSION - Stable release" \
-              --notes-file ".github/releases/$TAG.md" --latest
+              --notes-file ".github/releases/$TAG.md" --target "$GITHUB_SHA" --latest
           else
             gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" \
               --title "WildAuras $VERSION - Stable release" \
