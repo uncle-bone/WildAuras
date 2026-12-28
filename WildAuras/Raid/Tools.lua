@@ -2392,12 +2392,12 @@ function tools:UpdateBerserk(now)
             if rem > 0 and rem <= 30 and not def._z30 then
                 def._z30 = true
                 if rem > 10 then
-                    raid:PushAlert("Berserk in 30 s", "danger", def.ids and def.ids[1], "berserksoon")
+                    raid:PushAlert("Berserk in 30 s", "danger", raid:TimerIcon(def), "berserksoon")
                 end
             end
             if rem > 0 and rem <= 10 and not def._z10 then
                 def._z10 = true
-                raid:PushAlert("Berserk in 10 s", "danger", def.ids and def.ids[1], "berserk")
+                                    raid:PushAlert("Berserk in 10 s", "danger", raid:TimerIcon(def), "berserk")
             end
         end
     end
@@ -2457,7 +2457,10 @@ end
 local function TimerIconFor(raid, def)
     if raid and raid.TimerIcon then
         local ok, tex = pcall(raid.TimerIcon, raid, def)
-        if ok and type(tex) == "string" and tex ~= "" then return tex end
+        if ok then
+            local v = U.TextureValue(tex)
+            if v then return v end
+        end
     end
     return M.hunter
 end

@@ -41,19 +41,52 @@ local function JournalIconTexture(parent, value, size, fallback, wide)
     return tex
 end
 
-local function JournalBossIconFor(enc, pack)
+local function JournalBossFor(enc, pack, npc)
     local J = WA.JournalData or {}
     local jp = pack and J[pack.key]
-    if jp and enc then
-        local npc = tonumber(enc.npc)
-        local name = type(enc.name) == "string" and enc.name:lower() or nil
-        for _, b in ipairs(jp.bosses or {}) do
-            if (npc and npc > 0 and tonumber(b.npc) == npc) or (name and type(b.name) == "string" and b.name:lower() == name) then
-                if U.TextureValue(b.icon) then return b.icon, false end
-            end
+    if not (jp and enc) then return nil end
+    local bosses = jp.bosses or {}
+    local wantNPC = tonumber(npc)
+    if wantNPC and wantNPC > 0 then
+        for _, b in ipairs(bosses) do
+            if tonumber(b.npc) == wantNPC then return b end
         end
     end
-    return nil, false
+    local encNPC = tonumber(enc.npc)
+    if encNPC and encNPC > 0 then
+        for _, b in ipairs(bosses) do
+            if tonumber(b.npc) == encNPC then return b end
+        end
+    end
+    local name = type(enc.name) == "string" and enc.name:lower() or nil
+    if name then
+        for _, b in ipairs(bosses) do
+            if type(b.name) == "string" and b.name:lower() == name then return b end
+        end
+    end
+    return nil
+end
+
+local function ApplyBossIcon(tex, enc, pack, npc)
+    if not tex then return end
+    local b = JournalBossFor(enc, pack, npc)
+    if b then
+        local portrait = tonumber(b.portrait)
+        if portrait and portrait > 0 and type(SetPortraitTextureFromCreatureDisplayID) == "function" then
+            tex:SetTexture(nil)
+            local ok = pcall(SetPortraitTextureFromCreatureDisplayID, tex, portrait)
+            local drawn = ok and tex:GetTexture() or nil
+            if drawn and drawn ~= "" and drawn ~= false then
+                tex:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+                return
+            end
+        end
+        if U.TextureValue(b.icon) then
+            SetJournalIcon(tex, b.icon, nil, false)
+            return
+        end
+    end
+    SetJournalIcon(tex, nil, nil, false)
 end
 
 local function Prof()
@@ -830,8 +863,7 @@ function info:RenderBossFrames(entries, now)
             end
             slot.name:SetText(tostring(entry.name or "Boss"))
             slot.pct:SetText(entry.hpText or "")
-            local bicon, bwide = JournalBossIconFor(entry.enc, entry.pack)
-            SetJournalIcon(slot.bossIcon, bicon, nil, bwide)
+            ApplyBossIcon(slot.bossIcon, entry.enc, entry.pack, entry.npc)
             if entry.castName then
                 local castTex = entry.castTexture
                 if not castTex and entry.enc then
@@ -889,8 +921,7 @@ function info:SetTipContent(enc, pack, text)
     tf.name:SetText(tostring(enc.name or "Boss"))
     tf.pack:SetText(pack and pack.name and tostring(pack.name) or "")
     tf.text:SetText(text)
-    local bicon, bwide = JournalBossIconFor(enc, pack)
-    SetJournalIcon(tf.icon, bicon, nil, bwide)
+    ApplyBossIcon(tf.icon, enc, pack, enc.npc)
     local height = 64 + EstimateLines(text, 46) * 16
     if tf._height ~= height then
         tf._height = height

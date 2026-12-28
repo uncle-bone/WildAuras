@@ -581,13 +581,17 @@ function raid:PushPrewarn(def, rem)
 end
 
 function raid:TimerIcon(def)
-    if type(def.icon) == "string" and def.icon ~= "" then return def.icon end
+    def = def or {}
+    local icon = U.TextureValue(def.icon)
+    if icon then return icon end
     if type(def.iconID) == "number" and def.iconID > 100 then
-        return U.SpellTexture(def.iconID) or self.fallbackIcon or DEFAULT_ICON
+        local tex = U.SpellTexture(def.iconID)
+        if tex then return tex end
     end
     for _, id in ipairs(def.ids or {}) do
         if type(id) == "number" and id > 100 then
-            return U.SpellTexture(id) or self.fallbackIcon or DEFAULT_ICON
+            local tex = U.SpellTexture(id)
+            if tex then return tex end
         end
     end
     return self.fallbackIcon or DEFAULT_ICON
@@ -1031,9 +1035,8 @@ function raid:UpdateAlerts(now, prof)
         self.alertAccent:Show()
         self.alertAccent:SetVertexColor(col[1], col[2], col[3], 1)
         self.alertIcon:Show()
-        local iconID = cur.icon
-        local icon = iconID and iconID > 100 and U.SpellTexture(iconID) or self.fallbackIcon
-        self.alertIcon:SetTexture(icon or self.fallbackIcon)
+        local icon = U.TextureValue(cur.icon) or self.fallbackIcon
+        self.alertIcon:SetTexture(icon)
         self.alertText:SetTextColor(1, 1, 1)
         self.alertText:SetPoint("LEFT", 52, 0)
         self.alertText:SetPoint("RIGHT", -12, 0)
@@ -1145,12 +1148,7 @@ function raid:Update()
             if def.key == "berserk" then
                 snd = tostring(alerted):lower():find("soon", 1, true) and "berserksoon" or "berserk"
             end
-            local icon
-            for _, id in ipairs(def.ids or {}) do
-                if type(id) == "number" and id > 100 then icon = id; break end
-            end
-            if not icon and type(def.iconID) == "number" and def.iconID > 100 then icon = def.iconID end
-            self:PushAlert(alerted, def.kind, icon, snd, def.alertStyle, def.alertDur)
+            self:PushAlert(alerted, def.kind, self:TimerIcon(def), snd, def.alertStyle, def.alertDur)
         end
         local rem, dur, isCast
         if def.phase == "cast" then
