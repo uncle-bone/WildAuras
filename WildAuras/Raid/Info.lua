@@ -552,24 +552,37 @@ function info:OnUnitTooltip(tooltip, data)
     local p = Prof()
     if not self.enabled or p.enabled == false or p.unitTips == false then return false end
     if not tooltip then return false end
-    -- GameTooltip:GetUnit() returns name, unit. Prefer the unit from the tooltip data.
+    -- Tooltip unit data can be secret. Only compare and pass on non-secret strings.
     local unit, name
     if tooltip.GetUnit then
         local ok, a, b = pcall(tooltip.GetUnit, tooltip)
         if ok then
-            if type(b) == "string" then
-                name, unit = a, b
-            elseif type(a) == "string" then
-                unit = a
+            local unitToken = U.Str(b)
+            if unitToken then
+                unit = unitToken
+                name = U.Str(a)
+            else
+                unit = U.Str(a)
             end
         end
     end
-    if type(data) == "table" and type(data.unit) == "string" then
-        unit = data.unit
-        if type(data.name) == "string" then name = data.name end
+    if type(data) == "table" then
+        local dataUnit = U.Str(data.unit)
+        if dataUnit then
+            unit = dataUnit
+            local dataName = U.Str(data.name)
+            if dataName then name = dataName end
+        end
     end
-    if type(unit) ~= "string" then return false end
-    if type(name) ~= "string" or name == "" then name = UnitNameSafe(unit) end
+    if not unit and tooltip == GameTooltip then
+        local okExists, exists = pcall(UnitExists, "mouseover")
+        if okExists and U.Bool(exists) == true then
+            unit = "mouseover"
+            name = UnitNameSafe(unit)
+        end
+    end
+    if not unit then return false end
+    if not name then name = UnitNameSafe(unit) end
     local npc = UnitNPC(unit)
     local tip = npc and self:TipForNPC(npc) or nil
     if not tip and name then tip = self:TipForName(name) end

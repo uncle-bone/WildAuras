@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 1.0.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.0.0/WildAuras-1.0.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.0.0))
+> **[Download WildAuras 1.0.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.0.1/WildAuras-1.0.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.0.1))
 
-**Latest stable release: 1.0.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 1.0.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, and Boss & Dungeon Info with a full Boss Journal and Loot Browser, plus a bundled Spell Activation Overlay.
 
@@ -30,8 +30,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 1.0.0](https://github.com/uncle-bone/WildAuras/releases/download/v1.0.0/WildAuras-1.0.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.0.0)
+- [WildAuras 1.0.1](https://github.com/uncle-bone/WildAuras/releases/download/v1.0.1/WildAuras-1.0.1.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.0.1)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -63,6 +63,11 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 1.0.1
+
+- Fixed the Boss & Dungeon Info unit tooltip error in combat with secret unit values. The tooltip no longer compares secret strings, and it falls back to the hovered unit when tooltip unit data is secret.
+- Lua 5.1 syntax check, reference check, focused secret-string tooltip test and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 1.0.0
 
