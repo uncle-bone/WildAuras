@@ -114,16 +114,15 @@ local function pillTabs(parent, x, y, defs, currentKey, onPick)
     local total = 0
     for _, def in ipairs(defs) do
         local b = W.Pill(holder, { button = true, soft = def.key ~= currentKey })
-        local tw = 0
         local probe = W.FS(b, "bodySemi", 12.5, def.key == currentKey and C.text or C.dim, def.label or "")
-        tw = probe:GetStringWidth() or 0
-        probe:Hide()
+        local tw = probe:GetStringWidth() or 0
         b.label = probe
         local w = math.max(84, math.ceil(tw) + 36)
         b:SetSize(w, 32)
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 8, 0) else b:SetPoint("LEFT", 0, 0) end
         probe:ClearAllPoints()
         probe:SetPoint("CENTER")
+        probe:Show()
         b:SetScript("OnClick", function()
             if def.key ~= currentKey then onPick(def.key) end
         end)
@@ -269,11 +268,11 @@ local function newItemRow(parent, width, height, rightPad)
     row.icon:SetPoint("LEFT", 4, 0)
     row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     row.name = label(row, "bodySemi", 11.5, C.text, "")
-    row.name:SetPoint("TOPLEFT", row.icon, "RIGHT", 8, 3)
+    row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
     row.name:SetPoint("RIGHT", -rightPad, 0)
     row.name:SetJustifyH("LEFT")
     row.meta = label(row, "body", 10, C.dim, "")
-    row.meta:SetPoint("BOTTOMLEFT", row.name, "BOTTOMLEFT", 0, -1)
+    row.meta:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -1)
     row.meta:SetPoint("RIGHT", -rightPad, 0)
     row.meta:SetJustifyH("LEFT")
     row.right = label(row, "bodySemi", 11, C.accent, "RIGHT")
@@ -331,7 +330,7 @@ end
 local function classIconMarkup(cls)
     local t = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[cls]
     if not t then return "" end
-    return ("|TInterface\\WorldStateMap\\Icons-Classes:14:14:0:0:256:256:%d:%d:%d:%d|t "):format(t[1] * 256, t[2] * 256, t[3] * 256, t[4] * 256)
+    return ("|TInterface\\WorldStateFrame\\Icons-Classes:14:14:0:0:256:256:%d:%d:%d:%d|t "):format(t[1] * 256, t[2] * 256, t[3] * 256, t[4] * 256)
 end
 
 local function ownLevel()
@@ -578,9 +577,9 @@ local BIS_SLOT_ART = {
 }
 
 local function slotTex(g)
-    local ok, _, tex = pcall(GetInventorySlotInfo, BIS_SLOT_ART[g.key] or "")
-    if ok and tex then return tex end
-    return 134400
+    local icons = WA.Icons
+    if icons then return icons.user or icons.sliders or icons.info or icons.check end
+    return nil
 end
 
 local function bisSlotList(P)
@@ -649,16 +648,17 @@ local function renderBisPlan(page, y, width, P, A, myClass, cls, spec)
         icon:SetPoint("LEFT", 92, 0)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local name = label(f, "bodySemi", 11.5, C.text, "Choose item")
-        name:SetPoint("TOPLEFT", icon, "RIGHT", 8, 4)
+        name:SetPoint("TOPLEFT", icon, "TOPRIGHT", 8, -4)
         name:SetWidth(colW - 92 - 38 - 46)
         name:SetJustifyH("LEFT")
         local sub = label(f, "body", 10, C.dim, "")
-        sub:SetPoint("BOTTOMLEFT", name, "BOTTOMLEFT", 0, -2)
+        sub:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -1)
         sub:SetWidth(colW - 92 - 38 - 46)
         sub:SetJustifyH("LEFT")
         if id then
             local iname, iquality, ilvl, req, _, iicon = itemData(id)
             icon:SetTexture(iicon or 134400)
+            icon:SetVertexColor(1, 1, 1, 1)
             name:SetText(iname or ("Item " .. tostring(id)))
             local qc = qualityColor(iquality)
             local nc = qc or C.text
@@ -680,11 +680,9 @@ local function renderBisPlan(page, y, width, P, A, myClass, cls, spec)
             end
         else
             icon:SetTexture(slotTex(s.g))
-            local okS, slotArt = pcall(GetInventorySlotInfo, BIS_SLOT_ART[s.g.key] or "")
-            if okS and slotArt then icon:SetTexture(slotArt) end
+            icon:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.45)
             name:SetText("Choose item")
             name:SetTextColor(C.dim[1], C.dim[2], C.dim[3])
-            local src = nil
             sub:SetText("Click to pick gear for this slot")
         end
         local btn = CreateFrame("Button", nil, f)
@@ -792,17 +790,21 @@ local function renderBisLeveling(page, y, width, P, A, myClass, cls, spec, level
         resultsOrder[i] = g
         waiting = waiting + (tonumber(w) or 0)
     end
-    -- refresh when late item data arrives, at most a few times
+    -- refresh when late item data arrives: one pending check at most, never a loop
     bis.waiting = waiting
     local waitKey = tostring(cls) .. ":" .. tostring(spec) .. ":" .. tostring(level)
     if bis.waitKey ~= waitKey then
         bis.waitKey = waitKey
         bis.retries = 0
+        bis.retryPending = nil
     end
-    if waiting > 0 and (bis.retries or 0) < 6 then
+    if waiting > 0 and (bis.retries or 0) < 2 and not bis.retryPending then
         bis.retries = (bis.retries or 0) + 1
-        C_Timer.After(1.5, function()
-            if bis.tab == "leveling" and WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-bis" then
+        bis.retryPending = true
+        C_Timer.After(1.6, function()
+            bis.retryPending = nil
+            if bis.tab == "leveling" and bis.waiting and bis.waiting > 0
+                and WA.Options and WA.Options.IsOpen and WA.Options:IsOpen() and WA.Options.currentPage == "boss-bis" then
                 WA.Options:ShowPage("boss-bis", 0)
             end
         end)
@@ -833,6 +835,7 @@ local function renderBisLeveling(page, y, width, P, A, myClass, cls, spec, level
         icon:SetPoint("TOPLEFT", 12, -8)
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         icon:SetTexture(slotTex(g))
+        icon:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.85)
         local title = label(f, "bodySemi", 12, C.text, P.SlotName(g))
         title:SetPoint("LEFT", icon, "RIGHT", 7, 0)
         local res = results[g.key] or {}
@@ -1123,7 +1126,7 @@ local function renderCodexItemList(parent, x, y, w, h, D, items, emptyText)
     local wanted = wishSet()
     local missing = false
     for i, e in ipairs(items) do
-        local row = newItemRow(sc.content, innerW, ITEM_ROW_H, 74)
+        local row = newItemRow(sc.content, innerW, ITEM_ROW_H, 132)
         row:SetPoint("TOPLEFT", 0, -(i - 1) * ITEM_ROW_H)
         local name, quality, ilvl, req, slot = itemData(e.id)
         if not name then missing = true end
@@ -1133,11 +1136,10 @@ local function renderCodexItemList(parent, x, y, w, h, D, items, emptyText)
         if req and req > 0 then bits[#bits + 1] = "Req " .. req end
         if e.boss and e.boss ~= "" then bits[#bits + 1] = e.boss end
         local pc = percentText(D, e.odds)
-        if pc == "" and e.odds == false then pc = "" end
         local starred = wanted[e.id] or wishIsSet(e.id)
-        local mark = starred and "★" or "☆"
-        local rcol = starred and C.gold or C.dim
-        local right = pc ~= "" and (mark .. "  " .. pc) or mark
+        local mark = starred and "In plan" or "Add"
+        local rcol = starred and C.gold or C.accent
+        local right = pc ~= "" and (pc .. "   " .. mark) or mark
         paintItemRow(row, e.id, table.concat(bits, " · "), right, nil, rcol)
         row:SetScript("OnClick", function()
             wishToggle(e.id)

@@ -799,6 +799,9 @@ function Advisor.RankSlot(group, c, level, reach, weights, any)
         local floor = (not any) and reachable(itemID, nil) or 0
         if floor > level + reach then
             if not blockedFrontier or floor < blockedFrontier then blockedFrontier = floor end
+        elseif not any and level < 60 and floor <= 0 and not C_Item.GetItemInfo(itemID) then
+            -- No quest or dungeon level to go by and the item data is not cached yet: leave it out
+            -- below level 60 so a low-level list does not ask the game for hundreds of items.
         else
             local ready = want(itemID)
             if ready then
