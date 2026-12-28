@@ -2504,7 +2504,7 @@ function tools:UpdateRaidReminder(now)
                 clickChanged = true
             end
             s.tooltipTitle = name
-            s.tooltipDesc = name and (WA.Reminders and WA.Reminders.CastModeHint and WA.Reminders:CastModeHint(castMode)
+            s.tooltipDesc = name and (WA.Reminders and WA.Reminders.CastModeHint and WA.Reminders:CastModeHint(castMode, name)
                 or "Left Click: cast on yourself or your friendly target.") or nil
             if not s.shown then
                 s.frame:Show()

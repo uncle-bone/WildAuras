@@ -236,7 +236,7 @@ local ASPECT_DEFS = {
     { name = "Aspect of the Pack", spells = { 13159 }, lookup = { "Aspect of the Pack" } },
     { name = "Aspect of the Beast", spells = { 13161 }, lookup = { "Aspect of the Beast" } },
     { name = "Aspect of the Wild", spells = { 20043 }, lookup = { "Aspect of the Wild" } },
-    { name = "Aspect of the Viper", spells = { 34074 }, lookup = { "Aspect of the Viper" } },
+    { name = "Aspect of the Viper", spells = { 415423 }, lookup = { "Aspect of the Viper" } },
 }
 local RANGED_DEFS = {
     { name = "Auto Shot", spells = { 75 }, lookup = { "Auto Shot", "Shoot" }, width = 40, height = 36 },
@@ -271,7 +271,6 @@ local STANCE_DEFS = {
         { name = "Shadow Resistance Aura", spells = { 19876, 19895, 19896 }, lookup = { "Shadow Resistance Aura" } },
         { name = "Frost Resistance Aura", spells = { 19888, 19897, 19898 }, lookup = { "Frost Resistance Aura" } },
         { name = "Fire Resistance Aura", spells = { 19891, 19899, 19900 }, lookup = { "Fire Resistance Aura" } },
-        { name = "Sanctity Aura", spells = { 20218 }, lookup = { "Sanctity Aura" } },
         { name = "Righteous Fury", spells = { 25780 }, lookup = { "Righteous Fury" } },
         { name = "Seal of Righteousness", spells = { 20154 }, lookup = { "Seal of Righteousness" } },
         { name = "Seal of the Crusader", spells = { 20162 }, lookup = { "Seal of the Crusader" } },
@@ -282,7 +281,6 @@ local STANCE_DEFS = {
         { name = "Blessing of Might", spells = { 19740 }, lookup = { "Blessing of Might" } },
         { name = "Blessing of Wisdom", spells = { 19742 }, lookup = { "Blessing of Wisdom" } },
         { name = "Blessing of Kings", spells = { 20217 }, lookup = { "Blessing of Kings" } },
-        { name = "Blessing of Light", spells = { 19977 }, lookup = { "Blessing of Light" }, specs = { [1] = true } },
         { name = "Blessing of Sacrifice", spells = { 6940 }, lookup = { "Blessing of Sacrifice" } },
     } },
     DRUID = { label = "Forms Bar", desc = "Druid shapeshift forms. The active form glows gold.", defs = {
@@ -296,7 +294,7 @@ local STANCE_DEFS = {
     WARLOCK = { label = "Armor Bar", desc = "Warlock armor spells such as Demon Armor and Demon Skin. The active armor glows gold.", defs = {
         { name = "Demon Skin", spells = { 687, 696 }, lookup = { "Demon Skin" } },
         { name = "Demon Armor", spells = { 706, 1086, 11733, 11734, 11735 }, lookup = { "Demon Armor" } },
-        { name = "Soul Link", spells = { 19028, 25228 }, lookup = { "Soul Link" }, specs = { [2] = true } },
+        { name = "Soul Link", spells = { 19028 }, lookup = { "Soul Link" }, specs = { [2] = true } },
     } },
     WARRIOR = { label = "Stances Bar", desc = "Warrior stances. The active stance glows gold.", defs = {
         { name = "Battle Stance", spells = { 2457 }, lookup = { "Battle Stance" } },
@@ -325,11 +323,11 @@ local STANCE_DEFS = {
     ROGUE = { label = "Poisons & Buffs Bar", desc = "Rogue poisons and abilities to keep active. Active poisons and buffs glow gold.", defs = {
         { name = "Slice and Dice", spells = { 6774 }, lookup = { "Slice and Dice" } },
         { name = "Stealth", spells = { 1784 }, lookup = { "Stealth" } },
-        { name = "Deadly Poison", spells = { 2818 }, lookup = { "Deadly Poison" } },
+        { name = "Deadly Poison", spells = { 2823 }, lookup = { "Deadly Poison" } },
         { name = "Instant Poison", spells = { 8679 }, lookup = { "Instant Poison" } },
-        { name = "Wound Poison", spells = { 13218 }, lookup = { "Wound Poison" } },
+        { name = "Wound Poison", spells = { 13219 }, lookup = { "Wound Poison" } },
         { name = "Crippling Poison", spells = { 3408 }, lookup = { "Crippling Poison" } },
-        { name = "Mind-numbing Poison", spells = { 5760 }, lookup = { "Mind-numbing Poison" } },
+        { name = "Mind-numbing Poison", spells = { 5761 }, lookup = { "Mind-numbing Poison" } },
     } },
 }
 

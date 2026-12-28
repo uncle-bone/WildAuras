@@ -48,7 +48,7 @@ local HUNTER_ASPECTS = {
     Def("Aspect of the Pack", { 13159 }),
     Def("Aspect of the Beast", { 13161 }),
     Def("Aspect of the Wild", { 20043 }),
-    Def("Aspect of the Viper", { 34074 }),
+    Def("Aspect of the Viper", { 415423 }),
 }
 local PALADIN_AURAS = {
     Def("Devotion Aura", { 465, 10290, 643, 10291, 1032, 10292, 10293 }),
@@ -57,7 +57,6 @@ local PALADIN_AURAS = {
     Def("Shadow Resistance Aura", { 19876, 19895, 19896 }),
     Def("Frost Resistance Aura", { 19888, 19897, 19898 }),
     Def("Fire Resistance Aura", { 19891, 19899, 19900 }),
-    Def("Sanctity Aura", { 20218 }),
 }
 local WARRIOR_STANCES = {
     Def("Battle Stance", { 2457 }),
@@ -65,15 +64,15 @@ local WARRIOR_STANCES = {
     Def("Berserker Stance", { 2458 }),
 }
 local ROGUE_POISONS = {
-    Def("Deadly Poison", { 2818 }),
+    Def("Deadly Poison", { 2823 }),
     Def("Instant Poison", { 8679 }),
-    Def("Wound Poison", { 13218 }),
+    Def("Wound Poison", { 13219 }),
     Def("Crippling Poison", { 3408 }),
-    Def("Mind-numbing Poison", { 5760 }),
+    Def("Mind-numbing Poison", { 5761 }),
 }
 local SHAMAN_SHIELDS = {
     Def("Lightning Shield", { 324 }),
-    Def("Water Shield", { 408510, 408511, 409941 }),
+    Def("Water Shield", { 408510 }),
 }
 local SHAMAN_IMBUES = {
     Def("Rockbiter Weapon", { 8017 }),
@@ -89,6 +88,29 @@ local MAGE_ARMORS = {
 local WARLOCK_ARMORS = {
     Def("Demon Armor", { 706, 1086, 11733, 11734, 11735 }),
     Def("Demon Skin", { 687, 696 }),
+}
+
+-- Weapon coatings and imbues are not player auras in Forever. Read their
+-- enchant IDs from C_Item.GetWeaponEnchantInfo instead.
+local WEAPON_ENCHANTS = {
+    ["Deadly Poison"] = { [7] = true, [8] = true, [626] = true, [627] = true, [2630] = true },
+    ["Instant Poison"] = { [323] = true, [324] = true, [325] = true, [623] = true, [624] = true, [625] = true },
+    ["Wound Poison"] = { [703] = true, [704] = true, [705] = true, [706] = true },
+    ["Crippling Poison"] = { [22] = true, [603] = true },
+    ["Mind-numbing Poison"] = { [35] = true, [23] = true, [643] = true },
+    ["Rockbiter Weapon"] = { [29] = true, [6] = true, [1] = true, [503] = true, [1663] = true, [683] = true, [1664] = true },
+    ["Flametongue Weapon"] = { [5] = true, [4] = true, [3] = true, [523] = true, [1665] = true, [1666] = true },
+    ["Frostbrand Weapon"] = { [2] = true, [12] = true, [524] = true, [1667] = true, [1668] = true },
+    ["Windfury Weapon"] = { [283] = true, [284] = true, [525] = true, [1669] = true },
+}
+
+-- Item IDs by rank, highest first, for the click macro that applies a poison.
+local POISON_ITEMS = {
+    ["Deadly Poison"] = { 20844, 8985, 8984, 2893, 2892 },
+    ["Instant Poison"] = { 8928, 8927, 8926, 6950, 6949, 6947 },
+    ["Wound Poison"] = { 10922, 10921, 10920, 10918 },
+    ["Crippling Poison"] = { 3776, 3775 },
+    ["Mind-numbing Poison"] = { 9186, 6951, 5237 },
 }
 
 -- Rule kinds:
@@ -109,18 +131,16 @@ local RULES = {
             Def("Blessing of Might", { 19740 }, nil, { [3] = true }, "friendly"),
             Def("Blessing of Wisdom", { 19742 }, nil, { [1] = true }, "friendly"),
             Def("Blessing of Kings", { 20217 }, nil, { [2] = true, [3] = true }, "friendly"),
-            Def("Blessing of Light", { 19977 }, nil, { [1] = true }, "friendly"),
-            Def("Blessing of Sanctuary", { 20911 }, nil, { [2] = true }, "friendly"),
         } },
     },
     WARRIOR = {
         { kind = "stance", label = "Your spec stance (Battle for Arms, Berserker for Fury, Defensive for Protection)", defs = WARRIOR_STANCES, pick = { [1] = 2457, [2] = 2458, [3] = 71 }, fallback = 2457, mode = "player" },
-        { kind = "any", label = "Any shout (Battle Shout or Commanding Shout)", defs = {
-            Def("Battle Shout", { 2048 }), Def("Commanding Shout", { 469 }),
-        }, pick = { [1] = 2048, [2] = 2048, [3] = 2048 }, fallback = 2048, mode = "friendly" },
+        { kind = "any", label = "Battle Shout", defs = {
+            Def("Battle Shout", { 6673 }),
+        }, pick = { [1] = 6673, [2] = 6673, [3] = 6673 }, fallback = 6673, mode = "friendly" },
     },
     ROGUE = {
-        { kind = "any", label = "Any weapon poison", defs = ROGUE_POISONS, pick = { [1] = 2818, [2] = 2818, [3] = 2818 }, fallback = 8679, mode = "player" },
+        { kind = "any", label = "Any weapon poison", defs = ROGUE_POISONS, pick = { [1] = 2823, [2] = 2823, [3] = 2823 }, fallback = 8679, mode = "player" },
         { kind = "all", defs = {
             Def("Slice and Dice", { 6774 }, nil, { [1] = true, [2] = true }, "player"),
         } },
@@ -130,7 +150,7 @@ local RULES = {
             Def("Inner Fire", { 588 }, nil, nil, "player"),
             Def("Power Word: Fortitude", { 1243, 21562 }, { "Prayer of Fortitude" }, nil, "friendly"),
             Def("Shadow Protection", { 976, 27683 }, { "Prayer of Shadow Protection" }, nil, "friendly"),
-            Def("Divine Spirit", { 14752, 25392 }, { "Prayer of Spirit" }, nil, "friendly"),
+            Def("Divine Spirit", { 14752 }, { "Prayer of Spirit" }, nil, "friendly"),
             Def("Shadowform", { 15473 }, nil, { [3] = true }, "player"),
         } },
     },
@@ -150,7 +170,7 @@ local RULES = {
     WARLOCK = {
         { kind = "any", label = "Any armor spell (Demon Armor or Demon Skin)", defs = WARLOCK_ARMORS, pick = { [1] = 706, [2] = 706, [3] = 706 }, fallback = 687, mode = "player" },
         { kind = "all", defs = {
-            Def("Soul Link", { 25228, 19028 }, nil, { [2] = true }, "player"),
+            Def("Soul Link", { 19028 }, nil, { [2] = true }, "player"),
             Def("Unending Breath", { 5697 }, nil, nil, "friendly"),
             Def("Detect Invisibility", { 132 }, nil, nil, "friendly"),
         } },
@@ -159,7 +179,6 @@ local RULES = {
         { kind = "all", defs = {
             Def("Mark of the Wild", { 1126, 21849 }, { "Gift of the Wild" }, nil, "friendly"),
             Def("Thorns", { 467, 8914 }, nil, nil, "friendly"),
-            Def("Omen of Clarity", { 16864 }, nil, nil, "player"),
             Def("Moonkin Form", { 24858 }, nil, { [1] = true }, "player"),
         } },
     },
@@ -189,7 +208,43 @@ local function RawAuraActive(unit, filter, names)
     return false
 end
 
+local function IsSecretValue(v)
+    if type(secret) ~= "function" then return false end
+    local ok, isSecret = pcall(secret, v)
+    return ok and isSecret == true
+end
+
+local function WeaponEnchantActive(def)
+    local enchants = def and WEAPON_ENCHANTS[def.name]
+    local query = C_Item and C_Item.GetWeaponEnchantInfo
+    if not enchants or type(query) ~= "function" then return false end
+    local slots = { 0, 1, 2 }
+    if Enum and Enum.WeaponSlot then
+        slots = {
+            Enum.WeaponSlot.MainHand or 0,
+            Enum.WeaponSlot.OffHand or 1,
+            Enum.WeaponSlot.Ranged or 2,
+        }
+    end
+    for _, slot in ipairs(slots) do
+        local ok, list = pcall(query, slot)
+        if ok and type(list) == "table" then
+            for _, info in pairs(list) do
+                if type(info) == "table" then
+                    local has, id = info.hasEnchant, info.enchantID
+                    if not IsSecretValue(has) and not IsSecretValue(id) and has == true then
+                        local enchantID = tonumber(id)
+                        if enchantID and enchants[enchantID] then return true end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
 local function DefActive(def)
+    if WeaponEnchantActive(def) then return true end
     local map = U.GetAuraMap("player", "HELPFUL")
     local ids = {}
     for _, id in ipairs(def.spells or {}) do ids[#ids + 1] = id end
@@ -424,6 +479,12 @@ end
 function reminders:BuildCastMacro(name, castMode)
     name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if name == "" then return nil end
+    local items = POISON_ITEMS[name]
+    if items then
+        local lines = {}
+        for _, id in ipairs(items) do lines[#lines + 1] = "/use " .. id end
+        return table.concat(lines, "\n")
+    end
     if castMode == "player" then
         return "/cast [@player] " .. name
     elseif castMode == "target" then
@@ -432,7 +493,8 @@ function reminders:BuildCastMacro(name, castMode)
     return "/cast [help,nodead] " .. name .. "; [@player] " .. name
 end
 
-function reminders:CastModeHint(castMode)
+function reminders:CastModeHint(castMode, name)
+    if name and POISON_ITEMS[name] then return "Left Click: apply this poison from your bags." end
     if castMode == "player" then return "Left Click: cast on yourself." end
     if castMode == "target" then return "Left Click: cast on your target." end
     return "Left Click: cast on your friendly target, or on yourself when you have no friendly target."
