@@ -463,16 +463,6 @@ function WA:IsEditMode()
     return self.editMode == true
 end
 
--- Open the new WildAuras UI (Dungeon Journal, Codex, BiS Manager, settings) when it is loaded.
-function WA:OpenUI(page)
-    local UI = _G.WildAuras
-    if type(UI) == "table" and UI.ToggleOptions then
-        UI:ToggleOptions(type(page) == "string" and page or nil)
-        return true
-    end
-    return false
-end
-
 -- Slash commands -------------------------------------------------------------
 local function OnSlash(msg)
     local cmd = (msg or ""):match("^%s*(%S+)")
@@ -482,11 +472,7 @@ local function OnSlash(msg)
     arg1 = arg1 and arg1:lower() or ""
     arg2 = arg2 and arg2:lower() or ""
     if cmd == "" then
-        if not WA:OpenUI() and WA.Options then WA.Options:Toggle() end
-    elseif cmd == "hud" or cmd == "settings" then
         if WA.Options then WA.Options:Toggle() end
-    elseif cmd == "ui" then
-        if not WA:OpenUI() then WA:Print("The new UI is not loaded.") end
     elseif cmd == "edit" then
         WA:ToggleEditMode()
     elseif cmd == "click" then
@@ -557,11 +543,11 @@ local function OnSlash(msg)
     elseif cmd == "gear" then
         if WA.Gear then WA.Gear:Slash(rawArgs) else WA:Print("Gear & Trinkets is not loaded.") end
     elseif cmd == "bis" then
-        if not WA:OpenUI("bis") and WA.BiS then WA.BiS:Slash(rawArgs) end
+        if WA.BiS then WA.BiS:Slash(rawArgs) else WA:Print("BiS Wishlist is not loaded.") end
     elseif cmd == "debug" then
         if WA.module and WA.module.DebugInfo then WA.module:DebugInfo() else WA:Print("No module debug available.") end
     else
-        WA:Print("Commands: /wa (open UI), /wa hud (HUD & raid settings), /wa ui, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa bis, /wa reset, /wa debug")
+        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa bis, /wa reset, /wa debug")
     end
 end
 
