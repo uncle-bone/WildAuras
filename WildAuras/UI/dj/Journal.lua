@@ -1090,7 +1090,7 @@ local function makeShell()
     headRule:SetPoint("BOTTOMLEFT")
     headRule:SetPoint("BOTTOMRIGHT")
     Addon.UIKit.PixelLine(headRule)
-    Kit.Gradient(headRule, "HORIZONTAL", C.accent, 0.55, 0.05, "OVERLAY", 2)
+    Kit.Paint(headRule, C.accent, 0.45)
     Kit.EdgeColor(shell, C.accent, 0.45)
     local gear = Kit.IconButton(shell.head, "fc:icon-gear", 28, L.SETTINGS, function() Journal.Settings() end)
     gear:SetPoint("RIGHT", shell.close, "LEFT", -4, 0)
@@ -2384,6 +2384,19 @@ end
 
 function Journal.Open(d, tab, boss)
     if boss and boss.under then boss = boss.under end
+    -- One WildAuras window: open the journal page inside it, never a separate journal window.
+    if Addon.NoStandaloneOptions and Addon.Options and Addon.EmbedDungeonJournal then
+        Journal.opening = true
+        Addon.Options:Open("boss-journal")
+        Journal.opening = nil
+        if not d and not tab then return end
+        Journal.Select(d or current or FDJ.ByKey[FDJ.db.window.dungeon or ""] or FDJ.SuggestedDungeon(), tab)
+        if boss then
+            if tabs.current == "overview" then pages.overview.book:Pick(boss)
+            elseif tab == "map" then pages.map.chart:FocusBoss(boss) end
+        end
+        return
+    end
     Journal.opening = true
     reveal()
     Journal.opening = nil

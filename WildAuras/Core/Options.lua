@@ -1074,11 +1074,17 @@ function Options:ShowPage(key, keepScrollY)
             else
                 host:SetAllPoints(self.embed)
             end
+            -- Build the page while its host is hidden, then show it. The pages refresh on their
+            -- first OnShow, so they fill in on the first click instead of needing a second visit.
+            host:Hide()
             self.embedHosts[key] = host
             local ok, err = pcall(fullDef.build, host)
             if not ok then WA:Print("Could not open " .. tostring(fullDef.title or fullDef.label) .. ": " .. tostring(err)) end
         end
-        for k, h in pairs(self.embedHosts) do h:SetShown(k == key) end
+        for k, h in pairs(self.embedHosts) do
+            local show = k == key
+            if show then h:Show() else h:Hide() end
+        end
         self.pageFrame = host
         self:UpdateScrollbar()
         return

@@ -3807,9 +3807,9 @@ end
 
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
-    { key = "boss-journal", label = "Dungeon Journal", title = "Dungeon Journal", subtitle = "Every dungeon and raid: bosses, abilities, drops, quests and routes.", icon = WA.Icons.sliders, build = EmbedNewModule("journal") },
-    { key = "boss-loot", label = "Codex", title = "Codex", subtitle = "Loot browser: every drop, vendor, reputation and PvP reward, with search and filters.", icon = WA.Icons.info, lift = 54, build = EmbedNewModule("codex") },
-    { key = "boss-bis", label = "BiS Manager", title = "BiS Manager", subtitle = "Plan level 60 and leveling BiS for every class and spec, with tooltips and drop alerts.", icon = WA.Icons.check, lift = 54, build = EmbedNewModule("bis") },
+    { key = "boss-journal", label = "Journal", title = "WildAuras Journal", subtitle = "Every dungeon and raid: bosses, abilities, drops and quests.", icon = WA.Icons.sliders, render = function(page, width) return WA.Library and WA.Library.RenderJournal(page, width) or 60 end },
+    { key = "boss-loot", label = "Loot Codex", title = "WildAuras Codex", subtitle = "Dungeon and raid loot, searchable, with your plan wishlist.", icon = WA.Icons.info, render = function(page, width) return WA.Library and WA.Library.RenderCodex(page, width) or 60 end },
+    { key = "boss-bis", label = "BiS Manager", title = "WildAuras BiS Manager", subtitle = "Gear plans for your character and leveling lists for every class and spec.", icon = WA.Icons.check, render = function(page, width) return WA.Library and WA.Library.RenderBiS(page, width) or 60 end },
 }
 
 WA.Host:RegisterModule(info)
