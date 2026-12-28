@@ -508,19 +508,38 @@ local function ShowItemTip(owner, id)
     GameTooltip:Show()
 end
 
-local function InstallTooltipHook()
-    if not GameTooltip or GameTooltip._waBisHooked or not GameTooltip.HookScript then return end
-    GameTooltip._waBisHooked = true
-    GameTooltip:HookScript("OnTooltipSetItem", function(tip)
-        if not WA.BiS then return end
+local function OnItemTooltip(tip, itemID)
+    if not WA.BiS or not tip then return end
+    local id = tonumber(itemID)
+    if not id then
         local ok, _, link = pcall(tip.GetItem, tip)
         link = ok and U.Str(link) or nil
-        local id = BiS:IDFromLink(link)
-        if id then BiS:AppendTooltipLines(tip, id) end
-    end)
-    GameTooltip:HookScript("OnTooltipCleared", function(tip)
-        tip._waBisId = nil
-    end)
+        id = BiS:IDFromLink(link)
+    end
+    if id then BiS:AppendTooltipLines(tip, id) end
+end
+
+local function InstallTooltipHook()
+    if not GameTooltip or GameTooltip._waBisHooked then return end
+    local installed = false
+    if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum
+        and Enum.TooltipDataType and Enum.TooltipDataType.Item then
+        local ok = pcall(TooltipDataProcessor.AddTooltipPostCall, Enum.TooltipDataType.Item,
+            function(tip, data) OnItemTooltip(tip, data and data.id) end)
+        installed = ok
+    end
+    if not installed and GameTooltip.HookScript then
+        local ok = pcall(GameTooltip.HookScript, GameTooltip, "OnTooltipSetItem",
+            function(tip) OnItemTooltip(tip, nil) end)
+        installed = ok
+    end
+    if not installed then return end
+    GameTooltip._waBisHooked = true
+    if GameTooltip.HookScript then
+        pcall(GameTooltip.HookScript, GameTooltip, "OnHide", function(tip)
+            tip._waBisId = nil
+        end)
+    end
 end
 
 -- Drop alerts -----------------------------------------------------------------

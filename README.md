@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 1.2.0 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.0/WildAuras-1.2.0.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.0))
+> **[Download WildAuras 1.2.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.1/WildAuras-1.2.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.1))
 
-**Latest stable release: 1.2.0 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 1.2.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, Boss & Dungeon Info with a full Boss Journal, Loot Browser and BiS Wishlist, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 1.2.0](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.0/WildAuras-1.2.0.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.0)
+- [WildAuras 1.2.1](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.1/WildAuras-1.2.1.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.1)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 1.2.1
+
+- **Fixed the BiS Wishlist load error:** `Gear/BiS.lua` now adds its item tooltip lines with the client's `TooltipDataProcessor` instead of the `OnTooltipSetItem` tooltip script, which this client rejects. The older tooltip hook stays as a safe fallback. The BiS page, spec selector, picker, Loot Browser `My BiS` filter, drop alerts and `/wa bis` commands load again.
+- **Item tooltips:** BiS wishlist status, rank and source lines show on item hover again, and the tooltip marker resets when a tooltip closes.
+- Lua 5.1 syntax check, reference check, focused tooltip hook mock test and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 1.2.0
 
