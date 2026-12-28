@@ -3495,7 +3495,7 @@ local function RenderExtras(page, width)
         { title = "Boss shield bar", desc = "Shows a boss damage absorb bar and how much shield is left.", field = "packShield", on = p.packShield ~= false },
         { title = "Berserk countdown warnings", desc = "Adds Berserk in 30 s and Berserk in 10 s callouts when a boss has a Berserk or Enrage timer.", field = "packBerserk", on = p.packBerserk ~= false },
         { title = "Berserk bar", desc = "Dedicated Berserk or Enrage bar with time left when the boss has a Berserk timer.", field = "packBerserkBar", on = p.packBerserkBar ~= false },
-        { title = "Raid reminder icons", desc = "Big red reminder icons for missing class buffs, stances and your tracked buffs. The Raid Reminder page sets when they show and adds extra buffs.", field = "packReminder", on = p.packReminder ~= false },
+        { title = "Raid reminder icons", desc = "Big red reminder icons for missing class buffs, stances and your tracked buffs. The Raid Reminder page sets when they show and lets you edit the reminder list.", field = "packReminder", on = p.packReminder ~= false },
         { title = "Special warning text", desc = "Big center warning text when a danger ability is casting or about to land.", field = "packWarn", on = p.packWarn ~= false },
         { title = "Circle callouts", desc = "Shows a colored countdown ring with the raid pack callout, such as SPREAD, MOVE, MOVE OUT or Dodge Slam. It also shows MOVE OUT when you have Lunar Fire or Umbral Fire. Raid test mode shows a SPREAD sample.", field = "packCircle", on = p.packCircle ~= false },
         { title = "Debuff icons", desc = "Shows your current harmful effects during a boss encounter.", field = "packIcons", on = p.packIcons ~= false },
@@ -3567,68 +3567,185 @@ local function RenderReminderPage(page, width)
         if WA.module.SpecName then local ok, n = pcall(WA.module.SpecName, WA.module); if ok and type(n) == "string" then specName = n end end
     end
     local who = tostring(className) .. (specName ~= "" and (" (" .. specName .. ")") or "")
-    local summary = rem and rem:ClassSummary(classToken, specIndex) or ""
-    y = Heading(page, y, "Built in", "Reminders for " .. who, "These reminders come from your class and current specialization. Low-level characters skip spells they have not learned yet.", width)
-    local lines = rem and rem.ClassReminderLines and rem:ClassReminderLines(classToken, specIndex) or {}
-    if #lines == 0 then
-        y = Info(page, y, summary, width)
-    else
-        y = Info(page, y, "Reminder spells for " .. who .. ":", width)
-        for _, line in ipairs(lines) do
-            y = Info(page, y, line, width)
+
+    local function refreshAfter()
+        tools:UpdateRaidReminder(GetTime())
+        if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+    end
+
+    local function dropReminderSpell()
+        if not (GetCursorInfo and WA.Reminders) then return end
+        local kind, a, b = GetCursorInfo()
+        if kind ~= "spell" then return end
+        local id = tonumber(b) or tonumber(a)
+        if not id then return end
+        if ClearCursor then pcall(ClearCursor) end
+        local ok, msg = WA.Reminders:AddTracked(math.floor(id))
+        WA:Print(msg)
+        if ok then refreshAfter() end
+    end
+
+    local rows = (rem and rem.Rows and rem:Rows(classToken, specIndex)) or {}
+    local shownCount = 0
+    for _, r in ipairs(rows) do if not r.hidden then shownCount = shownCount + 1 end end
+    local anyEdit = rem and rem.HasEdits and rem:HasEdits() or false
+    local iconsOn = p.packReminder ~= false
+
+    y = Heading(page, y, "Reminder spells", "Edit reminders", "Use ^ and v on a row or drag rows to reorder. Removed built-in reminders stay in the list with a Restore button. Type a buff or spell name or ID and press Enter, or drag a spell from your spellbook onto the card.", width)
+    local rowH = 36
+    local bottomH = 92
+    local cardH = 46 + math.max(1, #rows) * rowH + bottomH
+    local card = Card(page, y, cardH, M.card, width)
+    card:EnableMouse(true)
+    card:SetScript("OnReceiveDrag", function() dropReminderSpell() end)
+
+    local title = W.FS(card, "displaySemi", 15, C.text, "Reminders for " .. who)
+    title:SetPoint("TOPLEFT", 18, -12)
+    local countText = tostring(shownCount) .. " active  ·  " .. tostring(#rows) .. " rows" .. (iconsOn and "" or "  ·  icons OFF")
+    local count = W.FS(card, "body", 10.5, iconsOn and (shownCount > 0 and C.green or C.gold) or C.red, countText)
+    count:SetPoint("LEFT", title, "RIGHT", 10, 0)
+
+    if anyEdit then
+        local resetBtn = W.Button(card, "Reset list", { width = 112, height = 24, fontSize = 11, icon = WA.Icons.reset, onClick = function()
+            if WA.Reminders and WA.Reminders.ResetRows then WA.Reminders:ResetRows() end
+            WA:Print("Raid Reminder list reset to the default order.")
+            refreshAfter()
+        end, tip = "Reset reminders", tipDesc = "Restore the built-in reminders and their order. Your custom buffs stay in the list." })
+        resetBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -12, -8)
+    end
+
+    if #rows == 0 then
+        local empty = W.FS(card, "body", 12, C.dim, "No reminders yet. Add one below or drop one from your spellbook.")
+        empty:SetPoint("TOPLEFT", 20, -48)
+    end
+    for i, r in ipairs(rows) do
+        local ry = -42 - (i - 1) * rowH
+        local hidden = r.hidden == true
+        local key = r.key
+        local isCustom = r.custom == true
+        local row = CreateFrame("Button", nil, card)
+        row:SetSize(width - 32, rowH - 2)
+        row:SetPoint("TOPLEFT", 16, ry)
+        row._reminderRowKey = key
+        local rowBg = row:CreateTexture(nil, "BACKGROUND")
+        rowBg:SetAllPoints(row)
+        rowBg:SetTexture(M.pillSoft)
+        W.Slice(rowBg, 10)
+        rowBg:SetAlpha(0)
+        row:SetScript("OnEnter", function()
+            rowBg:SetAlpha(0.7)
+            local d = WA.Options and WA.Options._reminderDrag
+            if d and d.key ~= key and not hidden then d.target = key end
+        end)
+        row:SetScript("OnLeave", function() rowBg:SetAlpha(0) end)
+        row:SetScript("OnDragStart", function(self)
+            if hidden then return end
+            if WA.Options then WA.Options._reminderDrag = { key = key, classToken = classToken, spec = specIndex } end
+            self:SetAlpha(0.5)
+        end)
+        row:SetScript("OnDragStop", function(self)
+            self:SetAlpha(1)
+            local d = WA.Options and WA.Options._reminderDrag
+            if WA.Options then WA.Options._reminderDrag = nil end
+            if d and d.key == key and GetMouseFocus then
+                local focus = GetMouseFocus()
+                if focus and focus._reminderRowKey and focus._reminderRowKey ~= key then
+                    if WA.Reminders and WA.Reminders.MoveRowTo and WA.Reminders:MoveRowTo(classToken, specIndex, key, focus._reminderRowKey) then
+                        WA:Print("Moved " .. tostring(r.name) .. ".")
+                        refreshAfter()
+                    end
+                end
+            end
+        end)
+        row:RegisterForDrag("LeftButton")
+        row:SetScript("OnReceiveDrag", function() dropReminderSpell() end)
+
+        local name = W.FS(row, "bodySemi", 13, hidden and C.faint or C.text, r.name or "Reminder")
+        name:SetPoint("LEFT", 14, 0)
+        local tag = "#" .. tostring(r.spell or "?")
+        if isCustom then tag = tag .. "  ·  custom"
+        elseif hidden then tag = tag .. "  ·  hidden"
+        elseif r.kind == "any" or r.kind == "stance" then tag = tag .. "  ·  group"
+        elseif r.kind == "mark" then tag = tag .. "  ·  target"
+        end
+        local idText = W.FS(row, "body", 11, C.faint, tag)
+        idText:SetPoint("LEFT", name, "RIGHT", 10, 0)
+
+        if hidden then
+            local restore = W.Button(row, "Restore", { width = 92, height = 24, fontSize = 11, onClick = function()
+                if WA.Reminders and WA.Reminders.SetHidden then WA.Reminders:SetHidden(key, false) end
+                refreshAfter()
+            end, tip = "Restore reminder", tipDesc = "Show " .. tostring(r.name) .. " again." })
+            restore:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        else
+            local downBtn = W.Button(row, "v", { width = 28, height = 24, fontSize = 12, onClick = function()
+                if WA.Reminders and WA.Reminders.MoveRow and WA.Reminders:MoveRow(classToken, specIndex, key, 1) then refreshAfter() end
+            end, tip = "Move down", tipDesc = "Move " .. tostring(r.name) .. " one row later." })
+            downBtn:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+            local upBtn = W.Button(row, "^", { width = 28, height = 24, fontSize = 12, onClick = function()
+                if WA.Reminders and WA.Reminders.MoveRow and WA.Reminders:MoveRow(classToken, specIndex, key, -1) then refreshAfter() end
+            end, tip = "Move up", tipDesc = "Move " .. tostring(r.name) .. " one row earlier." })
+            upBtn:SetPoint("RIGHT", downBtn, "LEFT", -6, 0)
+            local removeBtn = W.Button(row, "Remove", { width = 92, height = 24, fontSize = 11, danger = true, onClick = function()
+                if isCustom then
+                    local ok, msg = WA.Reminders:RemoveTracked(r.trackIndex)
+                    if msg then WA:Print(msg) end
+                else
+                    WA.Reminders:SetHidden(key, true)
+                    WA:Print(tostring(r.name) .. " hidden from Raid Reminder.")
+                end
+                refreshAfter()
+            end })
+            removeBtn:SetPoint("RIGHT", upBtn, "LEFT", -6, 0)
         end
     end
 
-    y = Heading(page, y, "Tracked self buffs", "Remind me about my own buffs", "Add any buff you want to keep on yourself. Type the spell name or the spell ID. A red icon shows while the buff is missing. Saved for this character.", width)
-    local tracked = p.trackedBuffs or {}
-    local listH = 132 + math.max(1, #tracked) * 30
-    local trCard = Card(page, y, listH, M.card, width)
-    local buffBox = MakeEditBox(trCard, 18, 16, 280, 30, "")
-    local addBuff = W.Button(trCard, "Add buff", { height = 30, width = 96, fontSize = 12, primary = true, onClick = function()
-        local ok, msg = WA.Reminders:AddTracked(buffBox:GetText())
+    local dropBtn = W.Button(card, "Drop spell here", { width = 150, height = 30, fontSize = 11.5, icon = WA.Icons.spell, onClick = function()
+        WA:Print("Drag a spell from your spellbook and drop it on this card or button.")
+    end })
+    dropBtn:SetPoint("BOTTOMLEFT", 18, 12)
+    dropBtn:SetScript("OnReceiveDrag", function() dropReminderSpell() end)
+
+    local eb = CreateFrame("EditBox", nil, card)
+    eb:SetSize(250, 30)
+    eb:SetPoint("BOTTOMLEFT", 180, 12)
+    eb:SetAutoFocus(false)
+    if M.fonts and M.fonts.body then pcall(eb.SetFont, eb, M.fonts.body, 12, "") end
+    if eb.SetTextColor then eb:SetTextColor(0.91, 0.93, 0.97, 1) end
+    if eb.SetTextInsets then eb:SetTextInsets(12, 12, 0, 0) end
+    if eb.SetMaxLetters then eb:SetMaxLetters(60) end
+    local ebBg = eb:CreateTexture(nil, "BACKGROUND")
+    ebBg:SetAllPoints(eb)
+    ebBg:SetTexture(M.pillSoft)
+    W.Slice(ebBg, 10)
+    eb:SetText("")
+    local function submit()
+        local ok, msg = WA.Reminders:AddTracked(eb:GetText() or "")
         WA:Print(msg)
         if ok then
-            tools:UpdateRaidReminder(GetTime())
-            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+            eb:SetText("")
+            if eb.ClearFocus then eb:ClearFocus() end
+            refreshAfter()
         end
-    end })
-    addBuff:SetPoint("TOPLEFT", 306, -16)
-    local hint = W.FS(trCard, "body", 11, C.dim, "Examples: Thorns (druid), Mark of the Wild (druid), Arcane Intellect (mage), Power Word: Fortitude (priest). You can also type a spell ID such as 467.")
-    hint:SetPoint("TOPLEFT", 20, -56)
+    end
+    eb:SetScript("OnEnterPressed", function() submit() end)
+    eb:SetScript("OnEscapePressed", function(self) if self.ClearFocus then self:ClearFocus() end end)
+    local addBtn = W.Button(card, "Add reminder", { primary = true, width = 120, height = 30, fontSize = 12, onClick = submit })
+    addBtn:SetPoint("LEFT", eb, "RIGHT", 10, 0)
+    local hint = W.FS(card, "body", 11, C.dim, "Use ^ / v or drag rows to reorder. Type a buff or spell name or ID and press Enter, or drag a spell from your spellbook here. Examples: Thorns, Mark of the Wild, Arcane Intellect, 467.")
+    hint:SetPoint("BOTTOMLEFT", 20, 52)
     hint:SetWidth(width - 40)
-    hint:SetWordWrap(true)
-    local ty = 90
-    if #tracked == 0 then
-        local none = W.FS(trCard, "body", 11.5, C.faint, "No tracked self buffs yet.")
-        none:SetPoint("TOPLEFT", 20, -ty)
-        ty = ty + 30
-    end
-    for i, e in ipairs(tracked) do
-        local disp = tostring(e.name or "Spell") .. (e.id and ("  (" .. tostring(e.id) .. ")") or "")
-        local active = rem and rem:TrackedActive(e)
-        local status = active and "  |cff66de9eon you now|r" or "  |cff94a6bdnot on you|r"
-        local line = W.FS(trCard, "bodySemi", 12, C.text, disp .. status)
-        line:SetPoint("TOPLEFT", 20, -ty)
-        local idx = i
-        local rm = W.Button(trCard, "Remove", { height = 24, width = 70, fontSize = 11, onClick = function()
-            local ok, msg = WA.Reminders:RemoveTracked(idx)
-            if msg then WA:Print(msg) end
-            tools:UpdateRaidReminder(GetTime())
-            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
-        end })
-        rm:SetPoint("TOPRIGHT", -16, -(ty - 1))
-        ty = ty + 30
-    end
-    y = y + listH + 14
+    hint:SetJustifyH("LEFT")
+    y = y + cardH + 14
 
-    y = Info(page, y, "Raid Reminder uses the RAID REMINDER anchor group. Test mode and edit mode show sample icons so you can place the group. The reminder scope and tracked self buffs are saved for this character only.", width)
+    y = Info(page, y, "Raid Reminder uses the RAID REMINDER anchor group. Test mode and edit mode show sample icons so you can place the group. Use Edit reminders to hide, restore, reorder or add reminder spells. Your reminder edits and custom buffs are saved for this character only.", width)
     return y
 end
 
 tools.pages = {
     { key = "raid-tools", label = "Raid Tools", title = "Raid Tools", subtitle = "Markers, ready check, break timer, notes, assignments and invites.", icon = WA.Icons.check, render = RenderTools },
     { key = "raid-extras", label = "Raid Extras", title = "Raid Extras", subtitle = "Boss bars, reminders, warnings, circles and debuff icons.", icon = WA.Icons.bolt, render = RenderExtras },
-    { key = "raid-reminder", label = "Raid Reminder", title = "Raid Reminder", subtitle = "Class self-buff reminders, scope and tracked buffs.", icon = WA.Icons.info, render = RenderReminderPage },
+    { key = "raid-reminder", label = "Raid Reminder", title = "Raid Reminder", subtitle = "Class self-buff reminders, scope and the editable reminder list.", icon = WA.Icons.info, render = RenderReminderPage },
 }
 
 function tools:GetSummary()

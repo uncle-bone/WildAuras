@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.6"
+WA.version = "2.1.7"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}
@@ -186,6 +186,7 @@ local function DefaultProfile()
             kickOrder = {}, kickIndex = 1,
             announceRole = false,
             reminderScope = "always", reminderScopeMigrated = true, trackedBuffs = {},
+            reminderHidden = {}, reminderOrder = {},
         },
         buffs = { hidden = {}, hiddenAuras = {}, watched = {} },
         barText = {

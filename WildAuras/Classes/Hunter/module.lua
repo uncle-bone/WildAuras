@@ -2961,6 +2961,7 @@ function module:UpdateAuraSnapshots()
         end
         self._primedSpellNames = true
     end
+    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
     local combos = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" } }
     for _, pair in ipairs(combos) do
         local unit, filter = pair[1], pair[2]
@@ -2984,7 +2985,8 @@ function module:UpdateAuraSnapshots()
                         end
                     end
                 end
-            else
+            end
+            if #snap == 0 then
                 for _, aura in ipairs(U.CollectAuras(unit, filter)) do
                     if aura.spellId then
                         snap[#snap + 1] = aura
@@ -2992,7 +2994,14 @@ function module:UpdateAuraSnapshots()
                     end
                 end
             end
-            self._auraSnap[unit .. "|" .. filter] = snap
+            local key = unit .. "|" .. filter
+            local old = self._auraSnap[key]
+            if inCombat and #snap == 0 and old and #old > 0 then
+                -- Combat can return an empty aura list. Keep the readable
+                -- pre-combat snapshot; its expiry check drops old buffs.
+            else
+                self._auraSnap[key] = snap
+            end
         end
     end
 end
@@ -3007,7 +3016,7 @@ function module:GetSnapshotAura(unit, filter, id, names)
         local live = (not a.expirationTime or a.expirationTime <= 0 or a.expirationTime > now)
         if live then
             local nm = a.name and a.name:lower() or nil
-            local match = (id ~= nil and a.spellId == id) or (id == nil and names ~= nil and nm ~= nil and names[nm] == true) or (wantedName ~= nil and nm == wantedName)
+            local match = (id ~= nil and a.spellId == id) or (wantedName ~= nil and nm == wantedName) or (names ~= nil and nm ~= nil and names[nm] == true)
             if match then
                 return {
                     spellId = id or a.spellId, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
@@ -3044,7 +3053,7 @@ local function IsAspectActive(slot)
             if nm and names[nm:lower()] then return true end
         end
     end
-    if U.AuraFieldsSecret("player", "HELPFUL") then
+    if U.AuraFieldsSecret("player", "HELPFUL") or (InCombatLockdown and InCombatLockdown()) then
         for _, id in ipairs(ids) do
             local mem = module.buffMemory and module.buffMemory[id]
             if mem and GetTime() < mem.exp then return true end
@@ -3068,7 +3077,7 @@ function module:TargetDebuff(id)
         local a = entries[1]
         if a.expirationTime and a.expirationTime > now and a.duration and a.duration > 0 then return a end
     end
-    if U.AuraFieldsSecret("target", "HARMFUL") and U.HasTarget() then
+    if (U.AuraFieldsSecret("target", "HARMFUL") or (InCombatLockdown and InCombatLockdown())) and U.HasTarget() then
         for _, rid in ipairs(U.ExpandSpellIds({ id })) do
             local snap = self:GetSnapshotAura("target", "HARMFUL", rid, nil)
             if snap and (snap.expirationTime or 0) > now and (snap.duration or 0) > 0 then return snap end
@@ -3509,7 +3518,7 @@ local function GatherCategoryAuras(cat, test)
         for _, raw in ipairs(rawList) do
             if type(raw) == "table" then
                 local nm = U.Str(raw.name)
-                local matched = (nm == want)
+                local matched = (nm == want) or (nm ~= nil and nm:lower() == want:lower())
                 local rid = nil
                 if not U.IsSecret(raw.spellId) then rid = U.Number(raw.spellId) end
                 if not matched and rid then matched = (U.SpellName(rid) == want) end
@@ -3545,7 +3554,7 @@ local function GatherCategoryAuras(cat, test)
     for _, id in ipairs(idList) do
         local entries = map[id]
         if not entries then
-            entries = RawMatch(U.SpellName(id), id)
+            entries = RawMatch((module._spellNames and module._spellNames[id]) or U.SpellName(id), id)
         end
         if not entries then
             if unit == "target" then
@@ -3567,7 +3576,7 @@ local function GatherCategoryAuras(cat, test)
                 end
             end
         end
-        if not entries and U.AuraFieldsSecret(unit, filter) then
+        if not entries and (U.AuraFieldsSecret(unit, filter) or (InCombatLockdown and InCombatLockdown())) then
             if unit ~= "target" or U.HasTarget() then
                 local snap = module:GetSnapshotAura(unit, filter, id, namesMap)
                 if snap then entries = { snap } end
@@ -3719,7 +3728,7 @@ local function GatherWatchedName(name, kind, test)
         if ea ~= eb then return ea < eb end
         return (a.spellId or 0) < (b.spellId or 0)
     end)
-    if #out == 0 and U.AuraFieldsSecret(unit, filter) then
+    if #out == 0 and (U.AuraFieldsSecret(unit, filter) or (InCombatLockdown and InCombatLockdown())) then
         if unit ~= "target" or U.HasTarget() then
             local snap = module:GetSnapshotAura(unit, filter, nil, { [want] = true })
             if snap then out[1] = snap end
@@ -3930,7 +3939,7 @@ local function GetProcAuras(test)
                     if not entries then
                         local nm = module._spellNames and module._spellNames[id]
                         local names = nm and { [nm:lower()] = true } or nil
-                        if U.AuraFieldsSecret("player", "HELPFUL") then
+                        if U.AuraFieldsSecret("player", "HELPFUL") or (InCombatLockdown and InCombatLockdown()) then
                             local snap = module:GetSnapshotAura("player", "HELPFUL", id, names)
                             if snap then entries = { snap } end
                         end

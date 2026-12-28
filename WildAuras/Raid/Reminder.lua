@@ -357,6 +357,173 @@ local function HasAuraName(unit, filter, lowerName)
     return false
 end
 
+local function CurrentSpec()
+    local spec = 1
+    if WA.module and WA.module.SpecIndex then
+        local ok, v = pcall(WA.module.SpecIndex, WA.module)
+        if ok and type(v) == "number" and v >= 1 then spec = v end
+    end
+    return spec
+end
+
+local function BuiltinKey(rule, def)
+    if rule.kind == "all" then return "def:" .. tostring(def and def.name or "?") end
+    if rule.kind == "mark" then return "mark:huntersmark" end
+    local base = rule.label or (rule.defs and rule.defs[1] and rule.defs[1].name) or rule.kind
+    return rule.kind .. ":" .. tostring(base)
+end
+
+local function CustomKey(e)
+    return "custom:" .. tostring(e and (e.id or e.name) or "?")
+end
+
+-- All reminder rows for a class and spec, in display order. Built-in rows come
+-- from the class rules; custom rows come from trackedBuffs. A hidden row stays
+-- in the list so the edit page can show a Restore button.
+function reminders:Rows(classToken, spec)
+    classToken = classToken or (WA.module and WA.module.classToken)
+    spec = spec or CurrentSpec()
+    local p = Prof()
+    local hidden = p and type(p.reminderHidden) == "table" and p.reminderHidden or nil
+    local out = {}
+    for _, rule in ipairs(RULES[classToken] or {}) do
+        local ruleAllowed = rule.specs == nil or rule.specs[spec] == true
+        if ruleAllowed then
+            if rule.kind == "any" or rule.kind == "stance" then
+                local def = PickDef(rule, spec)
+                local shown = def or FindDef(rule.defs, rule.fallback) or (rule.defs and rule.defs[1])
+                if shown then
+                    local key = BuiltinKey(rule, shown)
+                    out[#out + 1] = {
+                        key = key, kind = rule.kind, rule = rule, def = def, name = shown.name or rule.label or "Reminder",
+                        spell = shown.spells and shown.spells[1] or nil, icon = IconFor(def or shown),
+                        castMode = rule.mode or shown.castMode or (rule.kind == "stance" and "player" or "friendly"),
+                        known = def ~= nil, builtin = true, hidden = hidden and hidden[key] == true or false,
+                    }
+                end
+            elseif rule.kind == "all" then
+                for _, def in ipairs(rule.defs or {}) do
+                    if def.specs == nil or def.specs[spec] then
+                        local key = BuiltinKey(rule, def)
+                        out[#out + 1] = {
+                            key = key, kind = "all", rule = rule, def = def, name = def.name or "Reminder",
+                            spell = def.spells and def.spells[1] or nil, icon = IconFor(def),
+                            castMode = def.castMode or rule.mode or "friendly",
+                            known = DefKnown(def), builtin = true, hidden = hidden and hidden[key] == true or false,
+                        }
+                    end
+                end
+            elseif rule.kind == "mark" then
+                local key = BuiltinKey(rule, nil)
+                out[#out + 1] = {
+                    key = key, kind = "mark", rule = rule, name = "Hunter's Mark", spell = 14325,
+                    icon = U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, castMode = "target",
+                    known = U.IsSpellKnown(14325, { "Hunter's Mark" }), builtin = true,
+                    hidden = hidden and hidden[key] == true or false,
+                }
+            end
+        end
+    end
+    for i, e in ipairs((p and p.trackedBuffs) or {}) do
+        if type(e) == "table" then
+            local key = CustomKey(e)
+            local nm = type(e.name) == "string" and e.name ~= "" and e.name or (e.id and U.SpellName(e.id)) or nil
+            out[#out + 1] = {
+                key = key, kind = "custom", name = nm or "Spell", spell = e.id,
+                icon = (e.id and U.SpellTexture(e.id)) or M.hunter, castMode = e.castMode or "player",
+                entry = e, trackIndex = i, custom = true, hidden = false,
+            }
+        end
+    end
+    local order = p and type(p.reminderOrder) == "table" and p.reminderOrder or nil
+    if order and next(order) ~= nil then
+        local byKey, sorted, used = {}, {}, {}
+        for _, r in ipairs(out) do byKey[r.key] = r end
+        for _, key in ipairs(order) do
+            local r = byKey[key]
+            if r and not used[key] then used[key] = true; sorted[#sorted + 1] = r end
+        end
+        for _, r in ipairs(out) do
+            if not used[r.key] then used[r.key] = true; sorted[#sorted + 1] = r end
+        end
+        out = sorted
+    end
+    return out
+end
+
+local function VisiblePositions(rows)
+    local keys, posIdx = {}, {}
+    for i, r in ipairs(rows) do
+        keys[i] = r.key
+        if not r.hidden then posIdx[#posIdx + 1] = i end
+    end
+    return keys, posIdx
+end
+
+function reminders:MoveRow(classToken, spec, key, dir)
+    local p = Prof()
+    if not p or type(key) ~= "string" then return false end
+    local step = dir == -1 and -1 or 1
+    local order, vis = VisiblePositions(self:Rows(classToken, spec))
+    local at
+    for j, i in ipairs(vis) do if order[i] == key then at = j; break end end
+    if not at then return false end
+    local other = vis[at + step]
+    if not other then return false end
+    order[vis[at]], order[other] = order[other], order[vis[at]]
+    p.reminderOrder = order
+    return true
+end
+
+function reminders:MoveRowTo(classToken, spec, fromKey, toKey)
+    local p = Prof()
+    if not p or type(fromKey) ~= "string" or type(toKey) ~= "string" or fromKey == toKey then return false end
+    local order, vis = VisiblePositions(self:Rows(classToken, spec))
+    local fromPos, toPos
+    for j, i in ipairs(vis) do
+        if order[i] == fromKey then fromPos = j elseif order[i] == toKey then toPos = j end
+    end
+    if not fromPos or not toPos then return false end
+    local keys = {}
+    for j, i in ipairs(vis) do keys[j] = order[i] end
+    table.remove(keys, fromPos)
+    local insertAt = #keys + 1
+    for j, k in ipairs(keys) do if k == toKey then insertAt = j; break end end
+    if fromPos < toPos then insertAt = insertAt + 1 end
+    table.insert(keys, math.min(insertAt, #keys + 1), fromKey)
+    for j, i in ipairs(vis) do order[i] = keys[j] end
+    p.reminderOrder = order
+    return true
+end
+
+function reminders:SetHidden(key, hidden)
+    local p = Prof()
+    if not p or type(key) ~= "string" then return false end
+    if hidden then
+        p.reminderHidden = p.reminderHidden or {}
+        p.reminderHidden[key] = true
+    elseif type(p.reminderHidden) == "table" then
+        p.reminderHidden[key] = nil
+        if next(p.reminderHidden) == nil then p.reminderHidden = {} end
+    end
+    return true
+end
+
+function reminders:HasEdits()
+    local p = Prof()
+    if not p then return false end
+    return (type(p.reminderHidden) == "table" and next(p.reminderHidden) ~= nil)
+        or (type(p.reminderOrder) == "table" and next(p.reminderOrder) ~= nil)
+end
+
+function reminders:ResetRows()
+    local p = Prof()
+    if not p then return false end
+    p.reminderHidden = {}
+    p.reminderOrder = {}
+    return true
+end
+
 function reminders:ScopeInfo(key)
     for _, s in ipairs(SCOPES) do
         if s.key == key then return s end
@@ -482,11 +649,7 @@ function reminders:MissingEntries(now)
     if not self:ShouldShow() then return out end
     local p = Prof()
     local classToken = WA.module and WA.module.classToken
-    local spec = 1
-    if WA.module and WA.module.SpecIndex then
-        local ok, v = pcall(WA.module.SpecIndex, WA.module)
-        if ok and type(v) == "number" and v >= 1 then spec = v end
-    end
+    local spec = CurrentSpec()
     local function Add(icon, key, name, spell, castMode)
         if not icon then return end
         key = key or icon
@@ -494,39 +657,32 @@ function reminders:MissingEntries(now)
         seen[key] = true
         out[#out + 1] = { icon = icon, key = key, name = name, spell = spell, castMode = castMode or "friendly" }
     end
-    for _, rule in ipairs((classToken and RULES[classToken]) or {}) do
-        local ruleAllowed = rule.specs == nil or rule.specs[spec] == true
-        if rule.kind == "any" and ruleAllowed then
-            local active = false
-            for _, def in ipairs(rule.defs or {}) do
-                if def.specs == nil or def.specs[spec] then
-                    if DefActive(def) then active = true; break end
+    for _, r in ipairs(self:Rows(classToken, spec)) do
+        if not r.hidden then
+            if r.custom then
+                if not self:TrackedActive(r.entry) then
+                    Add(r.icon, "track:" .. tostring(r.entry and (r.entry.id or r.entry.name) or r.key), r.name, r.spell, r.castMode)
+                end
+            elseif r.kind == "any" then
+                local def = r.def
+                if def then
+                    local active = false
+                    for _, d in ipairs(r.rule.defs or {}) do
+                        if d.specs == nil or d.specs[spec] then
+                            if DefActive(d) then active = true; break end
+                        end
+                    end
+                    if not active then Add(r.icon, r.name, r.name, r.spell, r.castMode) end
+                end
+            elseif r.kind == "stance" then
+                if r.def and not DefActive(r.def) then Add(r.icon, r.name, r.name, r.spell, r.castMode) end
+            elseif r.kind == "all" then
+                if r.known and not DefActive(r.def) then Add(r.icon, r.name, r.name, r.spell, r.castMode) end
+            elseif r.kind == "mark" then
+                if U.HasTarget() and U.IsSpellKnown(14325, { "Hunter's Mark" }) and not HasAuraName("target", "HARMFUL", "hunter's mark") then
+                    Add(r.icon, "hunter's mark", r.name, r.spell, r.castMode)
                 end
             end
-            if not active then
-                local def = PickDef(rule, spec)
-                if def then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1], rule.mode or def.castMode) end
-            end
-        elseif rule.kind == "stance" and ruleAllowed then
-            local def = PickDef(rule, spec)
-            if def and not DefActive(def) then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1], rule.mode or def.castMode or "player") end
-        elseif rule.kind == "all" and ruleAllowed then
-            for _, def in ipairs(rule.defs or {}) do
-                if (def.specs == nil or def.specs[spec]) and DefKnown(def) and not DefActive(def) then
-                    Add(IconFor(def), def.name, def.name, def.spells and def.spells[1], def.castMode or rule.mode)
-                end
-            end
-        elseif rule.kind == "mark" and ruleAllowed then
-            if U.HasTarget() and U.IsSpellKnown(14325, { "Hunter's Mark" }) and not HasAuraName("target", "HARMFUL", "hunter's mark") then
-                Add(U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, "hunter's mark", "Hunter's Mark", 14325, "target")
-            end
-        end
-    end
-    for _, e in ipairs((p and p.trackedBuffs) or {}) do
-        if not self:TrackedActive(e) then
-            local icon = (e.id and U.SpellTexture(e.id)) or M.hunter
-            local nm = type(e.name) == "string" and e.name ~= "" and e.name or (e.id and U.SpellName(e.id)) or nil
-            Add(icon, "track:" .. tostring(e.id or e.name), nm, e.id, e.castMode or "player")
         end
     end
     if #out == 0 and self:IsTesting() then
@@ -679,6 +835,16 @@ function reminders:AddTracked(raw)
         id, name = foundId, foundName or U.SpellName(foundId)
     end
     name = name or ("Spell " .. tostring(id))
+    local classToken = WA.module and WA.module.classToken
+    for _, r in ipairs(self:Rows(classToken)) do
+        if r.builtin then
+            local sameName = r.name and r.name:lower() == name:lower()
+            local sameId = r.spell == id or (r.def and FindDef({ r.def }, id) ~= nil)
+            if sameName or sameId then
+                return false, name .. " is already in Raid Reminder."
+            end
+        end
+    end
     for _, e in ipairs(p.trackedBuffs) do
         if (e.id and e.id == id) or (type(e.name) == "string" and e.name:lower() == name:lower()) then
             return false, name .. " is already tracked."
