@@ -20,7 +20,52 @@ function Options:SetWindowScale(scale)
     scale = math.max(WIN_SCALE_MIN, math.min(WIN_SCALE_MAX, tonumber(scale) or WIN_SCALE_DEFAULT))
     WA.db.global.windowScale = scale
     if self.frame then self.frame:SetScale(scale) end
+    if self.frame and self.frame.IsShown and self.frame:IsShown() then self:ClampWindow() end
     return scale
+end
+
+-- Keep the whole window on screen. This also repairs an old saved position that put
+-- the header above or left of the viewport. Saves the repaired position as CENTER.
+function Options:ClampWindow()
+    local frame = self.frame
+    if not frame or not UIParent then return end
+    local left, right, top, bottom
+    if frame.GetLeft then local ok, v = pcall(frame.GetLeft, frame); left = ok and U.Number(v) or nil end
+    if frame.GetRight then local ok, v = pcall(frame.GetRight, frame); right = ok and U.Number(v) or nil end
+    if frame.GetTop then local ok, v = pcall(frame.GetTop, frame); top = ok and U.Number(v) or nil end
+    if frame.GetBottom then local ok, v = pcall(frame.GetBottom, frame); bottom = ok and U.Number(v) or nil end
+    if not left or not right or not top or not bottom then return end
+    local sw, sh = U.Number(UIParent:GetWidth()), U.Number(UIParent:GetHeight())
+    if not sw or not sh or sw <= 0 or sh <= 0 then return end
+    local bw, bh = right - left, top - bottom
+    if bw <= 0 or bh <= 0 then return end
+    local margin = 4
+    local dx, dy = 0, 0
+    if bw <= sw - margin * 2 then
+        if left < margin then dx = margin - left
+        elseif right > sw - margin then dx = (sw - margin) - right end
+    elseif right < 80 then
+        dx = 80 - right
+    elseif left > sw - 80 then
+        dx = (sw - 80) - left
+    end
+    if bh <= sh - margin * 2 then
+        if top > sh - margin then dy = (sh - margin) - top
+        elseif bottom < margin then dy = margin - bottom end
+    elseif bottom > sh - 80 then
+        dy = (sh - 80) - bottom
+    elseif top < 80 then
+        dy = 80 - top
+    end
+    if dx == 0 and dy == 0 then return end
+    local cx = (left + right) / 2 + dx
+    local cy = (top + bottom) / 2 + dy
+    local ox, oy = cx - sw / 2, cy - sh / 2
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", ox, oy)
+    if WA.db and WA.db.global then
+        WA.db.global.windowPos = { point = "CENTER", x = ox, y = oy }
+    end
 end
 
 function Options:ResetWindow()
@@ -110,6 +155,7 @@ local function MakeDragRegion(frame)
     region:SetPoint("TOPLEFT", SIDEBAR_W, 0)
     region:SetPoint("TOPRIGHT", -78, 0)
     region:SetHeight(HEADER_H)
+    region:SetFrameLevel((frame:GetFrameLevel() or 1) + 20)
     region:EnableMouse(true)
     region:RegisterForDrag("LeftButton")
     region:SetScript("OnDragStart", function()
@@ -117,8 +163,14 @@ local function MakeDragRegion(frame)
     end)
     region:SetScript("OnDragStop", function()
         frame:StopMovingOrSizing()
-        local point, _, _, x, y = frame:GetPoint(1)
-        WA.db.global.windowPos = { point = point, x = x, y = y }
+        Options:ClampWindow()
+        local cx, cy = frame:GetCenter()
+        local sw = UIParent and U.Number(UIParent:GetWidth()) or nil
+        local sh = UIParent and U.Number(UIParent:GetHeight()) or nil
+        cx, cy = U.Number(cx), U.Number(cy)
+        if cx and cy and sw and sh then
+            WA.db.global.windowPos = { point = "CENTER", x = cx - sw / 2, y = cy - sh / 2 }
+        end
     end)
     return region
 end
@@ -636,7 +688,7 @@ function Options:RunSearch(query)
             if not p.titleHay:find(w, 1, true) then allTitle = false; break end
         end
         if allTitle then score = score + 100 end
-        local matched, snippet = 0, nil
+        local matched, snippet, target = 0, nil, nil
         for _, line in ipairs(p.lines) do
             local ll = line:lower()
             local hit = true
@@ -645,14 +697,17 @@ function Options:RunSearch(query)
             end
             if hit then
                 matched = matched + 1
-                if not snippet then snippet = line end
+                if not snippet then snippet = line; target = line end
             end
         end
         if matched > 0 then score = score + 10 + math.min(matched, 20) end
         if score > 0 then
-            if not snippet then snippet = p.subtitle ~= "" and p.subtitle or p.label end
+            if not snippet then
+                target = p.subtitle ~= "" and p.subtitle or p.label
+                snippet = target
+            end
             if #snippet > 76 then snippet = snippet:sub(1, 73) .. "..." end
-            results[#results + 1] = { key = p.key, label = p.label, snippet = snippet, score = score }
+            results[#results + 1] = { key = p.key, label = p.label, snippet = snippet, target = target, score = score }
         end
     end
     table.sort(results, function(a, b)
@@ -753,6 +808,151 @@ function Options:OnSearchText(text)
     self:ShowSearchResults(results, text)
 end
 
+local function NormalizeSearchText(text)
+    text = tostring(text or "")
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("||", "|")
+    text = text:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    return text:lower()
+end
+
+local function CollectFontStrings(frame, out, depth)
+    out = out or {}
+    depth = depth or 0
+    if not frame or depth > 8 then return out end
+    if frame.GetRegions then
+        -- WoW returns regions and children as multiple values, not one table.
+        local ok, regions = pcall(function() return { frame:GetRegions() } end)
+        if ok and type(regions) == "table" then
+            for _, region in ipairs(regions) do
+                if region and region.GetText and region.GetObjectType then
+                    local okT, objType = pcall(region.GetObjectType, region)
+                    if okT and objType == "FontString" then out[#out + 1] = region end
+                end
+            end
+        end
+    end
+    if frame.GetChildren then
+        local okC, children = pcall(function() return { frame:GetChildren() } end)
+        if okC and type(children) == "table" then
+            for _, child in ipairs(children) do CollectFontStrings(child, out, depth + 1) end
+        end
+    end
+    return out
+end
+
+function Options:ShowSearchGlow(fs)
+    if not fs then return end
+    if self.searchGlow then
+        self.searchGlow:Hide()
+        self.searchGlow:SetScript("OnUpdate", nil)
+        self.searchGlow = nil
+    end
+    local parent = fs.GetParent and fs:GetParent() or nil
+    local useParent = false
+    if parent and parent ~= self.pageFrame and parent.GetWidth and parent.GetHeight then
+        local okW, pw = pcall(parent.GetWidth, parent)
+        local okH, ph = pcall(parent.GetHeight, parent)
+        pw = okW and U.Number(pw) or nil
+        ph = okH and U.Number(ph) or nil
+        if pw and ph and pw >= 200 and pw <= 820 and ph >= 24 and ph <= 96 then useParent = true end
+    end
+    local holder = useParent and parent or self.pageFrame
+    if not holder then return end
+    local hl = CreateFrame("Frame", nil, holder)
+    if hl.SetIgnoreParentAlpha then pcall(hl.SetIgnoreParentAlpha, hl, true) end
+    hl:EnableMouse(false)
+    if hl.SetFrameLevel then
+        local okL, lvl = pcall(holder.GetFrameLevel, holder)
+        pcall(hl.SetFrameLevel, hl, (okL and U.Number(lvl) or 1) + 6)
+    end
+    if useParent then
+        hl:SetPoint("TOPLEFT", parent, "TOPLEFT", 2, -2)
+        hl:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -2, 2)
+    else
+        local okW, sw = pcall(fs.GetStringWidth, fs)
+        local okH, sh = pcall(fs.GetHeight, fs)
+        sw = okW and U.Number(sw) or nil
+        sh = okH and U.Number(sh) or nil
+        hl:SetPoint("TOPLEFT", fs, "TOPLEFT", -12, 8)
+        hl:SetSize(math.min(760, math.max(280, (sw or 320) + 44)), math.max(34, (sh or 14) + 18))
+    end
+    local fill = hl:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints(hl)
+    fill:SetTexture(M.pillSoft)
+    W.Slice(fill, 12)
+    fill:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.20)
+    local glow = hl:CreateTexture(nil, "ARTWORK")
+    glow:SetPoint("TOPLEFT", hl, "TOPLEFT", -10, 10)
+    glow:SetPoint("BOTTOMRIGHT", hl, "BOTTOMRIGHT", 10, -10)
+    glow:SetTexture(M.glow)
+    if glow.SetBlendMode then glow:SetBlendMode("ADD") end
+    local borders = {}
+    for i = 1, 4 do
+        local line = hl:CreateTexture(nil, "OVERLAY")
+        line:SetTexture(M.white)
+        line:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.95)
+        borders[i] = line
+    end
+    borders[1]:SetPoint("TOPLEFT", hl, "TOPLEFT", 0, 0); borders[1]:SetPoint("TOPRIGHT", hl, "TOPRIGHT", 0, 0); borders[1]:SetHeight(2)
+    borders[2]:SetPoint("BOTTOMLEFT", hl, "BOTTOMLEFT", 0, 0); borders[2]:SetPoint("BOTTOMRIGHT", hl, "BOTTOMRIGHT", 0, 0); borders[2]:SetHeight(2)
+    borders[3]:SetPoint("TOPLEFT", hl, "TOPLEFT", 0, 0); borders[3]:SetPoint("BOTTOMLEFT", hl, "BOTTOMLEFT", 0, 0); borders[3]:SetWidth(2)
+    borders[4]:SetPoint("TOPRIGHT", hl, "TOPRIGHT", 0, 0); borders[4]:SetPoint("BOTTOMRIGHT", hl, "BOTTOMRIGHT", 0, 0); borders[4]:SetWidth(2)
+    hl._t = 0
+    hl:SetAlpha(0)
+    hl:SetScript("OnUpdate", function(selfFrame, elapsed)
+        selfFrame._t = (selfFrame._t or 0) + (elapsed or 0)
+        local t = selfFrame._t
+        local total = 1.9
+        local a
+        if t < 0.15 then a = t / 0.15
+        elseif t > total - 0.45 then a = math.max(0, (total - t) / 0.45)
+        else a = 1 end
+        local pulse = 0.85 + 0.15 * math.sin(t * 12)
+        selfFrame:SetAlpha(a)
+        glow:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.55 * pulse)
+        if t >= total then
+            selfFrame:Hide()
+            selfFrame:SetScript("OnUpdate", nil)
+            if Options.searchGlow == selfFrame then Options.searchGlow = nil end
+        end
+    end)
+    self.searchGlow = hl
+end
+
+-- Scroll the matched setting into view and flash a 1.9 second glow around it.
+function Options:FocusSearchResult(res)
+    if not res or not self.pageFrame or not self.scroll then return end
+    local want = NormalizeSearchText(res.target or res.snippet or res.label)
+    local fonts = CollectFontStrings(self.pageFrame)
+    local found, partial
+    if want ~= "" then
+        for _, fs in ipairs(fonts) do
+            local okT, txt = pcall(fs.GetText, fs)
+            local norm = okT and NormalizeSearchText(txt) or ""
+            if norm == want then found = fs; break end
+            if not partial and #norm > 3 and (norm:find(want, 1, true) or want:find(norm, 1, true)) then partial = fs end
+        end
+    end
+    local fs = found or partial or self.title
+    if not fs then return end
+    local contentTop, fsTop
+    if self.content and self.content.GetTop then local ok, v = pcall(self.content.GetTop, self.content); contentTop = ok and U.Number(v) or nil end
+    if fs.GetTop then local ok, v = pcall(fs.GetTop, fs); fsTop = ok and U.Number(v) or nil end
+    local okH, vh = pcall(self.scroll.GetHeight, self.scroll)
+    local viewH = okH and U.Number(vh) or 400
+    local maxS = self.maxScroll or 0
+    local targetScroll = 0
+    if contentTop and fsTop then
+        local offset = contentTop - fsTop
+        targetScroll = offset - viewH * 0.32
+        if targetScroll < 0 then targetScroll = 0 end
+        if targetScroll > maxS then targetScroll = maxS end
+    end
+    if self.scroll.SetVerticalScroll then pcall(self.scroll.SetVerticalScroll, self.scroll, targetScroll) end
+    self:UpdateScrollbar()
+    self:ShowSearchGlow(fs)
+end
+
 function Options:OpenSearchResult(target)
     local res = target
     if type(target) == "number" then res = self.searchResults and self.searchResults[target] end
@@ -765,6 +965,7 @@ function Options:OpenSearchResult(target)
     if res.key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil end
     if res.key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
     self:ShowPage(res.key, 0)
+    self:FocusSearchResult(res)
     return true
 end
 
@@ -791,6 +992,7 @@ function Options:Open(pageKey)
     self:BuildNav()
     self:ClearSearch()
     frame:Show()
+    self:ClampWindow()
     self:ShowPage(pageKey or self.currentPage or WA.db.global.lastPage or "overview")
     if WA.Click then WA.Click:RefreshClickState() end
 end
@@ -827,6 +1029,12 @@ function Options:ShowPage(key, keepScrollY)
         if e.kind == "item" and e.key == key then exists = true; break end
     end
     if not exists then key = "overview" end
+    if self.searchGlow then
+        self.searchGlow:Hide()
+        self.searchGlow:SetScript("OnUpdate", nil)
+        self.searchGlow = nil
+    end
+    self:ClampWindow()
     self.currentPage = key
     WA.db.global.lastPage = key
     self:UpdateNavActive()

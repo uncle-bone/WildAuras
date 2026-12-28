@@ -62,15 +62,16 @@ WA.Colors = {
     gold = { 0.961, 0.784, 0.420 },
     green = { 0.400, 0.870, 0.620 },
     red = { 0.960, 0.420, 0.420 },
-    blueTint = { 0.565, 0.616, 0.725 },
+    blueTint = { 0.320, 0.520, 1.000 },
     redTint = { 1.000, 0.514, 0.494 },
     white = { 1, 1, 1 },
 }
 
-WA.GROUPS = { "main", "buffs", "cooldown", "aspects", "totems", "consumables", "ranged", "melee", "resource", "cast", "targetcast", "pet" }
+WA.GROUPS = { "main", "buffs", "cooldown", "healing", "aspects", "totems", "consumables", "ranged", "melee", "resource", "cast", "targetcast", "pet" }
 WA.GROUP_LABELS = {
     main = "Main Bar",
     cooldown = "Cooldown Bar",
+    healing = "Healing Bar",
     buffs = "Buffs & Procs",
     aspects = "Stances & Auras",
     totems = "Totem Bar",
@@ -111,6 +112,7 @@ local function DefaultProfile()
             main = { x = 0, y = 126 },
             buffs = { x = 0, y = 190 },
             cooldown = { x = 0, y = 80 },
+            healing = { x = 0, y = 32 },
             aspects = { x = 0, y = 228 },
             totems = { x = 0, y = 272 },
             consumables = { x = 0, y = -134 },
@@ -146,9 +148,10 @@ local function DefaultProfile()
             pet = { x = 0, y = 268 },
             saowidget = { x = 0, y = 0 },
         },
-        groups = { main = true, buffs = true, cooldown = true, aspects = true, totems = true, consumables = true, ranged = true, melee = true, resource = true, cast = true, targetcast = true, pet = true, procglow = true },
-        click = { enabled = false, main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true },
+        groups = { main = true, buffs = true, cooldown = true, healing = true, aspects = true, totems = true, consumables = true, ranged = true, melee = true, resource = true, cast = true, targetcast = true, pet = true, procglow = true },
+        click = { enabled = false, main = true, cooldown = true, healing = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true },
         bars = {},
+        items = { custom = {} },
         raid = { enabled = true, timers = true, alerts = true, prewarns = true, sounds = true, audioSet = 1, bosses = {} },
         bossInfo = { enabled = true, frames = true, tip = true, spellTooltips = true, unitTips = true },
         pull = { enabled = true, sounds = true },

@@ -75,7 +75,7 @@ local SPEC_SIGNATURES = {
     DRUID = { { 24858 }, { 417141 }, { 408120, 1238214, 1238215 } },
 }
 local BUFF_POOL = 16
-local ITEM_POOL = 8
+local ITEM_POOL = 16
 local BUFF_GAP = 2
 local BAR_GAP = 4
 local RES_W, RES_H = 260, 34
@@ -83,72 +83,14 @@ local CAST_W, CAST_H = 260, 28
 local TARGET_CAST_W, TARGET_CAST_H = 260, 24
 local PET_W, PET_H = 288, 24
 local COOLDOWN_EXTRA_FIELDS = { "baseCooldown", "defensiveCd", "defensive", "healer" }
-local CLICK_KEYS = { main = true, cooldown = true, aspects = true, ranged = true, totems = true }
-local EDIT_GROUPS = { "main", "cooldown", "aspects", "totems", "ranged" }
+local CLICK_KEYS = { main = true, cooldown = true, healing = true, aspects = true, ranged = true, totems = true }
+local EDIT_GROUPS = { "main", "cooldown", "healing", "aspects", "totems", "ranged" }
 local MAIN_DEBUFF_IDS = { [1978] = true, [3043] = true, [3044] = true, [3045] = true }
 do
     for _, cat in ipairs(data.debuffs or {}) do
         for _, id in ipairs(cat.ids or {}) do MAIN_DEBUFF_IDS[id] = true end
     end
 end
--- Spec-specific main bar filter: each class keeps one main bar and slots
--- listed here show only for the matching specialization (1 / 2 / 3).
-local MAIN_SPEC_GATES = {
-    WARRIOR = {
-        ["Mortal Strike"] = { [1] = true }, ["Sweeping Strikes"] = { [1] = true },
-        ["Bloodthirst"] = { [2] = true }, ["Death Wish"] = { [2] = true },
-        ["Shield Slam"] = { [3] = true }, ["Shield Block"] = { [3] = true },
-        ["Revenge"] = { [3] = true }, ["Last Stand"] = { [3] = true },
-        ["Overpower"] = { [1] = true, [2] = true },
-    },
-    HUNTER = {
-        ["Bestial Wrath"] = { [1] = true }, ["Sniper Shot"] = { [2] = true },
-    },
-    PALADIN = {
-        ["Holy Shock"] = { [1] = true }, ["Light's Vigil"] = { [1] = true }, ["Divine Favor"] = { [1] = true },
-        ["Holy Light"] = { [1] = true }, ["Flash of Light"] = { [1] = true },
-        ["Holy Shield"] = { [2] = true }, ["Templar's Bulwark"] = { [2] = true },
-    },
-    ROGUE = {
-        ["Mutilate"] = { [1] = true }, ["Cold Blood"] = { [1] = true }, ["Garrote"] = { [1] = true },
-        ["Blade Flurry"] = { [2] = true }, ["Adrenaline Rush"] = { [2] = true },
-        ["Ghostly Strike"] = { [3] = true }, ["Hemorrhage"] = { [3] = true },
-    },
-    PRIEST = {
-        ["Penance"] = { [1] = true }, ["Power Infusion [Disc]"] = { [1] = true },
-        ["Prayer of Mending [Holy]"] = { [2] = true }, ["Fade [Holy]"] = { [2] = true },
-        ["Renew"] = { [1] = true, [2] = true }, ["Flash Heal"] = { [1] = true, [2] = true }, ["Greater Heal"] = { [1] = true, [2] = true },
-        ["Devouring Plague"] = { [3] = true }, ["Mind Blast"] = { [3] = true },
-        ["Shadow Word: Death"] = { [3] = true }, ["Mind Flay"] = { [3] = true }, ["Vampiric Embrace"] = { [3] = true },
-    },
-    SHAMAN = {
-        ["Chain Lightning"] = { [1] = true }, ["Elemental Mastery"] = { [1] = true },
-        ["Stormstrike"] = { [2] = true }, ["Fire Nova"] = { [2] = true }, ["Rage of the Farseer"] = { [2] = true },
-        ["Riptide"] = { [3] = true }, ["Mana Tide Totem"] = { [3] = true },
-        ["Healing Wave"] = { [3] = true }, ["Chain Heal"] = { [3] = true },
-    },
-    MAGE = {
-        ["Arcane Blast"] = { [1] = true }, ["Arcane Wrath"] = { [1] = true }, ["Arcane Power"] = { [1] = true },
-        ["Arcane Missiles"] = { [1] = true },
-        ["Fireball"] = { [2] = true }, ["Combustion"] = { [2] = true }, ["Scorch"] = { [2] = true }, ["Pyroblast"] = { [2] = true },
-        ["Frostbolt"] = { [3] = true }, ["Ice Lance"] = { [3] = true }, ["Cone of Cold"] = { [3] = true }, ["Ice Barrier"] = { [3] = true },
-        ["Blizzard"] = { [3] = true }, ["Frostfire Bolt"] = { [2] = true, [3] = true },
-    },
-    WARLOCK = {
-        ["Siphon Life [Affi]"] = { [1] = true }, ["Wrack [Affi]"] = { [1] = true }, ["Bane of Doom [Affi]"] = { [1] = true },
-        ["Conflagrate [Destro]"] = { [3] = true }, ["Shadowburn [Destro]"] = { [3] = true },
-        ["Rain of Fire [Destro]"] = { [3] = true }, ["Hellfire [Destro]"] = { [3] = true }, ["Incinerate [Destro]"] = { [3] = true },
-    },
-    DRUID = {
-        ["Wrath"] = { [1] = true }, ["Starfire"] = { [1] = true }, ["Insect Swarm"] = { [1] = true }, ["Hurricane"] = { [1] = true },
-        ["Shred"] = { [2] = true }, ["Rake"] = { [2] = true }, ["Rip"] = { [2] = true }, ["Feral Charge (Cat)"] = { [2] = true },
-        ["Dash"] = { [2] = true }, ["Growl"] = { [2] = true }, ["Maul"] = { [2] = true }, ["Primal Bite"] = { [2] = true },
-        ["Lacerate"] = { [2] = true }, ["Enrage"] = { [2] = true }, ["Feral Charge (Bear)"] = { [2] = true },
-        ["Ferocious Bite"] = { [2] = true },
-        ["Rejuvenation"] = { [3] = true }, ["Regrowth"] = { [3] = true }, ["Wild Growth"] = { [3] = true },
-        ["Healing Touch"] = { [3] = true }, ["Swiftmend"] = { [3] = true }, ["Tranquility"] = { [3] = true },
-    },
-}
 -- Racial active abilities for the cooldown bar. The list follows the Forever client
 -- spell families, including class-specific Priest racial spells and both Skyborne races.
 -- Unknown spells (wrong race or class) are hidden by the normal known-spell check.
@@ -279,6 +221,10 @@ local DRUID_ANY_SPELLS = {
 -- Druid shapeshift spells. The cost of one shapeshift sets the mana bar lines
 -- and the count of shifts left before the player runs out of mana.
 local DRUID_SHIFT_SPELL_IDS = { 5487, 9631, 768, 783, 1066, 24858 }
+local DRUID_SHIFT_NAMES = {
+    [5487] = "Bear Form", [9631] = "Dire Bear Form", [768] = "Cat Form", [783] = "Travel Form",
+    [1066] = "Aquatic Form", [24858] = "Moonkin Form",
+}
 local DRUID_FORM_ID_SPELLS = { [1] = 768, [3] = 783, [4] = 1066, [5] = 5487, [8] = 9631, [31] = 24858 }
 local SHIFT_LINE_POOL = 24
 local DRUID_MANA_BAR_H = 15
@@ -390,6 +336,53 @@ local STANCE_DEFS = {
 local function StanceInfo(token)
     return STANCE_DEFS[token or module.classToken] or STANCE_DEFS.HUNTER
 end
+
+-- Per-class Healing Bar. Every known heal shows here, in every form. Cooldown
+-- heals stay on the Cooldown Bar through the bar priority filter.
+local HEAL_DEFS = {
+    DRUID = {
+        { name = "Healing Touch", spells = { 5185 }, lookup = { "Healing Touch" } },
+        { name = "Regrowth", spells = { 8936 }, lookup = { "Regrowth" } },
+        { name = "Rejuvenation", spells = { 774 }, lookup = { "Rejuvenation" } },
+        { name = "Swiftmend", spells = { 18562 }, lookup = { "Swiftmend" } },
+        { name = "Wild Growth", spells = { 48438 }, lookup = { "Wild Growth" } },
+        { name = "Lifebloom", spells = { 33763 }, lookup = { "Lifebloom" } },
+        { name = "Nourish", spells = { 50464 }, lookup = { "Nourish" } },
+        { name = "Tranquility", spells = { 740 }, lookup = { "Tranquility" } },
+    },
+    PRIEST = {
+        { name = "Renew", spells = { 139 }, lookup = { "Renew" } },
+        { name = "Flash Heal", spells = { 2061 }, lookup = { "Flash Heal" } },
+        { name = "Greater Heal", spells = { 2060 }, lookup = { "Greater Heal" } },
+        { name = "Prayer of Healing", spells = { 596 }, lookup = { "Prayer of Healing" } },
+        { name = "Prayer of Mending", spells = { 33076 }, lookup = { "Prayer of Mending" } },
+        { name = "Penance", spells = { 47540 }, lookup = { "Penance" } },
+        { name = "Circle of Healing", spells = { 34861 }, lookup = { "Circle of Healing" } },
+        { name = "Binding Heal", spells = { 32546 }, lookup = { "Binding Heal" } },
+        { name = "Holy Nova", spells = { 15237 }, lookup = { "Holy Nova" } },
+    },
+    PALADIN = {
+        { name = "Holy Light", spells = { 635 }, lookup = { "Holy Light" } },
+        { name = "Flash of Light", spells = { 19750 }, lookup = { "Flash of Light" } },
+        { name = "Holy Shock", spells = { 20473 }, lookup = { "Holy Shock" } },
+        { name = "Light's Vigil", spells = { 1310911 }, lookup = { "Light's Vigil" } },
+    },
+    SHAMAN = {
+        { name = "Healing Wave", spells = { 331 }, lookup = { "Healing Wave" } },
+        { name = "Chain Heal", spells = { 1064 }, lookup = { "Chain Heal" } },
+        { name = "Lesser Healing Wave", spells = { 8004 }, lookup = { "Lesser Healing Wave" } },
+        { name = "Riptide", spells = { 61295 }, lookup = { "Riptide" } },
+        { name = "Earth Shield", spells = { 974 }, lookup = { "Earth Shield" } },
+    },
+    WARLOCK = {
+        { name = "Drain Life", spells = { 689 }, lookup = { "Drain Life" } },
+        { name = "Siphon Life", spells = { 18265 }, lookup = { "Siphon Life" } },
+        { name = "Health Funnel", spells = { 755 }, lookup = { "Health Funnel" } },
+    },
+    HUNTER = {
+        { name = "Mend Pet", spells = { 136 }, lookup = { "Mend Pet" } },
+    },
+}
 
 function module:GroupLabel(key)
     if key == "aspects" then return StanceInfo().label end
@@ -598,11 +591,13 @@ function module:GetSwingPreset()
 end
 function module:SetCastPreset(key)
     if not ApplyLookPreset("castStyle", "castLook", CAST_PRESETS, key) then return false end
+    self._reflowCast = true
     self:ApplyCastLook()
     return true
 end
 function module:SetTargetPreset(key)
     if not ApplyLookPreset("targetStyle", "targetLook", TARGET_PRESETS, key) then return false end
+    self._reflowTarget = true
     self:ApplyTargetCastLook()
     return true
 end
@@ -621,6 +616,7 @@ function module:SetCastOption(key, value)
     WA.profile.castLook = WA.profile.castLook or {}
     WA.profile.castLook[key] = CopyLookValue(value)
     WA.profile.castStyle = "custom"
+    self._reflowCast = true
     self:ApplyCastLook()
 end
 function module:SetTargetOption(key, value)
@@ -628,6 +624,7 @@ function module:SetTargetOption(key, value)
     WA.profile.targetLook = WA.profile.targetLook or {}
     WA.profile.targetLook[key] = CopyLookValue(value)
     WA.profile.targetStyle = "custom"
+    self._reflowTarget = true
     self:ApplyTargetCastLook()
 end
 function module:SetSwingOption(key, value)
@@ -977,7 +974,8 @@ function module:MergedCooldownDefs()
     return out
 end
 
-function module:BaseDefs(key, variant)
+-- Raw per-bar spell lists before duplicate filtering.
+function module:RawBaseDefs(key, variant)
     if self.generic then
         if key == "main" then
             if variant == "sv" then return {} end
@@ -992,8 +990,10 @@ function module:BaseDefs(key, variant)
         return variant == "sv" and data.main.survival or data.main.bm
     elseif key == "cooldown" then
         return self:MergedCooldownDefs()
+    elseif key == "healing" then
+        return HEAL_DEFS[self.classToken] or {}
     elseif key == "aspects" then
-        return StanceInfo().defs
+        return StanceInfo().defs or {}
     elseif key == "totems" then
         if self.classToken == "SHAMAN" then return TOTEM_DEFS end
         return {}
@@ -1001,6 +1001,70 @@ function module:BaseDefs(key, variant)
         return self.classToken == "HUNTER" and RANGED_DEFS or SHOOT_DEFS
     end
     return {}
+end
+
+local function NormDefName(n)
+    if type(n) ~= "string" then return nil end
+    n = n:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local prev
+    repeat
+        prev = n
+        n = n:gsub("%s*%[[^%]]*%]%s*$", ""):gsub("%s+$", "")
+    until n == prev
+    if n == "" then return nil end
+    return n
+end
+
+local function DefKeys(def)
+    local keys, seen = {}, {}
+    local function add(k)
+        if k and k ~= "" and not seen[k] then seen[k] = true; keys[#keys + 1] = k end
+    end
+    if type(def) ~= "table" then return keys end
+    for _, id in ipairs(def.spells or {}) do
+        if type(id) == "number" then add("id:" .. tostring(id)) end
+    end
+    local function addName(n)
+        local norm = NormDefName(n)
+        if norm then add("name:" .. norm) end
+    end
+    addName(def.name)
+    for _, n in ipairs(def.lookup or {}) do addName(n) end
+    if type(def.name) == "string" then
+        for part in def.name:gmatch("[^/]+") do addName(part) end
+    end
+    return keys
+end
+
+-- Bar priority for automatic spells: a spell lives on its most specialized bar only.
+-- Totems > Cooldown > Healing > Stances/Aspects > Main.
+local BAR_PRIORITY = { "totems", "cooldown", "healing", "aspects", "main" }
+
+function module:BaseDefs(key, variant)
+    local raw = self:RawBaseDefs(key, variant)
+    if not raw or #raw == 0 then return raw or {} end
+    local blockers = nil
+    for _, highKey in ipairs(BAR_PRIORITY) do
+        if highKey == key then break end
+        local highVariant = (highKey == "main") and variant or "bm"
+        for _, def in ipairs(self:RawBaseDefs(highKey, highVariant)) do
+            local keys = DefKeys(def)
+            if #keys > 0 then
+                blockers = blockers or {}
+                for _, k in ipairs(keys) do blockers[k] = true end
+            end
+        end
+    end
+    if not blockers then return raw end
+    local out = {}
+    for _, def in ipairs(raw) do
+        local dup = false
+        for _, k in ipairs(DefKeys(def)) do
+            if blockers[k] then dup = true; break end
+        end
+        if not dup then out[#out + 1] = def end
+    end
+    return out
 end
 
 function module:BuildDefs(key, variant)
@@ -1017,25 +1081,16 @@ function module:BuildDefs(key, variant)
         }
     end
     local out = {}
-    local usedIds, usedNames = {}, {}
-    local order = (variant == "sv" or key ~= "main") and self:FullOrder(key) or self:FullOrder(key)
+    local used = {}
+    local order = self:FullOrder(key)
     for _, n in ipairs(order) do
         local def = byName[n]
         if def and not edits.removed[n] then
+            local keys = DefKeys(def)
             local dup = false
-            for _, id in ipairs(def.spells or {}) do
-                if usedIds[id] then dup = true; break end
-            end
-            if not dup and usedNames[tostring(def.name or ""):lower()] then dup = true end
+            for _, k in ipairs(keys) do if used[k] then dup = true; break end end
             if not dup then
-                for _, lname in ipairs(def.lookup or {}) do
-                    if usedNames[tostring(lname):lower()] then dup = true; break end
-                end
-            end
-            if not dup then
-                for _, id in ipairs(def.spells or {}) do usedIds[id] = true end
-                for _, lname in ipairs(def.lookup or {}) do usedNames[tostring(lname):lower()] = true end
-                usedNames[tostring(def.name or ""):lower()] = true
+                for _, k in ipairs(keys) do used[k] = true end
                 out[#out + 1] = def
             end
         end
@@ -1102,11 +1157,11 @@ function module:BuildResourceBar()
     local function makeShiftLines(sb)
         local lines = {}
         for i = 1, SHIFT_LINE_POOL do
-            local line = sb:CreateTexture(nil, "ARTWORK")
+            local line = sb:CreateTexture(nil, "OVERLAY")
             line:SetTexture(M.white)
-            line:SetVertexColor(0.98, 0.98, 1, 0.62)
-            line:SetSize(1, 13)
-            if line.SetDrawLayer then pcall(line.SetDrawLayer, line, "ARTWORK", 1) end
+            line:SetVertexColor(1, 1, 1, 0.88)
+            line:SetSize(2, 13)
+            if line.SetDrawLayer then pcall(line.SetDrawLayer, line, "OVERLAY", 7) end
             line:Hide()
             lines[i] = line
         end
@@ -1292,8 +1347,9 @@ function module:ApplyCastLook()
     end
     self:PaintCastFill(c)
     if self.groups and self.groups.cast and self.groups.cast:IsShown() then
-        WA.Anchors:SetBounds("cast", look.width, look.height)
+        WA.Anchors:SetBounds("cast", look.width, look.height, self._reflowCast == true)
     end
+    self._reflowCast = false
     if c.active then self:UpdateCast() end
     self:ApplyBarText()
 end
@@ -1314,7 +1370,7 @@ function module:UpdateCast()
     if not c.box:IsShown() then c.box:Show() end
     local look = c.look or self:CastLook()
     local pct = math.max(0, math.min(1, rem / c.dur))
-    if c.channel then pct = 1 - pct end
+    if not c.channel then pct = 1 - pct end
     c.fill:SetWidth(math.max(0, pct) * look.width)
     U.FitText(c.nameText, c.name or "", math.max(20, look.width - 108))
     c.time:SetText(U.FormatDuration(rem))
@@ -1494,8 +1550,9 @@ function module:ApplyTargetCastLook()
     end
     self:PaintTargetCastFill(tc)
     if self.groups and self.groups.targetcast and self.groups.targetcast:IsShown() then
-        WA.Anchors:SetBounds("targetcast", look.width, look.height)
+        WA.Anchors:SetBounds("targetcast", look.width, look.height, self._reflowTarget == true)
     end
+    self._reflowTarget = false
     if tc.active then self:UpdateTargetCast() end
 end
 
@@ -1515,7 +1572,7 @@ function module:UpdateTargetCast()
     if not tc.box:IsShown() then tc.box:Show() end
     local look = tc.look or self:TargetLook()
     local pct = math.max(0, math.min(1, rem / tc.dur))
-    if tc.channel then pct = 1 - pct end
+    if not tc.channel then pct = 1 - pct end
     tc.fill:SetWidth(math.max(0, pct) * look.width)
     U.FitText(tc.nameText, tc.name or "", math.max(20, look.width - 96))
     tc.time:SetText(U.FormatDuration(rem))
@@ -1830,7 +1887,7 @@ function module:SetMaxPreview(on)
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
 
-local VERTICAL_KEYS = { "main", "cooldown", "aspects", "totems", "buffs", "consumables" }
+local VERTICAL_KEYS = { "main", "cooldown", "healing", "aspects", "totems", "buffs", "consumables" }
 
 function module:BarVertical(key)
     local v = WA.profile and WA.profile.verticalBars
@@ -2086,7 +2143,7 @@ end
 function module:RebuildSpellBars()
     if self._rebuilding or not self.groups then return end
     self._rebuilding = true
-    local oldLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {}, self.totemSlots or {}, self.rangedSlots or {} }
+    local oldLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.healSlots or {}, self.aspectSlots or {}, self.totemSlots or {}, self.rangedSlots or {} }
     for _, list in ipairs(oldLists) do
         for _, slot in ipairs(list) do
             if WA.Click and WA.Click.Unregister then WA.Click:Unregister(slot) end
@@ -2107,17 +2164,8 @@ function module:RebuildSpellBars()
     end
     self.mainNormal = build("main", "bm")
     self.mainSurvival = build("main", "sv")
-    if not self.generic then
-        local gates = MAIN_SPEC_GATES[self.classToken]
-        if gates then
-            for _, list in ipairs({ self.mainNormal, self.mainSurvival }) do
-                for _, slot in ipairs(list) do
-                    if not slot.specs then slot.specs = gates[slot.name] end
-                end
-            end
-        end
-    end
     self.cooldownSlots = build("cooldown")
+    self.healSlots = build("healing")
     self.aspectSlots = build("aspects")
     self.totemSlots = build("totems")
     self.rangedSlots = build("ranged")
@@ -2205,7 +2253,7 @@ end
 function module:MoveSlotStep(groupKey, name, delta)
     if not name then return false end
     local step = delta < 0 and -1 or 1
-    local variant = (groupKey == "main" and self.specKey) or "bm"
+    local variant = (groupKey == "main" and self.specKey == "survival") and "sv" or "bm"
     local current = self:BuildDefs(groupKey, variant)
     local pos
     for i, def in ipairs(current) do
@@ -2492,19 +2540,20 @@ local function UpdateSpellSlot(slot, test)
             module.lastActiveAspect = nil
         end
     end
-    if slot.groupKey ~= "aspects" and not test and not preview and not active then
-        local usable, noMana = U.IsUsable(chosen, name)
+    local noPower = false
+    if not test and not preview and not active then
+        local short = U.NotEnoughResource(chosen, name)
+        local _, noMana = U.IsUsable(chosen, name)
         local inRange = U.HasTarget() and U.InRange(chosen, name)
         if inRange == false then
             tint = C.redTint
-        elseif noMana then
+        elseif short or noMana == true then
             tint = C.blueTint
-        elseif usable == false and remaining == 0 then
-            tint = C.blueTint
+            noPower = true
         end
     end
     R:SetSlotIcon(slot, icon, tint)
-    local desat = (not test) and remaining > 0 and slot.groupKey ~= "aspects"
+    local desat = (not test) and ((remaining > 0 and slot.groupKey ~= "aspects") or noPower)
     R:SetSlotDesaturated(slot, desat)
     R:SetSlotActive(slot, active)
 end
@@ -2529,7 +2578,7 @@ local function LayoutRow(slots, groupFrame, key, centerY)
     if count == 0 then
         module._layoutSig = module._layoutSig or {}
         module._layoutSig[key] = sig
-        WA.Anchors:SetBounds(key, 24, 24)
+        WA.Anchors:SetBounds(key, 24, 24, true)
         return
     end
     module._layoutSig = module._layoutSig or {}
@@ -2544,7 +2593,7 @@ local function LayoutRow(slots, groupFrame, key, centerY)
                 topY = topY - slot.h - BAR_GAP
             end
         end
-        WA.Anchors:SetBounds(key, maxW, total)
+        WA.Anchors:SetBounds(key, maxW, total, true)
     else
         local x = -total / 2
         for _, slot in ipairs(slots) do
@@ -2554,7 +2603,7 @@ local function LayoutRow(slots, groupFrame, key, centerY)
                 x = x + slot.w + BAR_GAP
             end
         end
-        WA.Anchors:SetBounds(key, total, maxH)
+        WA.Anchors:SetBounds(key, total, maxH, true)
     end
 end
 
@@ -2726,7 +2775,7 @@ local function LayoutAuras(slots, groupFrame, key, width, height, gap)
         end
     end
     if count == 0 then
-        WA.Anchors:SetBounds(key, 24, 24)
+        WA.Anchors:SetBounds(key, 24, 24, true)
         return
     end
     total = total + (count - 1) * gap
@@ -2739,7 +2788,7 @@ local function LayoutAuras(slots, groupFrame, key, width, height, gap)
                 topY = topY - slot.h - gap
             end
         end
-        WA.Anchors:SetBounds(key, maxW, total)
+        WA.Anchors:SetBounds(key, maxW, total, true)
     else
         local x = -total / 2
         for _, slot in ipairs(slots) do
@@ -2749,7 +2798,7 @@ local function LayoutAuras(slots, groupFrame, key, width, height, gap)
                 x = x + slot.w + gap
             end
         end
-        WA.Anchors:SetBounds(key, total, height)
+        WA.Anchors:SetBounds(key, total, height, true)
     end
 end
 
@@ -2949,7 +2998,7 @@ function module:UpdateBuffs(test)
 end
 
 function module:StanceDefs()
-    return StanceInfo().defs or {}
+    return self:BaseDefs("aspects", "bm")
 end
 
 function module:SpecIndex()
@@ -3034,7 +3083,7 @@ function module:UpdateProcGlow(test)
         end
         for id in pairs(module.overlaySpells or {}) do active[id] = true end
     end
-    local lists = { self.mainNormal, self.mainSurvival, self.cooldownSlots, self.aspectSlots }
+    local lists = { self.mainNormal, self.mainSurvival, self.cooldownSlots, self.healSlots, self.aspectSlots }
     for _, list in ipairs(lists) do
         for _, slot in ipairs(list or {}) do
             local on = false
@@ -3049,13 +3098,97 @@ function module:UpdateProcGlow(test)
 end
 
 -- Items bar ------------------------------------------------------------------
-local ITEM_HEALTHSTONE = { 19013, 19012, 9421, 19011, 19010, 5510, 19009, 19008, 5509, 19007, 19006, 5511, 19005, 19004, 5512 }
-local ITEM_MANA_POTION = { 13444, 13443, 6149, 3827, 3385, 2455 }
-local ITEM_HEALTH_POTION = { 13446, 13445, 3928, 1710, 929, 858, 118 }
-local ITEM_SOULSTONE = { 16896, 16895, 16893, 16892, 5232 }
-local ITEM_MANA_GEM = { 8008, 8007, 5513, 5514 }
-local ITEM_CONJURED_WATER = { 8079, 8078, 8077, 3772, 2136, 2288, 5350 }
-local ITEM_CONJURED_FOOD = { 22895, 8076, 8075, 1487, 1114, 1113, 5349 }
+-- Expanded tracked item library. Each entry is { itemID, itemName }. Categories
+-- group ranks of the same item type so the bar stays compact and shows the total.
+local ITEM_CATEGORIES = {
+    health_potion = { label = "Health Potions", items = {
+        { 13446, "Major Healing Potion" }, { 3928, "Superior Healing Potion" }, { 1710, "Greater Healing Potion" },
+        { 929, "Healing Potion" }, { 858, "Lesser Healing Potion" }, { 118, "Minor Healing Potion" },
+        { 18839, "Combat Healing Potion" },
+    } },
+    mana_potion = { label = "Mana Potions", items = {
+        { 13444, "Major Mana Potion" }, { 13443, "Superior Mana Potion" }, { 6149, "Greater Mana Potion" },
+        { 3827, "Mana Potion" }, { 3385, "Lesser Mana Potion" }, { 2455, "Minor Mana Potion" },
+        { 18841, "Combat Mana Potion" },
+    } },
+    bandage = { label = "Bandages", items = {
+        { 14530, "Heavy Runecloth Bandage" }, { 14529, "Runecloth Bandage" }, { 8545, "Heavy Mageweave Bandage" },
+        { 8544, "Mageweave Bandage" }, { 6451, "Heavy Silk Bandage" }, { 6450, "Silk Bandage" },
+        { 3531, "Heavy Wool Bandage" }, { 3530, "Wool Bandage" }, { 2581, "Heavy Linen Bandage" }, { 1251, "Linen Bandage" },
+    } },
+    protection = { label = "Protection Potions", items = {
+        { 13461, "Greater Arcane Protection Potion" }, { 13459, "Greater Shadow Protection Potion" },
+        { 13457, "Greater Fire Protection Potion" }, { 13456, "Greater Frost Protection Potion" },
+        { 13458, "Greater Nature Protection Potion" }, { 13460, "Greater Holy Protection Potion" },
+        { 6048, "Shadow Protection Potion" }, { 6049, "Fire Protection Potion" }, { 6050, "Frost Protection Potion" },
+        { 6051, "Holy Protection Potion" }, { 6052, "Nature Protection Potion" },
+    } },
+    combat = { label = "Combat Potions", items = {
+        { 5634, "Free Action Potion" }, { 3387, "Limited Invulnerability Potion" },
+        { 20008, "Living Action Potion" }, { 20002, "Greater Dreamless Sleep Potion" }, { 12190, "Dreamless Sleep Potion" },
+    } },
+    flask = { label = "Flasks", items = {
+        { 13512, "Flask of Supreme Power" }, { 13510, "Flask of the Titans" }, { 13511, "Flask of Distilled Wisdom" },
+        { 13513, "Flask of Chromatic Resistance" }, { 13506, "Flask of Petrification" },
+    } },
+    elixir = { label = "Elixirs", items = {
+        { 13452, "Elixir of the Mongoose" }, { 13454, "Greater Arcane Elixir" }, { 20007, "Mageblood Elixir" },
+        { 20004, "Major Troll's Blood Elixir" }, { 3826, "Troll's Blood Elixir" },
+    } },
+    rune = { label = "Runes & Restoratives", items = {
+        { 12662, "Demonic Rune" }, { 20520, "Dark Rune" }, { 11952, "Night Dragon's Breath" },
+    } },
+    food = { label = "Food", items = {
+        { 13928, "Grilled Squid" }, { 2681, "Roasted Boar Meat" }, { 2287, "Haunch of Meat" }, { 117, "Tough Jerky" },
+    } },
+    water = { label = "Water", items = {
+        { 8766, "Morning Glory Dew" }, { 1205, "Melon Juice" }, { 1179, "Ice Cold Milk" }, { 159, "Refreshing Spring Water" },
+    } },
+    conjured_water = { label = "Conjured Water", items = {
+        { 8079, "Conjured Crystal Water" }, { 8078, "Conjured Sparkling Water" }, { 8077, "Conjured Mineral Water" },
+        { 3772, "Conjured Spring Water" }, { 2136, "Conjured Purified Water" }, { 2288, "Conjured Fresh Water" }, { 5350, "Conjured Water" },
+    } },
+    conjured_food = { label = "Conjured Food", items = {
+        { 22895, "Conjured Cinnamon Roll" }, { 8076, "Conjured Sweet Roll" }, { 8075, "Conjured Sourdough" },
+        { 1487, "Conjured Pumpernickel" }, { 1114, "Conjured Rye" }, { 1113, "Conjured Bread" }, { 5349, "Conjured Muffin" },
+    } },
+    tea = { label = "Thistle Tea", items = { { 7676, "Thistle Tea" } } },
+    healthstone = { label = "Healthstone", items = {
+        { 19013, "Master Healthstone" }, { 19012, "Major Healthstone" }, { 9421, "Major Healthstone" },
+        { 19011, "Great Healthstone" }, { 19010, "Great Healthstone" }, { 5510, "Great Healthstone" },
+        { 19009, "Greater Healthstone" }, { 19008, "Greater Healthstone" }, { 5509, "Greater Healthstone" },
+        { 19007, "Lesser Healthstone" }, { 19006, "Lesser Healthstone" }, { 5511, "Lesser Healthstone" },
+        { 19005, "Minor Healthstone" }, { 19004, "Minor Healthstone" }, { 5512, "Minor Healthstone" },
+    } },
+    soulstone = { label = "Soulstone", items = {
+        { 16896, "Major Soulstone" }, { 16895, "Greater Soulstone" }, { 16893, "Soulstone" }, { 16892, "Lesser Soulstone" }, { 5232, "Minor Soulstone" },
+    } },
+    mana_gem = { label = "Mana Gem", items = {
+        { 8008, "Mana Ruby" }, { 8007, "Mana Citrine" }, { 5513, "Mana Jade" }, { 5514, "Mana Agate" },
+    } },
+}
+
+local function CategoryIds(catKey)
+    local ids = {}
+    local cat = ITEM_CATEGORIES[catKey]
+    for _, item in ipairs(cat and cat.items or {}) do ids[#ids + 1] = item[1] end
+    return ids
+end
+
+local function FindLibraryItemByName(raw)
+    local query = tostring(raw or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if query == "" then return nil end
+    local partial
+    for _, cat in pairs(ITEM_CATEGORIES) do
+        for _, item in ipairs(cat.items or {}) do
+            local nm = item[2]:lower()
+            if nm == query then return item[1], item[2] end
+            if not partial and nm:find(query, 1, true) then partial = { item[1], item[2] } end
+        end
+    end
+    if partial then return partial[1], partial[2] end
+    return nil
+end
 
 local function ItemDef(key, name, ids, opts)
     local d = opts or {}
@@ -3065,35 +3198,126 @@ local function ItemDef(key, name, ids, opts)
     return d
 end
 
+local function ItemCatDef(key)
+    local cat = ITEM_CATEGORIES[key]
+    if not cat then return nil end
+    return ItemDef(key, cat.label, CategoryIds(key), { items = cat.items })
+end
+
+local function EnsureItemConfig()
+    local prof = WA.profile
+    if type(prof) ~= "table" then return nil end
+    if type(prof.items) ~= "table" then prof.items = {} end
+    if type(prof.items.custom) ~= "table" then prof.items.custom = {} end
+    return prof.items
+end
+
 function module:ItemDefs()
     local token = self.classToken or "HUNTER"
     local defs = {}
-    local function add(def) defs[#defs + 1] = def end
+    local function addCat(key)
+        local def = ItemCatDef(key)
+        if def then defs[#defs + 1] = def end
+    end
     if token == "WARLOCK" then
-        add(ItemDef("shards", "Soul Shard", { 6265 }, { keep = true }))
-        add(ItemDef("healthstone", "Healthstone", ITEM_HEALTHSTONE))
-        add(ItemDef("soulstone", "Soulstone", ITEM_SOULSTONE))
-        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
-        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+        defs[#defs + 1] = ItemDef("shards", "Soul Shard", { 6265 }, { keep = true })
+        addCat("healthstone"); addCat("soulstone")
     elseif token == "MAGE" then
-        add(ItemDef("mana_gem", "Mana Gem", ITEM_MANA_GEM))
-        add(ItemDef("conjured_water", "Conjured Water", ITEM_CONJURED_WATER))
-        add(ItemDef("conjured_food", "Conjured Food", ITEM_CONJURED_FOOD))
-        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
-        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
+        addCat("mana_gem"); addCat("conjured_water"); addCat("conjured_food")
     elseif token == "HUNTER" then
-        add(ItemDef("ammo", "Ammo", { 2512 }, { ammo = true }))
-        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
-        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
-    elseif token == "ROGUE" or token == "DRUID" then
-        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
-        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
-        add(ItemDef("tea", "Thistle Tea", { 7676 }))
-    else
-        add(ItemDef("health_pot", "Health Potion", ITEM_HEALTH_POTION))
-        add(ItemDef("mana_pot", "Mana Potion", ITEM_MANA_POTION))
+        defs[#defs + 1] = ItemDef("ammo", "Ammo", { 2512 }, { ammo = true })
+    end
+    local common = { "health_potion", "mana_potion", "bandage", "combat", "protection", "flask", "elixir", "rune", "food", "water" }
+    for _, key in ipairs(common) do addCat(key) end
+    if token == "ROGUE" or token == "DRUID" then addCat("tea") end
+    local config = EnsureItemConfig()
+    local custom = config and config.custom or {}
+    for i, e in ipairs(custom) do
+        local id = tonumber(e.id)
+        if id and id > 0 then
+            id = math.floor(id)
+            local name = (type(e.name) == "string" and e.name ~= "" and e.name) or U.ItemName(id) or ("Item #" .. tostring(id))
+            defs[#defs + 1] = ItemDef("custom:" .. tostring(id) .. ":" .. tostring(i), name, { id }, { keep = true, custom = true, added = true })
+        end
     end
     return defs
+end
+
+function module:BuiltinItemLines()
+    local lines = {}
+    for _, def in ipairs(self:ItemDefs()) do
+        if not def.custom then
+            if def.ammo then
+                lines[#lines + 1] = "Ammo: your equipped ammo slot."
+            elseif def.items and #def.items > 0 then
+                local names = {}
+                for _, item in ipairs(def.items) do names[#names + 1] = item[2] end
+                lines[#lines + 1] = tostring(def.name) .. ": " .. table.concat(names, ", ") .. "."
+            elseif def.keep then
+                lines[#lines + 1] = tostring(def.name) .. ": class item with a bag count (shows at 0)."
+            else
+                lines[#lines + 1] = tostring(def.name) .. "."
+            end
+        end
+    end
+    return lines
+end
+
+function module:AddTrackedItem(raw)
+    local config = EnsureItemConfig()
+    if not config then return false, "No character profile is loaded." end
+    raw = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if raw == "" then return false, "Type an item name or item ID first." end
+    local id, name
+    local num = tonumber(raw)
+    if num then
+        id = math.floor(num)
+        if id <= 0 then return false, "Item ID must be a positive number." end
+        local apiName = U.ItemName(id)
+        if not apiName and not U.ItemIcon(id) then return false, "No item found for ID " .. tostring(id) .. "." end
+        name = apiName or ("Item #" .. tostring(id))
+    else
+        local foundId, foundName = FindLibraryItemByName(raw)
+        if not foundId then
+            return false, "Item not found. Type an item ID from the game or a name from the tracked list."
+        end
+        id, name = foundId, foundName
+    end
+    for _, e in ipairs(config.custom) do
+        if tonumber(e.id) == id or (type(e.name) == "string" and type(name) == "string" and e.name:lower() == name:lower()) then
+            return false, name .. " is already tracked."
+        end
+    end
+    config.custom[#config.custom + 1] = { id = id, name = name }
+    self._itemCacheDirty = true
+    if R then R:RequestRefresh(); if R.RefreshNow then R:RefreshNow() end end
+    if WA.Click then WA.Click:RequestRebuild() end
+    return true, "Tracking " .. name .. " in Items & Consumables."
+end
+
+function module:RemoveTrackedItem(index)
+    local config = EnsureItemConfig()
+    if not config or type(index) ~= "number" then return false, "Nothing to remove." end
+    local e = config.custom[index]
+    if not e then return false, "Nothing to remove." end
+    table.remove(config.custom, index)
+    self._itemCacheDirty = true
+    if R then R:RequestRefresh(); if R.RefreshNow then R:RefreshNow() end end
+    if WA.Click then WA.Click:RequestRebuild() end
+    return true, "Removed " .. tostring(e.name or e.id) .. " from Items & Consumables."
+end
+
+function module:TrackedItemNames()
+    local config = EnsureItemConfig()
+    local names = {}
+    for _, cat in pairs(ITEM_CATEGORIES) do
+        for _, item in ipairs(cat.items or {}) do names[#names + 1] = item[2] end
+    end
+    for _, e in ipairs(config and config.custom or {}) do
+        if type(e.name) == "string" and e.name ~= "" then names[#names + 1] = e.name end
+    end
+    table.sort(names)
+    return names
 end
 
 local function ReadItemInfo(def)
@@ -3148,10 +3372,22 @@ function module:UpdateItems(test)
     end
     local idx = 0
     local clickDirty = false
+    local function ensureItemSlot(n)
+        local s = self.itemSlots[n]
+        if not s then
+            s = R:CreateIcon(self.groups.consumables, { width = 32, height = 30, group = "consumables" })
+            s.frame:Hide()
+            s.shown = false
+            s.isItem = true
+            self.itemSlots[n] = s
+            if WA.Click then WA.Click:Register(s, "consumables") end
+        end
+        return s
+    end
     for _, entry in ipairs(self._itemCache) do
         if entry.show then
             idx = idx + 1
-            local slot = self.itemSlots[idx]
+            local slot = ensureItemSlot(idx)
             if slot then
                 local def = entry.def
                 local displayId = entry.best or (def.ids and def.ids[1])
@@ -3282,45 +3518,9 @@ local function ApplyStatusBar(bar, txt, cur, max, pct)
     if not ok then txt:SetText("") end
 end
 
-local function ManaCostAmount(costs)
-    if type(costs) ~= "table" then return nil end
-    if issecrettable and issecrettable(costs) then return nil end
-    local fallback
-    for _, entry in ipairs(costs) do
-        if type(entry) == "table" and not (issecrettable and issecrettable(entry)) then
-            local req, has = entry.requiredAuraID, entry.hasRequiredAura
-            if (req == nil and has == nil) or req == 0 or has == true then
-                local kind = entry.type or entry.powerType
-                local amount = U.Number(entry.cost)
-                if amount == nil then amount = U.Number(entry.minCost) end
-                if amount and amount > 0 then
-                    if kind == nil or kind == 0 or kind == "MANA"
-                        or (Enum and Enum.PowerType and kind == Enum.PowerType.Mana) then
-                        return amount
-                    end
-                    fallback = fallback or amount
-                end
-            end
-        elseif type(entry) == "number" and entry > 0 then
-            fallback = fallback or entry
-        end
-    end
-    return fallback
-end
-
-local function SpellManaCost(spellID)
-    if not spellID or spellID <= 0 then return nil end
-    local costs
-    if C_Spell and C_Spell.GetSpellPowerCost then
-        local ok, value = pcall(C_Spell.GetSpellPowerCost, spellID)
-        if ok and type(value) == "table" and not (issecrettable and issecrettable(value)) then costs = value end
-    end
-    if type(costs) ~= "table" and GetSpellPowerCost then
-        local ok, value = pcall(GetSpellPowerCost, spellID)
-        if ok and type(value) == "table" and not (issecrettable and issecrettable(value)) then costs = value end
-    end
-    if type(costs) ~= "table" then return nil end
-    local ok, amount = pcall(ManaCostAmount, costs)
+local function SpellManaCost(spellID, fallbackName)
+    if not spellID and not fallbackName then return nil end
+    local ok, amount = pcall(U.ManaCost, spellID, fallbackName)
     return ok and amount or nil
 end
 
@@ -3348,11 +3548,11 @@ end
 
 local function DruidShapeshiftCost()
     local spellID = DruidFormSpellID()
-    local cost = spellID and SpellManaCost(spellID) or nil
+    local cost = spellID and SpellManaCost(spellID, DRUID_SHIFT_NAMES[spellID]) or nil
     if cost then return cost end
     local known, any
     for _, id in ipairs(DRUID_SHIFT_SPELL_IDS) do
-        local current = SpellManaCost(id)
+        local current = SpellManaCost(id, DRUID_SHIFT_NAMES[id])
         if current then
             any = any or current
             if PlayerKnowsSpell(id) then known = current; break end
@@ -3376,7 +3576,7 @@ local function UpdateShiftLines(bar, lines, cost, max, width, height)
         if x and amount < max and x > 2 and x < width - 2 then
             line:ClearAllPoints()
             line:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", x, 0)
-            line:SetSize(1, height or 13)
+            line:SetSize(2, height or 13)
             line:Show()
         else
             line:Hide()
@@ -3431,7 +3631,7 @@ function module:UpdateResource()
     local extraH = showFormMana and DRUID_MANA_BAR_H or 0
     local frameH = (both and RES_H or 18) + extraH
     self.groups.resource:SetSize(RES_W, frameH)
-    if WA.Anchors and WA.Anchors.SetBounds then WA.Anchors:SetBounds("resource", RES_W, frameH) end
+    if WA.Anchors and WA.Anchors.SetBounds then WA.Anchors:SetBounds("resource", RES_W, frameH, true) end
     if both then
         r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 15)
         r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -19); r.resBar:SetSize(barW, 13)
@@ -3468,7 +3668,8 @@ function module:UpdateResource()
             shifts = ShiftInfo(power, powerMax, shiftCost)
             if not shifts then shiftCost = nil end
         end
-        pcall(r.resBar.SetStatusBarColor, r.resBar, 0.25, 0.52, 0.95, 1)
+        local powerColor = POWER_COLORS[ptype] or { 0.25, 0.52, 0.95 }
+        pcall(r.resBar.SetStatusBarColor, r.resBar, powerColor[1], powerColor[2], powerColor[3], 1)
         ApplyStatusBar(r.resBar, r.resText, power, powerMax, ptype == 0 and powerPct(0) or nil)
         local extra = self:ResourceExtraText(ptype == 0 and shifts or nil)
         if extra then
@@ -3527,9 +3728,9 @@ function module:UpdateAll()
     self.specKey = (not self.generic and self.classToken == "HUNTER" and specIndex == 3) and "survival" or "bm"
     self.specName = resolvedName or CurrentSpecName(specIndex)
     local druid = self.classToken == "DRUID"
-    local function ShowOrHide(slot, active, testNow, useSpec)
+    local function ShowOrHide(slot, active, testNow, useSpec, ignoreForm)
         local gateOk = (not useSpec) or (not slot.specs) or test or preview or slot.specs[specIndex] == true
-        local allowed = ((not druid) or preview or self:DruidFormAllows(slot.name)) and gateOk
+        local allowed = ((not druid) or ignoreForm or preview or self:DruidFormAllows(slot.name)) and gateOk
         if active and allowed then
             UpdateSpellSlot(slot, testNow)
         else
@@ -3561,6 +3762,13 @@ function module:UpdateAll()
     end
     LayoutRow(self.cooldownSlots, self.groups.cooldown, "cooldown")
 
+    local healGroup = GroupEnabled("healing")
+    for i, slot in ipairs(self.healSlots or {}) do
+        slot.testIndex = i
+        ShowOrHide(slot, healGroup, test, false, true)
+    end
+    LayoutRow(self.healSlots or {}, self.groups.healing, "healing")
+
     local aspGroup = GroupEnabled("aspects")
     for i, slot in ipairs(self.aspectSlots) do
         slot.testIndex = i
@@ -3578,7 +3786,7 @@ function module:UpdateAll()
     LayoutRow(self.totemSlots or {}, self.groups.totems, "totems")
     if not totemGroup then
         if self.groups.totems:IsShown() then self.groups.totems:Hide() end
-        WA.Anchors:SetBounds("totems", 24, 24)
+        WA.Anchors:SetBounds("totems", 24, 24, true)
     elseif not self.groups.totems:IsShown() then
         self.groups.totems:Show()
         WA.Anchors:SetGroupEnabled("totems", true)
@@ -3592,7 +3800,7 @@ function module:UpdateAll()
             R:SetSlotVisible(slot, false)
             slot.tooltipItem = nil
         end
-        WA.Anchors:SetBounds("consumables", 24, 24)
+        WA.Anchors:SetBounds("consumables", 24, 24, true)
     end
 
     for i, slot in ipairs(self.rangedSlots) do
@@ -3605,10 +3813,10 @@ function module:UpdateAll()
     local swingLook = self:SwingLook()
     if GroupEnabled("ranged") then
         self.groups.ranged:Show()
-        WA.Anchors:SetBounds("ranged", swingLook.width, swingLook.rangedHeight)
+        WA.Anchors:SetBounds("ranged", swingLook.width, swingLook.rangedHeight, true)
     else
         self.groups.ranged:Hide()
-        WA.Anchors:SetBounds("ranged", 24, 24)
+        WA.Anchors:SetBounds("ranged", 24, 24, true)
     end
     if GroupEnabled("melee") then
         self.groups.melee:Show()
@@ -3618,10 +3826,10 @@ function module:UpdateAll()
         local mh = swingLook.mainHeight
         if hasOff then mh = mh + swingLook.offHeight + 2 end
         if hasHelper then mh = mh + 8 end
-        WA.Anchors:SetBounds("melee", swingLook.width, mh)
+        WA.Anchors:SetBounds("melee", swingLook.width, mh, true)
     else
         self.groups.melee:Hide()
-        WA.Anchors:SetBounds("melee", 24, 24)
+        WA.Anchors:SetBounds("melee", 24, 24, true)
     end
 
     if GroupEnabled("resource") then
@@ -3632,20 +3840,20 @@ function module:UpdateAll()
             h = h + DRUID_MANA_BAR_H
         end
         self.groups.resource:SetSize(RES_W, h)
-        WA.Anchors:SetBounds("resource", RES_W, h)
+        WA.Anchors:SetBounds("resource", RES_W, h, true)
         self:UpdateResource()
     else
         self.groups.resource:Hide()
-        WA.Anchors:SetBounds("resource", 24, 24)
+        WA.Anchors:SetBounds("resource", 24, 24, true)
     end
     local castLook = self:CastLook()
     if GroupEnabled("cast") then
         self.groups.cast:Show()
         self.groups.cast:SetSize(castLook.width, castLook.height)
-        WA.Anchors:SetBounds("cast", castLook.width, castLook.height)
+        WA.Anchors:SetBounds("cast", castLook.width, castLook.height, true)
     else
         self.groups.cast:Hide()
-        WA.Anchors:SetBounds("cast", 24, 24)
+        WA.Anchors:SetBounds("cast", 24, 24, true)
         if self.cast then self.cast.active = false; self.cast.box:Hide() end
     end
 
@@ -3653,21 +3861,21 @@ function module:UpdateAll()
     if GroupEnabled("targetcast") then
         self.groups.targetcast:Show()
         self.groups.targetcast:SetSize(targetLook.width, targetLook.height)
-        WA.Anchors:SetBounds("targetcast", targetLook.width, targetLook.height)
+        WA.Anchors:SetBounds("targetcast", targetLook.width, targetLook.height, true)
         self:PollTargetCast()
     else
         self.groups.targetcast:Hide()
-        WA.Anchors:SetBounds("targetcast", 24, 24)
+        WA.Anchors:SetBounds("targetcast", 24, 24, true)
         if self.targetCast then self.targetCast.active = false; self.targetCast.box:Hide() end
     end
 
     if GroupEnabled("pet") then
         self.groups.pet:Show()
-        WA.Anchors:SetBounds("pet", PET_W, PET_H)
+        WA.Anchors:SetBounds("pet", PET_W, PET_H, true)
         self:UpdatePet()
     else
         self.groups.pet:Hide()
-        WA.Anchors:SetBounds("pet", 24, 24)
+        WA.Anchors:SetBounds("pet", 24, 24, true)
         self:ShowPetActions(false)
         if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
     end
@@ -3677,7 +3885,7 @@ function module:UpdateAll()
         self:UpdateBuffs(test)
     else
         for _, slot in ipairs(self.buffSlots) do slot.frame:Hide(); slot.shown = false end
-        WA.Anchors:SetBounds("buffs", 24, 24)
+        WA.Anchors:SetBounds("buffs", 24, 24, true)
     end
 end
 
@@ -3730,7 +3938,7 @@ function module:Disable()
     if self.cast then self.cast.active = false; self.cast.box:Hide() end
     if self.targetCast then self.targetCast.active = false; self.targetCast.box:Hide() end
     if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
-    for _, list in ipairs({ self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.aspectSlots or {}, self.totemSlots or {} }) do
+    for _, list in ipairs({ self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.healSlots or {}, self.aspectSlots or {}, self.totemSlots or {} }) do
         for _, slot in ipairs(list) do R:SetSlotProcGlow(slot, false) end
     end
     self.overlaySpells = nil
@@ -3791,7 +3999,7 @@ function module:IsBuffCategoryEnabled(key)
 end
 
 function module:GetSummary()
-    local slotCount = #(self.mainNormal or {}) + #(self.cooldownSlots or {}) + #(self.aspectSlots or {}) + #(self.rangedSlots or {})
+    local slotCount = #(self.mainNormal or {}) + #(self.cooldownSlots or {}) + #(self.healSlots or {}) + #(self.aspectSlots or {}) + #(self.rangedSlots or {})
     local auraCount = 0
     if not self.generic then
         for _, cat in ipairs(data.buffs) do auraCount = auraCount + #cat.ids end
@@ -3935,8 +4143,9 @@ local function RenderOverview(page, width)
     local groups = {
         { key = "main", title = "Main Bar", desc = module.generic and "Auto-filled from your known spellbook. Add or remove spells in Bars & Spells." or "Class abilities from your class pack. Only spells you know show." },
         { key = "cooldown", title = "Cooldown Bar", desc = "All class cooldowns in one bar: basic, defensive and healer abilities. Edit the list in Bars & Spells." },
+        { key = "healing", title = "Healing Bar", desc = "Known healing spells for your class, in every form. Cooldown heals stay on the Cooldown Bar. You can add or remove spells in Bars & Spells." },
         { key = "aspects", title = stance.label, desc = stance.desc },
-        { key = "consumables", title = "Items & Consumables", desc = "Potions, conjured items, ammo and class items, with bag counts." },
+        { key = "consumables", title = "Items & Consumables", desc = "Expanded potion, bandage, flask, elixir, food, water, rune and class item tracking, plus custom items you add." },
         { key = "ranged", title = hunter and "Ranged Shoot Bar" or "Ranged Swing Bar", desc = hunter and "Auto Shot icon with swing timer. Click-to-cast can toggle it." or "Shoot (wand) icon with swing timer." },
         { key = "melee", title = "Melee Swing Timers", desc = "Main-hand bar, plus an off-hand bar when you dual wield. Extra class hints live in Bars & Spells." },
         { key = "resource", title = "Mana & Health Bar", desc = "Health and your class resource (mana, energy, rage, focus)." },
@@ -4000,7 +4209,7 @@ local function RenderOverview(page, width)
     partHealth:SetPoint("TOPLEFT", 8, -8)
     local partPower = W.ToggleRow(partCard, {
         width = width - 28, height = 64,
-        title = "Mana / resource bar", desc = "Blue mana bar for Hunters, or your class resource bar. Druid mana bars show shapeshift cost lines and shifts left.",
+        title = "Mana / resource bar", desc = "Mana is blue, energy is yellow and rage is red. Druid mana bars show shapeshift cost lines and shifts left.",
         on = module:ResourcePart("power"),
         onChange = function(on) module:SetResourcePart("power", on) end,
     })
@@ -4047,7 +4256,7 @@ local function RenderOverview(page, width)
     editor:SetPoint("LEFT", test, "RIGHT", 10, 0)
     y = y + 96 + 18
 
-    y = InfoPanel(page, y, "Consumables & Items row: tracks buff auras from potions, food, scrolls, enchants, racials, trinkets and items you use. Each category has its own switch in Layout & Anchors.", width)
+    y = InfoPanel(page, y, "Consumables & Items row: tracks your bag items with counts, including potions, bandages, flasks, elixirs, food, water, runes, conjured items and class items. Add custom items in Bars & Spells. Buff auras from potions, food, scrolls, enchants, racials, trinkets and items you use are tracked on the Buffs & Procs bar.", width)
     return y
 end
 
@@ -4078,6 +4287,7 @@ local function RenderLayout(page, width)
     local barDirs = {
         { key = "main", title = "Main Bar" },
         { key = "cooldown", title = "Cooldown Bar" },
+        { key = "healing", title = "Healing Bar" },
         { key = "aspects", title = StanceInfo().label },
         { key = "buffs", title = "Buffs & Procs" },
         { key = "consumables", title = "Items & Consumables" },
@@ -4116,8 +4326,9 @@ local function RenderLayout(page, width)
     local groupDefs = {
         { key = "main", title = "Main Bar", desc = "Class abilities or generic spellbook preset." },
         { key = "cooldown", title = "Cooldown Bar", desc = "All class cooldowns in one bar." },
+        { key = "healing", title = "Healing Bar", desc = "Known healing spells for your class, in every form. Cooldown heals stay on the Cooldown Bar." },
         { key = "aspects", title = StanceInfo().label, desc = StanceInfo().desc },
-        { key = "consumables", title = "Items & Consumables", desc = "Potions, conjured items, ammo and class items, with bag counts." },
+        { key = "consumables", title = "Items & Consumables", desc = "Expanded tracked items and custom items, with bag counts." },
         { key = "ranged", title = module.classToken == "HUNTER" and "Ranged Shoot Bar" or "Ranged Swing Bar", desc = module.classToken == "HUNTER" and "Auto Shot icon and swing bar." or "Shoot (wand) icon and swing bar." },
         { key = "melee", title = "Melee Swing Timers", desc = "Main-hand and off-hand swing bars." },
         { key = "resource", title = "Mana & Health Bar", desc = "Health and class resource." },
@@ -4268,6 +4479,7 @@ local function RenderClick(page, width)
     local clickRows = {
         { key = "main", title = "Main Bar clicks", desc = "Cast abilities by clicking their icons." },
         { key = "cooldown", title = "Cooldown Bar clicks", desc = "Cast utility abilities such as Feign Death and traps by clicking." },
+        { key = "healing", title = "Healing Bar clicks", desc = "Cast healing spells by clicking their icons." },
         { key = "aspects", title = StanceInfo().label .. " clicks", desc = "Switch stances, forms, aspects or armor by clicking their icons." },
         { key = "ranged", title = "Ranged Bar clicks", desc = module.classToken == "HUNTER" and "Click Auto Shot to toggle ranged auto attack." or "Click Shoot to toggle wand auto attack." },
         { key = "consumables", title = "Item clicks", desc = "Use potions, bandages, conjured items and other consumables by clicking their icons." },
@@ -4567,12 +4779,39 @@ end
 local function RenderBars(page, width)
     width = width or 800
     local y = 2
-    y = Heading(page, y, "Bars", "Bars & Spells", "Style the cast bars and swing timers, add or reorder abilities on each bar, and change the bar text below. Drag a row to change order. Drag a spell from your spellbook onto a bar card to add it.", width)
+    y = Heading(page, y, "Bars", "Bars & Spells", "Turn bars on or off, add or reorder abilities, track items and tune the cast and swing bars. Each bar card shows how many spells show on screen right now. A spell owned by a specialized bar (Totem, Cooldown, Healing or Stance) is removed from the other automatic bars.", width)
     y = RenderCastLookSection(page, y, width, "cast")
     y = RenderCastLookSection(page, y, width, "target")
     y = RenderSwingSection(page, y, width)
     y = RenderBarTextSection(page, y, width)
-    y = Heading(page, y, "Spells on each bar", "Edit spells", "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook here.", width)
+
+    y = Heading(page, y, "Spell & ability bars", "Bar visibility", "Turn each spell bar on or off here. These switches match the group switches in Layout & Anchors and update the HUD right away.", width)
+    local visRows = {
+        { key = "main", title = "Main Bar", desc = "Your main class abilities for your class and current form." },
+        { key = "cooldown", title = "Cooldown Bar", desc = "Class cooldowns, defensive abilities, racials and utility." },
+        { key = "healing", title = "Healing Bar", desc = "All known healing spells for your class, in every form." },
+        { key = "aspects", title = StanceInfo().label, desc = StanceInfo().desc },
+    }
+    if module.classToken == "SHAMAN" then
+        visRows[#visRows + 1] = { key = "totems", title = "Totem Bar", desc = "Shaman totems you know, one icon per totem type." }
+    end
+    local visRowH = 56
+    local visCard = Card(page, y, visRowH * #visRows + 12, M.card, width)
+    for i, v in ipairs(visRows) do
+        local row = W.ToggleRow(visCard, {
+            width = width - 28, height = visRowH,
+            title = v.title, desc = v.desc,
+            on = GroupEnabled(v.key),
+            onChange = function(on)
+                module:SetGroupEnabled(v.key, on)
+                if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+            end,
+        })
+        row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * visRowH)
+    end
+    y = y + visRowH * #visRows + 12 + 16
+
+    y = Heading(page, y, "Spells on each bar", "Edit spells", "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook onto a bar card. Green counts show how many icons are on screen now.", width)
 
     local function dropSpell(key)
         if not GetCursorInfo then return end
@@ -4586,7 +4825,7 @@ local function RenderBars(page, width)
         if ok and WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
     end
 
-    local variant = module.specKey or "bm"
+    local variant = module.specKey == "survival" and "sv" or "bm"
 
     local editGroups = {}
     for _, key in ipairs(EDIT_GROUPS) do
@@ -4631,7 +4870,9 @@ local function RenderBars(page, width)
 
         local title = W.FS(card, "displaySemi", 16, C.text, module:GroupLabel(key))
         title:SetPoint("TOPLEFT", 18, -12)
-        local count = W.FS(card, "body", 11, C.dim, tostring(#rows) .. " slots  ·  on-screen: " .. tostring(module:ScreenshownCount(key)))
+        local barOn = GroupEnabled(key)
+        local shownNow = module:ScreenshownCount(key)
+        local count = W.FS(card, "body", 11, barOn and (shownNow > 0 and C.green or C.gold) or C.red, tostring(#rows) .. " slots  ·  " .. tostring(shownNow) .. " on screen  ·  " .. (barOn and "bar ON" or "bar OFF - turn it on above"))
         count:SetPoint("LEFT", title, "RIGHT", 12, 0)
         if anyEdit then
             local resetBtn = W.Button(card, "Reset bar", { width = 112, height = 26, fontSize = 11, icon = WA.Icons.reset, onClick = function()
@@ -4769,13 +5010,86 @@ local function RenderBars(page, width)
         y = y + cardH + 16
     end
 
-    y = InfoPanel(page, y, "Rows show the preset spell ID. WildAuras uses your highest known rank even when that ID is a higher rank. Removed spells, custom additions and row order are saved for this character only. Use Reset bar to restore a bar, or /wa reset to reset every bar. Druid: Main Bar and Cooldown Bar show the spells for your current form and change live when you shift, including in combat. Level 60 preview shows every preset slot.", width)
+    local builtin = module:BuiltinItemLines()
+    local config = EnsureItemConfig()
+    local custom = config and config.custom or {}
+    y = Heading(page, y, "Items & Consumables", "Tracked items & consumables", "The Items & Consumables bar tracks the built-in groups below for your class. A group shows when you carry that item, with the total bag count. Add extra items by name from the list or by full item ID.", width)
+    local estLines = 0
+    for _, line in ipairs(builtin) do estLines = estLines + math.max(1, math.ceil(#line / 105)) end
+    local builtinEnd = 40 + estLines * 17 + #builtin * 2 + 8
+    local manualTop = builtinEnd
+    local inputTop = manualTop + 26
+    local listTop = inputTop + 74
+    local cardH = listTop + math.max(1, #custom) * 34 + 12
+    local itemCard = Card(page, y, cardH, M.card, width)
+    local builtTitle = W.FS(itemCard, "displaySemi", 15, C.text, "Built-in tracking for " .. tostring(module:ClassName()))
+    builtTitle:SetPoint("TOPLEFT", 18, -12)
+    local by = 40
+    for _, line in ipairs(builtin) do
+        local fs = W.FS(itemCard, "body", 11.5, C.dim, line)
+        fs:SetPoint("TOPLEFT", 20, -by)
+        fs:SetWidth(width - 44)
+        fs:SetWordWrap(true)
+        by = by + math.max(1, math.ceil(#line / 105)) * 17 + 2
+    end
+    local manualTitle = W.FS(itemCard, "bodySemi", 13, C.text, "Add a tracked item")
+    manualTitle:SetPoint("TOPLEFT", 20, -manualTop)
+    local itemEb = CreateFrame("EditBox", nil, itemCard)
+    itemEb:SetSize(330, 30)
+    itemEb:SetPoint("TOPLEFT", 20, -inputTop)
+    itemEb:SetAutoFocus(false)
+    itemEb:SetFont(M.fonts.body, 12, "")
+    itemEb:SetTextColor(W.Color(C.text))
+    itemEb:SetTextInsets(12, 12, 0, 0)
+    itemEb:SetMaxLetters(60)
+    local itemEbBg = itemEb:CreateTexture(nil, "BACKGROUND")
+    itemEbBg:SetAllPoints(itemEb)
+    itemEbBg:SetTexture(M.pillSoft)
+    W.Slice(itemEbBg, 10)
+    itemEb:SetText("")
+    local function submitItem()
+        local ok, msg = module:AddTrackedItem(itemEb:GetText() or "")
+        WA:Print(msg)
+        if ok then
+            itemEb:SetText("")
+            itemEb:ClearFocus()
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end
+    end
+    itemEb:SetScript("OnEnterPressed", function() submitItem() end)
+    itemEb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local addItemBtn = W.Button(itemCard, "Add item", { primary = true, width = 104, height = 30, fontSize = 12, onClick = submitItem })
+    addItemBtn:SetPoint("LEFT", itemEb, "RIGHT", 10, 0)
+    local itemHint = W.FS(itemCard, "body", 11, C.dim, "Type a full item ID from the game, or a name from the list above. Custom items stay on the bar at 0 count so you can see when you run out.")
+    itemHint:SetPoint("TOPLEFT", 20, -(inputTop + 38))
+    itemHint:SetWidth(width - 44)
+    itemHint:SetWordWrap(true)
+    if #custom == 0 then
+        local none = W.FS(itemCard, "body", 11.5, C.faint, "No custom tracked items yet.")
+        none:SetPoint("TOPLEFT", 24, -listTop)
+    else
+        for i, e in ipairs(custom) do
+            local rowY = listTop + (i - 1) * 34
+            local rowText = W.FS(itemCard, "bodySemi", 12, C.text, "Custom: " .. tostring(e.name or "Item") .. "  (#" .. tostring(e.id) .. ")")
+            rowText:SetPoint("TOPLEFT", 24, -rowY)
+            local idx = i
+            local rm = W.Button(itemCard, "Remove", { width = 84, height = 24, fontSize = 11, danger = true, onClick = function()
+                local ok, msg = module:RemoveTrackedItem(idx)
+                WA:Print(msg)
+                if ok and WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+            end })
+            rm:SetPoint("TOPRIGHT", itemCard, "TOPRIGHT", -18, -rowY)
+        end
+    end
+    y = y + cardH + 16
+
+    y = InfoPanel(page, y, "Rows show the preset spell ID. WildAuras uses your highest known rank even when that ID is a higher rank. Removed spells, custom additions and row order are saved for this character only. Use Reset bar to restore a bar, or /wa reset to reset every bar. Main Bar shows the spells for your current Druid form and changes live when you shift. Healing Bar always shows all known heals. A spell only appears on its highest-priority bar: Totem, then Cooldown, Healing, Stance and Main. Level 60 preview shows every preset slot.", width)
     return y
 end
 
 function module:ScreenshownCount(key)
     local n = 0
-    local lists = { main = (module.specKey == "survival") and module.mainSurvival or module.mainNormal, cooldown = module.cooldownSlots, aspects = module.aspectSlots, totems = module.totemSlots, ranged = module.rangedSlots }
+    local lists = { main = (module.specKey == "survival") and module.mainSurvival or module.mainNormal, cooldown = module.cooldownSlots, healing = module.healSlots, aspects = module.aspectSlots, totems = module.totemSlots, ranged = module.rangedSlots }
     for _, slot in ipairs(lists[key] or {}) do
         if slot.shown then n = n + 1 end
     end

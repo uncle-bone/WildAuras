@@ -36,7 +36,7 @@ function Click:CanUse(entry)
     return true
 end
 
-local DEFAULT_CLICK_GROUPS = { main = true, cooldown = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true }
+local DEFAULT_CLICK_GROUPS = { main = true, cooldown = true, healing = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true }
 
 function Click:GetDesired(entry)
     if not self:CanUse(entry) then return nil end

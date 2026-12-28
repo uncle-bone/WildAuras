@@ -2497,12 +2497,15 @@ function tools:UpdateRaidReminder(now)
             s.glow:SetVertexColor(0.96, 0.30, 0.30, pulse)
             local spell = item.spell
             local name = spell and (item.name or U.SpellName(spell)) or nil
-            if s.clickSpell ~= spell or s.clickName ~= name then
-                s.clickSpell, s.clickName = spell, name
+            local castMode = item.castMode or "friendly"
+            local macro = name and WA.Reminders and WA.Reminders.BuildCastMacro and WA.Reminders:BuildCastMacro(name, castMode) or nil
+            if s.clickSpell ~= spell or s.clickName ~= name or s.clickMacro ~= macro then
+                s.clickSpell, s.clickName, s.clickMacro = spell, name, macro
                 clickChanged = true
             end
             s.tooltipTitle = name
-            s.tooltipDesc = name and ("Left Click: cast " .. tostring(name) .. ".") or nil
+            s.tooltipDesc = name and (WA.Reminders and WA.Reminders.CastModeHint and WA.Reminders:CastModeHint(castMode)
+                or "Left Click: cast on yourself or your friendly target.") or nil
             if not s.shown then
                 s.frame:Show()
                 s.shown = true
@@ -2511,7 +2514,7 @@ function tools:UpdateRaidReminder(now)
         elseif s.shown then
             s.frame:Hide()
             s.shown = false
-            s.clickSpell, s.clickName = nil, nil
+            s.clickSpell, s.clickName, s.clickMacro = nil, nil, nil
             s.tooltipTitle, s.tooltipDesc = nil, nil
             if WA.Click and WA.Click.UpdateSlotVisibility then WA.Click:UpdateSlotVisibility(s, false) end
         end
@@ -3499,7 +3502,7 @@ local function RenderReminderPage(page, width)
     local rem = WA.Reminders
     local scope = rem and rem:Scope() or "always"
     local scopeInfo = rem and rem:ScopeInfo(scope) or { label = scope, desc = "" }
-    y = Heading(page, y, "Raid Reminder", "Missing self buffs, stances and tracked buffs", "Raid Reminder shows a red icon for each missing class buff, stance or tracked buff on you. It works for all 9 classes and your current specialization.", width)
+    y = Heading(page, y, "Raid Reminder", "Missing self buffs, stances and tracked buffs", "Raid Reminder shows a red icon for each missing class buff, stance or tracked buff on you. It works for all 9 classes and your current specialization. Click an icon to cast it: self-only buffs cast on you, group buffs cast on your friendly target or on you, and Hunter's Mark casts on your target.", width)
     local swCard = Card(page, y, 70, M.card, width)
     local swRow = W.ToggleRow(swCard, { width = width - 28, height = 58, title = "Raid reminder icons", desc = "Master switch for the RAID REMINDER icons. The same switch is on the Raid Extras page.", on = p.packReminder ~= false, onChange = function(on)
         p.packReminder = on == true

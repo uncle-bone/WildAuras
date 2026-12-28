@@ -9,7 +9,7 @@ WA.Anchors = A
 local SNAP_STEP = 32
 local ACCENT = { 0.310, 0.706, 1.000 }
 local GROUP_PAGES = {
-    main = "class-layout", cooldown = "class-layout", aspects = "class-layout", totems = "class-layout",
+    main = "class-layout", cooldown = "class-layout", healing = "class-layout", aspects = "class-layout", totems = "class-layout",
     consumables = "class-layout", ranged = "class-layout", melee = "class-layout", resource = "class-layout",
     cast = "class-layout", targetcast = "class-layout", pet = "class-layout", buffs = "class-layout",
     procglow = "class-overview", saowidget = "class-overview",
@@ -240,12 +240,90 @@ function A:ApplyAll()
     end
 end
 
-function A:SetBounds(key, width, height)
+local REFLOW_TOUCH = 8
+
+-- Move only enabled groups that directly touch the old edge of a resized group.
+-- The move continues through the touching chain on that side, and stops there.
+-- Groups on the other side of the screen or without horizontal overlap do not move.
+function A:ReflowAround(key, oldW, oldH, newW, newH)
+    local anchors = WA.profile and WA.profile.anchors
+    local ka = anchors and anchors[key]
+    if not ka or type(ka.x) ~= "number" or type(ka.y) ~= "number" then return end
+    local scale = WA:GetScale()
+    local x, y = ka.x, ka.y
+    local oldL = x - oldW * scale / 2
+    local oldR = x + oldW * scale / 2
+    local oldB = y - oldH * scale / 2
+    local oldT = y + oldH * scale / 2
+    local newL = x - newW * scale / 2
+    local newR = x + newW * scale / 2
+    local newB = y - newH * scale / 2
+    local newT = y + newH * scale / 2
+    if oldL == newL and oldR == newR and oldB == newB and oldT == newT then return end
+    local queue = { { oldL = oldL, oldR = oldR, oldB = oldB, oldT = oldT, newL = newL, newR = newR, newB = newB, newT = newT } }
+    local moved = { [key] = true }
+    local changes = {}
+    local qi = 1
+    while qi <= #queue do
+        local src = queue[qi]
+        qi = qi + 1
+        for otherKey, grp in pairs(self.groups) do
+            local visible = (not grp.frame) or (not grp.frame.IsShown) or grp.frame:IsShown()
+            if not moved[otherKey] and grp.enabled and grp.boundsReady and visible then
+                local oa = anchors[otherKey]
+                if oa and type(oa.x) == "number" and type(oa.y) == "number" then
+                    local l = oa.x - grp.w * scale / 2
+                    local r = oa.x + grp.w * scale / 2
+                    local b = oa.y - grp.h * scale / 2
+                    local t = oa.y + grp.h * scale / 2
+                    local overlapX = math.min(r, src.oldR) - math.max(l, src.oldL) > 1
+                    local overlapY = math.min(t, src.oldT) - math.max(b, src.oldB) > 1
+                    local dx, dy = 0, 0
+                    if overlapX then
+                        if math.abs(b - src.oldT) <= REFLOW_TOUCH and src.newT ~= src.oldT then
+                            dy = src.newT - src.oldT
+                        elseif math.abs(t - src.oldB) <= REFLOW_TOUCH and src.newB ~= src.oldB then
+                            dy = src.newB - src.oldB
+                        end
+                    end
+                    if overlapY and dy == 0 then
+                        if math.abs(r - src.oldL) <= REFLOW_TOUCH and src.newL ~= src.oldL then
+                            dx = src.newL - src.oldL
+                        elseif math.abs(l - src.oldR) <= REFLOW_TOUCH and src.newR ~= src.oldR then
+                            dx = src.newR - src.oldR
+                        end
+                    end
+                    if dx ~= 0 or dy ~= 0 then
+                        moved[otherKey] = true
+                        changes[otherKey] = { x = oa.x + dx, y = oa.y + dy }
+                        queue[#queue + 1] = {
+                            oldL = l, oldR = r, oldB = b, oldT = t,
+                            newL = l + dx, newR = r + dx, newB = b + dy, newT = t + dy,
+                        }
+                    end
+                end
+            end
+        end
+    end
+    for otherKey, c in pairs(changes) do
+        anchors[otherKey].x = c.x
+        anchors[otherKey].y = c.y
+        self:ApplyGroup(otherKey)
+    end
+end
+
+function A:SetBounds(key, width, height, reflow)
     local grp = self.groups[key]
     if not grp then return end
     width = math.max(1, width or 24)
     height = math.max(1, height or 24)
     if grp.w == width and grp.h == height then return end
+    local oldW, oldH = grp.w, grp.h
+    local first = not grp.boundsReady
+    grp.boundsReady = true
+    if reflow and not first then
+        self:ReflowAround(key, oldW, oldH, width, height)
+    end
     grp.w, grp.h = width, height
     self:ApplyGroup(key)
 end

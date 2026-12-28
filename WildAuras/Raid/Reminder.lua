@@ -33,10 +33,12 @@ local function Prof()
     return p
 end
 
-local function Def(name, ids, extra, specs)
+-- castMode: "player" casts on you only, "friendly" casts on your friendly target
+-- or on you when the target is not friendly, "target" uses the normal target cast.
+local function Def(name, ids, extra, specs, castMode)
     local lookup = { name }
     for _, n in ipairs(extra or {}) do lookup[#lookup + 1] = n end
-    return { name = name, spells = ids, lookup = lookup, specs = specs }
+    return { name = name, spells = ids, lookup = lookup, specs = specs, castMode = castMode }
 end
 
 local HUNTER_ASPECTS = {
@@ -46,6 +48,7 @@ local HUNTER_ASPECTS = {
     Def("Aspect of the Pack", { 13159 }),
     Def("Aspect of the Beast", { 13161 }),
     Def("Aspect of the Wild", { 20043 }),
+    Def("Aspect of the Viper", { 34074 }),
 }
 local PALADIN_AURAS = {
     Def("Devotion Aura", { 465, 10290, 643, 10291, 1032, 10292, 10293 }),
@@ -95,41 +98,70 @@ local WARLOCK_ARMORS = {
 --   mark:    Hunter's Mark missing on the current target
 local RULES = {
     HUNTER = {
-        { kind = "any", label = "Any Hunter aspect", defs = HUNTER_ASPECTS, pick = { [1] = 13165, [2] = 13165, [3] = 13165 } },
+        { kind = "any", label = "Any Hunter aspect", defs = HUNTER_ASPECTS, pick = { [1] = 13165, [2] = 13165, [3] = 13165 }, mode = "player" },
+        { kind = "all", specs = { [2] = true }, defs = { Def("Trueshot Aura", { 19506 }, nil, nil, "player") } },
         { kind = "mark", label = "Hunter's Mark on your target" },
     },
     PALADIN = {
-        { kind = "any", label = "Any Paladin aura", defs = PALADIN_AURAS, pick = { [1] = 465, [2] = 465, [3] = 465 } },
-        { kind = "all", specs = { [2] = true }, defs = { Def("Righteous Fury", { 25780 }) } },
+        { kind = "any", label = "Any Paladin aura", defs = PALADIN_AURAS, pick = { [1] = 465, [2] = 465, [3] = 465 }, mode = "player" },
+        { kind = "all", specs = { [2] = true }, defs = { Def("Righteous Fury", { 25780 }, nil, nil, "player") } },
+        { kind = "all", defs = {
+            Def("Blessing of Might", { 19740 }, nil, { [3] = true }, "friendly"),
+            Def("Blessing of Wisdom", { 19742 }, nil, { [1] = true }, "friendly"),
+            Def("Blessing of Kings", { 20217 }, nil, { [2] = true, [3] = true }, "friendly"),
+            Def("Blessing of Light", { 19977 }, nil, { [1] = true }, "friendly"),
+            Def("Blessing of Sanctuary", { 20911 }, nil, { [2] = true }, "friendly"),
+        } },
     },
     WARRIOR = {
-        { kind = "stance", label = "Your spec stance (Battle for Arms, Berserker for Fury, Defensive for Protection)", defs = WARRIOR_STANCES, pick = { [1] = 2457, [2] = 2458, [3] = 71 }, fallback = 2457 },
+        { kind = "stance", label = "Your spec stance (Battle for Arms, Berserker for Fury, Defensive for Protection)", defs = WARRIOR_STANCES, pick = { [1] = 2457, [2] = 2458, [3] = 71 }, fallback = 2457, mode = "player" },
+        { kind = "any", label = "Any shout (Battle Shout or Commanding Shout)", defs = {
+            Def("Battle Shout", { 2048 }), Def("Commanding Shout", { 469 }),
+        }, pick = { [1] = 2048, [2] = 2048, [3] = 2048 }, fallback = 2048, mode = "friendly" },
     },
     ROGUE = {
-        { kind = "any", label = "Any weapon poison", defs = ROGUE_POISONS, pick = { [1] = 2818, [2] = 2818, [3] = 2818 }, fallback = 8679 },
+        { kind = "any", label = "Any weapon poison", defs = ROGUE_POISONS, pick = { [1] = 2818, [2] = 2818, [3] = 2818 }, fallback = 8679, mode = "player" },
+        { kind = "all", defs = {
+            Def("Slice and Dice", { 6774 }, nil, { [1] = true, [2] = true }, "player"),
+        } },
     },
     PRIEST = {
         { kind = "all", defs = {
-            Def("Inner Fire", { 588 }),
-            Def("Power Word: Fortitude", { 1243, 21562 }, { "Prayer of Fortitude" }),
-            Def("Shadow Protection", { 976, 27683 }, { "Prayer of Shadow Protection" }),
-            Def("Shadowform", { 15473 }, nil, { [3] = true }),
+            Def("Inner Fire", { 588 }, nil, nil, "player"),
+            Def("Power Word: Fortitude", { 1243, 21562 }, { "Prayer of Fortitude" }, nil, "friendly"),
+            Def("Shadow Protection", { 976, 27683 }, { "Prayer of Shadow Protection" }, nil, "friendly"),
+            Def("Divine Spirit", { 14752, 25392 }, { "Prayer of Spirit" }, nil, "friendly"),
+            Def("Shadowform", { 15473 }, nil, { [3] = true }, "player"),
         } },
     },
     SHAMAN = {
-        { kind = "any", label = "Any shield (Lightning or Water Shield)", defs = SHAMAN_SHIELDS, pick = { [1] = 324, [2] = 324, [3] = 408510 }, fallback = 324 },
-        { kind = "any", label = "Any weapon imbue", defs = SHAMAN_IMBUES, pick = { [1] = 8024, [2] = 8232, [3] = 8024 }, fallback = 8017 },
+        { kind = "any", label = "Any shield (Lightning or Water Shield)", defs = SHAMAN_SHIELDS, pick = { [1] = 324, [2] = 324, [3] = 408510 }, fallback = 324, mode = "player" },
+        { kind = "any", label = "Any weapon imbue", defs = SHAMAN_IMBUES, pick = { [1] = 8024, [2] = 8232, [3] = 8024 }, fallback = 8017, mode = "player" },
     },
     MAGE = {
-        { kind = "any", label = "Any armor spell (Mage, Ice or Frost Armor)", defs = MAGE_ARMORS, pick = { [1] = 6117, [2] = 6117, [3] = 7302 }, fallback = 168 },
-        { kind = "all", defs = { Def("Arcane Intellect", { 1459, 23028 }, { "Arcane Brilliance" }) } },
+        { kind = "any", label = "Any armor spell (Mage, Ice or Frost Armor)", defs = MAGE_ARMORS, pick = { [1] = 6117, [2] = 6117, [3] = 7302 }, fallback = 168, mode = "player" },
+        { kind = "all", defs = {
+            Def("Arcane Intellect", { 1459, 23028 }, { "Arcane Brilliance" }, nil, "friendly"),
+            Def("Amplify Magic", { 1008 }, nil, nil, "friendly"),
+            Def("Dampen Magic", { 604 }, nil, nil, "friendly"),
+            Def("Ice Barrier", { 11426, 13031, 13032, 13033 }, nil, { [3] = true }, "player"),
+        } },
     },
     WARLOCK = {
-        { kind = "any", label = "Any armor spell (Demon Armor or Demon Skin)", defs = WARLOCK_ARMORS, pick = { [1] = 706, [2] = 706, [3] = 706 }, fallback = 687 },
-        { kind = "all", specs = { [2] = true }, defs = { Def("Soul Link", { 25228, 19028 }) } },
+        { kind = "any", label = "Any armor spell (Demon Armor or Demon Skin)", defs = WARLOCK_ARMORS, pick = { [1] = 706, [2] = 706, [3] = 706 }, fallback = 687, mode = "player" },
+        { kind = "all", defs = {
+            Def("Soul Link", { 25228, 19028 }, nil, { [2] = true }, "player"),
+            Def("Unending Breath", { 5697 }, nil, nil, "friendly"),
+            Def("Detect Invisibility", { 132 }, nil, nil, "friendly"),
+        } },
     },
     DRUID = {
-        { kind = "all", defs = { Def("Mark of the Wild", { 1126, 21849 }, { "Gift of the Wild" }) } },
+        { kind = "all", defs = {
+            Def("Mark of the Wild", { 1126, 21849 }, { "Gift of the Wild" }, nil, "friendly"),
+            Def("Thorns", { 467, 8914 }, nil, nil, "friendly"),
+            Def("Omen of Clarity", { 16864 }, nil, nil, "player"),
+            Def("Moonkin Form", { 24858 }, nil, { [1] = true }, "player"),
+        } },
     },
 }
 
@@ -340,15 +372,16 @@ function reminders:MissingEntries(now)
         local ok, v = pcall(WA.module.SpecIndex, WA.module)
         if ok and type(v) == "number" and v >= 1 then spec = v end
     end
-    local function Add(icon, key, name, spell)
+    local function Add(icon, key, name, spell, castMode)
         if not icon then return end
         key = key or icon
         if seen[key] then return end
         seen[key] = true
-        out[#out + 1] = { icon = icon, key = key, name = name, spell = spell }
+        out[#out + 1] = { icon = icon, key = key, name = name, spell = spell, castMode = castMode or "friendly" }
     end
     for _, rule in ipairs((classToken and RULES[classToken]) or {}) do
-        if rule.kind == "any" then
+        local ruleAllowed = rule.specs == nil or rule.specs[spec] == true
+        if rule.kind == "any" and ruleAllowed then
             local active = false
             for _, def in ipairs(rule.defs or {}) do
                 if def.specs == nil or def.specs[spec] then
@@ -357,22 +390,20 @@ function reminders:MissingEntries(now)
             end
             if not active then
                 local def = PickDef(rule, spec)
-                if def then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1]) end
+                if def then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1], rule.mode or def.castMode) end
             end
-        elseif rule.kind == "stance" then
+        elseif rule.kind == "stance" and ruleAllowed then
             local def = PickDef(rule, spec)
-            if def and not DefActive(def) then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1]) end
-        elseif rule.kind == "all" then
-            if rule.specs == nil or rule.specs[spec] then
-                for _, def in ipairs(rule.defs or {}) do
-                    if (def.specs == nil or def.specs[spec]) and DefKnown(def) and not DefActive(def) then
-                        Add(IconFor(def), def.name, def.name, def.spells and def.spells[1])
-                    end
+            if def and not DefActive(def) then Add(IconFor(def), def.name, def.name, def.spells and def.spells[1], rule.mode or def.castMode or "player") end
+        elseif rule.kind == "all" and ruleAllowed then
+            for _, def in ipairs(rule.defs or {}) do
+                if (def.specs == nil or def.specs[spec]) and DefKnown(def) and not DefActive(def) then
+                    Add(IconFor(def), def.name, def.name, def.spells and def.spells[1], def.castMode or rule.mode)
                 end
             end
-        elseif rule.kind == "mark" then
+        elseif rule.kind == "mark" and ruleAllowed then
             if U.HasTarget() and U.IsSpellKnown(14325, { "Hunter's Mark" }) and not HasAuraName("target", "HARMFUL", "hunter's mark") then
-                Add(U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, "hunter's mark", "Hunter's Mark", 14325)
+                Add(U.SpellTexture(14325) or U.SpellTexture(1130) or M.hunter, "hunter's mark", "Hunter's Mark", 14325, "target")
             end
         end
     end
@@ -380,13 +411,31 @@ function reminders:MissingEntries(now)
         if not self:TrackedActive(e) then
             local icon = (e.id and U.SpellTexture(e.id)) or M.hunter
             local nm = type(e.name) == "string" and e.name ~= "" and e.name or (e.id and U.SpellName(e.id)) or nil
-            Add(icon, "track:" .. tostring(e.id or e.name), nm, e.id)
+            Add(icon, "track:" .. tostring(e.id or e.name), nm, e.id, e.castMode or "player")
         end
     end
     if #out == 0 and self:IsTesting() then
-        Add(self:SampleIcon(classToken, spec), "sample", nil, nil)
+        Add(self:SampleIcon(classToken, spec), "sample", nil, nil, "friendly")
     end
     return out
+end
+
+-- Click-to-cast macro for a reminder icon. This override applies only to Raid Reminder.
+function reminders:BuildCastMacro(name, castMode)
+    name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return nil end
+    if castMode == "player" then
+        return "/cast [@player] " .. name
+    elseif castMode == "target" then
+        return nil
+    end
+    return "/cast [help,nodead] " .. name .. "; [@player] " .. name
+end
+
+function reminders:CastModeHint(castMode)
+    if castMode == "player" then return "Left Click: cast on yourself." end
+    if castMode == "target" then return "Left Click: cast on your target." end
+    return "Left Click: cast on your friendly target, or on yourself when you have no friendly target."
 end
 
 function reminders:Missing(now)

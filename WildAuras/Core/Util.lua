@@ -106,9 +106,11 @@ local spellBook = {
     dirty = true,
 }
 local spellBookEpoch = 0
+local powerCostCache = {}
 
 function U.InvalidateSpellBook()
     spellBook.dirty = true
+    powerCostCache = {}
 end
 
 function U.SpellBookEpoch()
@@ -629,6 +631,151 @@ function U.Charges(id, fallbackName)
     return charges, maxCharges, start, dur
 end
 
+local POWER_TYPE_TOKENS = {
+    MANA = 0, RAGE = 1, FOCUS = 2, ENERGY = 3, RUNIC_POWER = 6, LUNAR_POWER = 8,
+    MAELSTROM = 11, INSANITY = 13, FURY = 17, PAIN = 18, ESSENCE = 19,
+}
+local POWER_TYPE_NAMES = {
+    mana = 0, rage = 1, focus = 2, energy = 3, ["runic power"] = 6, ["lunar power"] = 8,
+    maelstrom = 11, insanity = 13, fury = 17, pain = 18, essence = 19,
+}
+
+local function NormalizePowerType(v)
+    if type(v) == "number" then return v end
+    if type(v) == "string" then
+        local up = v:upper():gsub("%s+", "_")
+        if POWER_TYPE_TOKENS[up] ~= nil then return POWER_TYPE_TOKENS[up] end
+        local mapped = POWER_TYPE_NAMES[v:lower()]
+        if mapped ~= nil then return mapped end
+    end
+    return 0
+end
+
+local function ReadPowerCostTable(arg)
+    if arg == nil then return nil end
+    local cost
+    if C_Spell and C_Spell.GetSpellPowerCost then
+        local ok, v = pcall(C_Spell.GetSpellPowerCost, arg)
+        if ok and type(v) == "table" and not (issecrettable and issecrettable(v)) then cost = v end
+    end
+    if type(cost) ~= "table" and GetSpellPowerCost then
+        local ok, v = pcall(GetSpellPowerCost, arg)
+        if ok and type(v) == "table" and not (issecrettable and issecrettable(v)) then cost = v end
+    end
+    return cost
+end
+
+-- Power cost list for a spell. Handles plain cost, minCost, costPercent (for example
+-- Druid shapeshift costs that are a percent of base mana) and costPerSec channels.
+-- Cached for a short time so aura/talent cost changes on procs show up quickly.
+function U.PowerCosts(id, fallbackName)
+    if not id and not fallbackName then return {} end
+    local epoch = spellBookEpoch
+    local now = (GetTime and GetTime()) or 0
+    local key = tostring(id) .. "|" .. tostring(fallbackName or "")
+    local cached = powerCostCache[key]
+    if cached and cached.epoch == epoch and (now - (cached.at or 0)) < 0.25 then return cached.list end
+    local raw = ReadPowerCostTable(id)
+    if (type(raw) ~= "table" or #raw == 0) and fallbackName then
+        local other = ReadPowerCostTable(fallbackName)
+        if type(other) == "table" and #other > 0 then raw = other end
+    end
+    local list, seen = {}, {}
+    if type(raw) == "table" then
+        for _, e in ipairs(raw) do
+            if type(e) == "table" and not (issecrettable and issecrettable(e)) then
+                local req, has = e.requiredAuraID, e.hasRequiredAura
+                if (req == nil and has == nil) or req == 0 or has == true then
+                    local ptype = NormalizePowerType(e.type or e.powerType or e.name)
+                    local cost = U.Number(e.cost) or 0
+                    local minCost = U.Number(e.minCost) or 0
+                    if cost <= 0 and minCost > 0 then cost = minCost end
+                    local pct = U.Number(e.costPercent) or 0
+                    local perSec = U.Number(e.costPerSec) or 0
+                    if cost > 0 or pct > 0 or perSec > 0 then
+                        local dedup = tostring(ptype) .. "|" .. string.format("%.4f", cost) .. "|" .. string.format("%.4f", pct) .. "|" .. string.format("%.4f", perSec)
+                        if not seen[dedup] then
+                            seen[dedup] = true
+                            list[#list + 1] = { powerType = ptype, cost = cost, percent = pct, costPerSec = perSec }
+                        end
+                    end
+                end
+            elseif type(e) == "number" and e > 0 then
+                local dedup = "0|" .. string.format("%.4f", e) .. "|0.0000|0.0000"
+                if not seen[dedup] then
+                    seen[dedup] = true
+                    list[#list + 1] = { powerType = 0, cost = e, percent = 0, costPerSec = 0 }
+                end
+            end
+        end
+    end
+    powerCostCache[key] = { epoch = epoch, at = now, list = list }
+    return list
+end
+
+-- Maximum power pool used to turn a costPercent into a real amount.
+function U.CostPowerMax(ptype)
+    ptype = NormalizePowerType(ptype or 0)
+    local max
+    if UnitPowerMax then
+        local ok, v = pcall(UnitPowerMax, "player", ptype)
+        local n = ok and U.Number(v) or nil
+        if n and n > 0 then max = n end
+    end
+    if not max then return nil end
+    if ptype == 0 and UnitStat then
+        local okI, rawInt = pcall(UnitStat, "player", 4)
+        local int = okI and U.Number(rawInt) or nil
+        if int and int > 20 then
+            -- Base mana = maximum mana minus the bonus from Intellect.
+            local base = max - 15 * (int - 20)
+            if base and base > 0 and base <= max then return base end
+        end
+    end
+    return max
+end
+function U.PowerCostAmount(entry)
+    if type(entry) ~= "table" then return 0 end
+    local req = tonumber(entry.cost) or 0
+    if req <= 0 and (tonumber(entry.percent) or 0) > 0 then
+        local max = U.CostPowerMax(entry.powerType or 0)
+        if max then req = max * (tonumber(entry.percent) or 0) / 100 end
+    end
+    if req <= 0 and (tonumber(entry.costPerSec) or 0) > 0 then
+        -- Check that the player has at least one second of channel cost.
+        req = tonumber(entry.costPerSec) or 0
+    end
+    if req > 0 then return req end
+    return 0
+end
+function U.ManaCost(id, fallbackName)
+    for _, e in ipairs(U.PowerCosts(id, fallbackName)) do
+        if (e.powerType or 0) == 0 then
+            local amt = U.PowerCostAmount(e)
+            if amt > 0 then return amt end
+        end
+    end
+    return nil
+end
+-- True when the player does not have enough of a power for the spell.
+-- Checks every power type in the cost list: mana, rage, energy, focus and so on.
+function U.NotEnoughResource(id, fallbackName)
+    local list = U.PowerCosts(id, fallbackName)
+    if not list or #list == 0 then return false end
+    for _, e in ipairs(list) do
+        local amt = U.PowerCostAmount(e)
+        if amt > 0 and UnitPower then
+            local ptype = e.powerType or 0
+            local ok, v = pcall(UnitPower, "player", ptype)
+            local cur = ok and U.Number(v) or nil
+            if cur and cur + 0.01 < amt then
+                return true, ptype, amt, cur
+            end
+        end
+    end
+    return false
+end
+
 function U.IsUsable(id, fallbackName)
     local name = U.SpellName(id) or fallbackName
     local function attempt(arg)
@@ -850,6 +997,23 @@ function U.ItemCount(id)
         if n then return n end
     end
     return 0
+end
+
+function U.ItemName(id)
+    if not id then return nil end
+    if C_Item and C_Item.GetItemNameByID then
+        local ok, n = pcall(C_Item.GetItemNameByID, id)
+        if ok and U.Str(n) then return U.Str(n) end
+    end
+    if C_Item and C_Item.GetItemInfo then
+        local ok, n = pcall(C_Item.GetItemInfo, id)
+        if ok and U.Str(n) then return U.Str(n) end
+    end
+    if GetItemInfo then
+        local ok, n = pcall(GetItemInfo, id)
+        if ok and U.Str(n) then return U.Str(n) end
+    end
+    return nil
 end
 
 function U.ItemIcon(id)
