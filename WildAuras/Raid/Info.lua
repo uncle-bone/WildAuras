@@ -2204,14 +2204,19 @@ local function RenderJournalBossList(parent, width, pack, j, state, selectedIdx)
             SetJournalIcon(ptex, b.icon, nil, false)
         end
         local nameColor = selected and C.text or (b.trash and C.dim or (b.rare and C.gold or C.text))
-        local levelW = b.level and 28 or 0
+        local dropCount = #(b.loot or {})
+        local rightBits = {}
+        if dropCount > 0 then rightBits[#rightBits + 1] = tostring(dropCount) .. " items" end
+        if b.level then rightBits[#rightBits + 1] = tostring(b.level) end
+        local rightText = table.concat(rightBits, "  \194\183  ")
+        local levelW = rightText ~= "" and (math.max(30, #rightText * 5 + 6)) or 0
         local nameW = width - 12 - 36 - levelW - 8
         local fs = W.FS(row, "body", 11, nameColor, JournalFit(b.name or "Boss", math.floor(nameW / 5.4)))
         fs:SetPoint("LEFT", 36, 0)
         fs:SetWidth(nameW)
         fs:SetWordWrap(false)
-        if b.level then
-            local lf = W.FS(row, "bodySemi", 9.5, C.faint, tostring(b.level))
+        if rightText ~= "" then
+            local lf = W.FS(row, "bodySemi", 9.5, C.faint, rightText)
             lf:SetPoint("RIGHT", -7, 0)
             lf:SetJustifyH("RIGHT")
         end
@@ -2315,7 +2320,7 @@ local function RenderJournalLootTab(page, y, width, pack, j, state)
     local gap = 14
     local colW = math.floor((innerW - gap) / 2)
     local rows = math.ceil(#entries / 2)
-    local cardH = 36 + rows * 24 + 8
+    local cardH = 36 + rows * 28 + 8
     local card = Card(page, y, cardH, M.card, width)
     local hd = W.FS(card, "bodySemi", 9.5, C.accent, "LOOT (" .. tostring(#entries) .. ")  \194\183  " .. string.upper(JournalLootFilterName(filter or "all")))
     hd:SetPoint("TOPLEFT", 18, -12)
@@ -2323,8 +2328,8 @@ local function RenderJournalLootTab(page, y, width, pack, j, state)
         local col, r
         if idx <= rows then col, r = 0, idx - 1 else col, r = 1, idx - rows - 1 end
         local row = CreateFrame("Button", nil, card)
-        row:SetSize(colW, 22)
-        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 24))
+        row:SetSize(colW, 26)
+        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 28))
         row:EnableMouse(true)
         local bg = row:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints(row)
@@ -2332,24 +2337,43 @@ local function RenderJournalLootTab(page, y, width, pack, j, state)
         W.SetColor(bg, C.white, 0.0)
         JournalItemIcon(row, e.row[1], 14)
         local chanceText = e.row[6] and tostring(JournalChance(e.row[6], e.row[8]) or "") or ""
-        local sourceW = 76
-        local chanceW = 48
-        local nameW = colW - 22 - sourceW - chanceW - 6
+        local chanceW = 52
+        local nameW = colW - 24 - chanceW - 6
         local nameText = JournalFit(e.row[2] or "Item", math.max(6, math.floor(nameW / 6.0)))
         local fs = W.FS(row, "body", 11.5, JournalQualityColor(e.row[4]), nameText)
-        fs:SetPoint("LEFT", 20, 0)
+        fs:SetPoint("TOPLEFT", 20, -3)
         fs:SetWidth(math.max(20, nameW))
         fs:SetWordWrap(false)
         row.label = fs
-        local src = W.FS(row, "body", 9.5, C.faint, JournalFit(e.bossName, 12))
-        src:SetPoint("RIGHT", -(chanceW + 4), 0)
-        src:SetWidth(sourceW)
-        src:SetJustifyH("RIGHT")
+        local catalog = WA.Catalog
+        local info = catalog and catalog.Info(e.row[1]) or nil
+        local line2 = tostring(e.bossName or "")
+        if info and info.requiredLevel and info.requiredLevel > 0 then
+            line2 = line2 .. "  \194\183  Level " .. tostring(info.requiredLevel)
+        end
+        local src = W.FS(row, "body", 9, C.faint, JournalFit(line2, math.max(8, math.floor((colW - 24) / 5.2))))
+        src:SetPoint("TOPLEFT", 20, -16)
+        src:SetWidth(math.max(20, colW - 24))
+        src:SetWordWrap(false)
         if chanceText ~= "" then
             local ch = W.FS(row, "bodySemi", 10, C.dim, chanceText)
-            ch:SetPoint("RIGHT", -2, 0)
+            ch:SetPoint("TOPRIGHT", -2, -3)
             ch:SetWidth(chanceW - 2)
             ch:SetJustifyH("RIGHT")
+            local chance = tonumber(e.row[6])
+            if chance and chance > 0 then
+                local track = row:CreateTexture(nil, "ARTWORK")
+                track:SetTexture(M.white)
+                track:SetSize(44, 3)
+                track:SetPoint("TOPRIGHT", -2, -19)
+                W.SetColor(track, C.white, 0.12)
+                local fill = row:CreateTexture(nil, "ARTWORK")
+                fill:SetTexture(M.white)
+                fill:SetHeight(3)
+                fill:SetWidth(math.max(2, 44 * math.min(100, chance) / 100))
+                fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+                W.SetColor(fill, C.accent, 0.9)
+            end
         end
         row:SetScript("OnEnter", function() W.SetColor(bg, C.white, 0.07) end)
         row:SetScript("OnLeave", function() W.SetColor(bg, C.white, 0.0) end)
@@ -2598,6 +2622,121 @@ local function RenderJournalQuestsTab(page, y, width, pack, j, state)
     return y + math.max(leftY, rightY) + 8
 end
 
+-- Wishlist tab ------------------------------------------------------------------
+local function JournalWishlistEntries(j)
+    local entries, seen = {}, {}
+    local bisAPI = WA.BiS
+    if not bisAPI then return entries end
+    for bi, boss in ipairs(j.bosses or {}) do
+        for _, row in ipairs(boss.loot or {}) do
+            local id = tonumber(row[1])
+            if id and not seen[id] then
+                local pick = bisAPI:PickInfo(id)
+                if pick then
+                    seen[id] = true
+                    entries[#entries + 1] = {
+                        id = id, row = row, bossIndex = bi, bossName = boss.name or "Boss",
+                        pick = pick, owned = bisAPI:IsOwned(id),
+                    }
+                end
+            end
+        end
+    end
+    return entries
+end
+
+local function RenderJournalWishlistTab(page, y, width, pack, j, state)
+    local entries = JournalWishlistEntries(j)
+    local bisAPI = WA.BiS
+    if not bisAPI then return Info(page, y, "The BiS Manager is not loaded.", width) end
+    table.sort(entries, function(a, b)
+        if a.owned ~= b.owned then return not a.owned end
+        local as = bisAPI.SlotOrder and bisAPI:SlotOrder(a.pick.slot) or 99
+        local bs = bisAPI.SlotOrder and bisAPI:SlotOrder(b.pick.slot) or 99
+        if as ~= bs then return as < bs end
+        local an, bn = tostring(a.row[2] or ""), tostring(b.row[2] or "")
+        if an ~= bn then return an < bn end
+        return tostring(a.bossName) < tostring(b.bossName)
+    end)
+    if #entries == 0 then
+        local text = "No BiS Manager picks drop in this instance. Open the BiS Manager to choose picks; they show here, in the Loot Browser Wishlist and in item tooltips."
+        return Info(page, y, text, width)
+    end
+    local owned = 0
+    for _, e in ipairs(entries) do if e.owned then owned = owned + 1 end end
+    local cardH = 40 + #entries * 32 + 6
+    local card = Card(page, y, cardH, M.card, width)
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "WISHLIST (" .. tostring(#entries) .. ")  \194\183  " .. tostring(owned) .. " owned  \194\183  " .. tostring(#entries - owned) .. " missing")
+    hd:SetPoint("TOPLEFT", 18, -12)
+    local sub = W.FS(card, "body", 10, C.dim, "BiS Manager picks that drop in " .. tostring(pack.name or j.name or "this instance"))
+    sub:SetPoint("TOPRIGHT", -18, -12)
+    sub:SetJustifyH("RIGHT")
+    local rowW = width - 36
+    for i, e in ipairs(entries) do
+        local row = CreateFrame("Button", nil, card)
+        row:SetSize(rowW, 30)
+        row:SetPoint("TOPLEFT", 18, -(40 + (i - 1) * 32))
+        row:EnableMouse(true)
+        local bg = row:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(row)
+        bg:SetTexture(M.white)
+        W.SetColor(bg, C.white, 0.0)
+        JournalItemIcon(row, e.id, 16)
+        local chanceText = e.row[6] and tostring(JournalChance(e.row[6], e.row[8]) or "") or ""
+        local nameW = rowW - 26 - 130 - 56
+        local nfs = W.FS(row, "body", 12, JournalQualityColor(e.row[4]), JournalFit(e.row[2] or "Item", math.max(8, math.floor(nameW / 6.0))))
+        nfs:SetPoint("TOPLEFT", 22, -3)
+        nfs:SetWidth(nameW)
+        nfs:SetWordWrap(false)
+        local catalog = WA.Catalog
+        local info = catalog and catalog.Info(e.id) or nil
+        local line2 = bisAPI:SlotName(e.pick.slot) .. "  \194\183  " .. e.bossName
+        if info and info.itemLevel and info.itemLevel > 0 then
+            line2 = "iLvl " .. tostring(info.itemLevel) .. "  \194\183  " .. line2
+        end
+        local line2W = rowW - 26 - 130
+        local sfs = W.FS(row, "body", 9.5, C.faint, JournalFit(line2, math.max(8, math.floor(line2W / 5.4))))
+        sfs:SetPoint("TOPLEFT", 22, -17)
+        sfs:SetWidth(line2W)
+        sfs:SetWordWrap(false)
+        if chanceText ~= "" then
+            local ch = W.FS(row, "bodySemi", 10, C.dim, chanceText)
+            ch:SetPoint("TOPRIGHT", -66, -3)
+            ch:SetWidth(50)
+            ch:SetJustifyH("RIGHT")
+            local chance = tonumber(e.row[6])
+            if chance and chance > 0 then
+                local track = row:CreateTexture(nil, "ARTWORK")
+                track:SetTexture(M.white)
+                track:SetSize(44, 3)
+                track:SetPoint("TOPRIGHT", -66, -19)
+                W.SetColor(track, C.white, 0.12)
+                local fill = row:CreateTexture(nil, "ARTWORK")
+                fill:SetTexture(M.white)
+                fill:SetHeight(3)
+                fill:SetWidth(math.max(2, 44 * math.min(100, chance) / 100))
+                fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+                W.SetColor(fill, C.accent, 0.9)
+            end
+        end
+        local st = W.FS(row, "bodySemi", 10, e.owned and C.accent or C.gold, e.owned and "Owned" or "Missing")
+        st:SetPoint("RIGHT", -4, 0)
+        st:SetWidth(60)
+        st:SetJustifyH("RIGHT")
+        row:SetScript("OnEnter", function() W.SetColor(bg, C.white, 0.07) end)
+        row:SetScript("OnLeave", function() W.SetColor(bg, C.white, 0.0) end)
+        JournalItemTooltip(row, e.row, e.bossName)
+        row:SetScript("OnClick", function()
+            local stt = JournalState()
+            stt.boss = e.bossIndex
+            stt.tab = "bosses"
+            JournalRefresh()
+        end)
+    end
+    y = y + cardH + 8
+    return Info(page, y, "Click a row to open its boss. Change picks in the BiS Manager.", width)
+end
+
 -- Overview ---------------------------------------------------------------------
 local function RenderJournalOverview(page, y, width, pack, j)
     local bosses = j.bosses or {}
@@ -2723,7 +2862,8 @@ end
 local function RenderJournalDetail(page, y, width, pack, j)
     local state = JournalState()
     local tab = state.tab
-    if tab ~= "bosses" and tab ~= "loot" and tab ~= "quests" then tab = "overview" end
+    if tab ~= "bosses" and tab ~= "loot" and tab ~= "quests" and tab ~= "wishlist" then tab = "overview" end
+    local wishCount = #JournalWishlistEntries(j)
     local totalBosses, totalEntries, totalLoot, questCount = JournalPackCounts(j)
     local header = Card(page, y, 124, M.card, width)
     local back = W.Button(header, "All instances", { height = 30, width = 118, fontSize = 12, onClick = function()
@@ -2759,6 +2899,7 @@ local function RenderJournalDetail(page, y, width, pack, j)
         { key = "bosses", label = "Bosses", w = 92 },
         { key = "loot", label = "Loot (" .. tostring(totalLoot) .. ")", w = 112 },
         { key = "quests", label = "Quests (" .. tostring(questCount) .. ")", w = 122 },
+        { key = "wishlist", label = "Wishlist (" .. tostring(wishCount) .. ")", w = 116 },
     }
     local tx = 18
     for _, t in ipairs(tabs) do
@@ -2777,6 +2918,8 @@ local function RenderJournalDetail(page, y, width, pack, j)
         return RenderJournalLootTab(page, y, width, pack, j, state)
     elseif tab == "quests" then
         return RenderJournalQuestsTab(page, y, width, pack, j, state)
+    elseif tab == "wishlist" then
+        return RenderJournalWishlistTab(page, y, width, pack, j, state)
     end
     return RenderJournalOverview(page, y, width, pack, j)
 end
@@ -2858,44 +3001,68 @@ end
 
 local function LootBrowserDrawItemRow(card, width, e, onClick)
     local row = CreateFrame("Button", nil, card)
-    row:SetSize(width, 22)
+    row:SetSize(width, 30)
     row:EnableMouse(true)
     local bg = row:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints(row)
     bg:SetTexture(M.white)
     W.SetColor(bg, C.white, 0.0)
     JournalItemIcon(row, e.row[1], 14)
+    local id = e.row[1]
     local chanceText = e.chanceText or ""
-    local chanceW = 46
+    local chanceW = 52
     local tagText = e.tag or ""
-    local tagW = tagText ~= "" and 58 or 0
-    local tagSpace = tagW > 0 and (tagW + 6) or 0
-    local sourceW = math.min(156, math.floor(width * 0.42))
-    local nameW = width - 22 - sourceW - chanceW - tagSpace - 6
-    local labelText = e.bisSlot and ("BiS: " .. (e.name or "Item")) or (e.name or "Item")
-    local nameText = JournalFit(labelText, math.max(6, math.floor(nameW / 6.0)))
-    local fs = W.FS(row, "body", 11.5, e.bisSlot and C.gold or JournalQualityColor(e.row[4]), nameText)
-    fs:SetPoint("LEFT", 20, 0)
+    local labelText = e.bisSlot and ("Wishlist: " .. (e.name or "Item")) or (e.name or "Item")
+    local nameW = width - 24 - chanceW - 6
+    local fs = W.FS(row, "body", 11.5, e.bisSlot and C.gold or JournalQualityColor(e.row[4]),
+        JournalFit(labelText, math.max(6, math.floor(nameW / 6.0))))
+    fs:SetPoint("TOPLEFT", 20, -3)
     fs:SetWidth(math.max(20, nameW))
     fs:SetWordWrap(false)
     row.label = fs
-    if tagW > 0 then
-        local tg = W.FS(row, "bodySemi", 10, e.tagColor or C.green, tagText)
-        tg:SetPoint("RIGHT", -(chanceW + 4), 0)
-        tg:SetWidth(tagW)
-        tg:SetJustifyH("RIGHT")
-        tg:SetWordWrap(false)
-    end
-    local srcRight = chanceW + 4 + tagSpace
-    local src = W.FS(row, "body", 9.5, C.faint, JournalFit(e.source or "", math.max(8, math.floor(sourceW / 6.0))))
-    src:SetPoint("RIGHT", -srcRight, 0)
-    src:SetWidth(sourceW)
-    src:SetJustifyH("RIGHT")
-    if (e.chanceText or "") ~= "" then
-        local ch = W.FS(row, "bodySemi", 10, C.dim, e.chanceText)
-        ch:SetPoint("RIGHT", -2, 0)
+    if chanceText ~= "" then
+        local ch = W.FS(row, "bodySemi", 10, C.dim, chanceText)
+        ch:SetPoint("TOPRIGHT", -2, -3)
         ch:SetWidth(chanceW - 2)
         ch:SetJustifyH("RIGHT")
+        local chance = tonumber(e.row[6])
+        if chance and chance > 0 then
+            local track = row:CreateTexture(nil, "ARTWORK")
+            track:SetTexture(M.white)
+            track:SetSize(44, 3)
+            track:SetPoint("TOPRIGHT", -2, -19)
+            W.SetColor(track, C.white, 0.12)
+            local fill = row:CreateTexture(nil, "ARTWORK")
+            fill:SetTexture(M.white)
+            fill:SetHeight(3)
+            fill:SetWidth(math.max(2, 44 * math.min(100, chance) / 100))
+            fill:SetPoint("LEFT", track, "LEFT", 0, 0)
+            W.SetColor(fill, C.accent, 0.9)
+        end
+    end
+    local catalog = WA.Catalog
+    local info = catalog and catalog.Info(id) or nil
+    local bits = {}
+    local slotText = info and info.slotText
+    if (not slotText or slotText == "") and catalog and catalog.SlotText then slotText = catalog.SlotText(id) end
+    if slotText and slotText ~= "" then bits[#bits + 1] = slotText end
+    if info then
+        if info.itemLevel and info.itemLevel > 0 then bits[#bits + 1] = "iLvl " .. tostring(info.itemLevel) end
+        if info.requiredLevel and info.requiredLevel > 0 then bits[#bits + 1] = "Level " .. tostring(info.requiredLevel) end
+    end
+    bits[#bits + 1] = tostring(e.source or "")
+    local line2 = table.concat(bits, "  \194\183  ")
+    local line2W = width - 24 - (tagText ~= "" and 68 or 4)
+    local src = W.FS(row, "body", 9, C.faint, JournalFit(line2, math.max(8, math.floor(line2W / 5.2))))
+    src:SetPoint("TOPLEFT", 20, -16)
+    src:SetWidth(math.max(20, line2W))
+    src:SetWordWrap(false)
+    if tagText ~= "" then
+        local tg = W.FS(row, "bodySemi", 10, e.tagColor or C.green, tagText)
+        tg:SetPoint("TOPRIGHT", -2, -16)
+        tg:SetWidth(64)
+        tg:SetJustifyH("RIGHT")
+        tg:SetWordWrap(false)
     end
     row:SetScript("OnEnter", function() W.SetColor(bg, C.white, 0.07) end)
     row:SetScript("OnLeave", function() W.SetColor(bg, C.white, 0.0) end)
@@ -2927,7 +3094,7 @@ local function RenderLootBrowser(page, width)
     end
     local tierSets = WA.JournalTierSets or {}
     local bisAPI = b.bis == true and WA.BiS or nil
-    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, filter My BiS picks, turn on Upgrades to see leveling upgrades from Forever Leveling BiS, browse an instance source, or open a tier set to see its pieces. Use Loot Finder for slot, armor and stat filters.", width)
+    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, filter Wishlist picks, turn on Upgrades to see items with a higher item level than your worn gear, browse an instance source, or open an item set to see its pieces. Use Loot Finder for slot, armor and stat filters.", width)
     local searchCard = Card(page, y, 122, M.card, width)
     local hint = W.FS(searchCard, "body", 12, C.faint, "Search items, bosses, instances or item IDs...")
     local box = RenderJournalHomeSearch(searchCard, width, b, hint, LootBrowserRefresh)
@@ -2948,9 +3115,9 @@ local function RenderLootBrowser(page, width)
     filterButton("All", b.kind == "all", 56, function() b.kind = "all" end)
     filterButton("Dungeons", b.kind == "dungeon", 86, function() b.kind = "dungeon" end)
     filterButton("Raids", b.kind == "raid", 68, function() b.kind = "raid" end)
-    filterButton("Tier sets", b.kind == "tier", 88, function() b.kind = "tier" end)
-    filterButton("My BiS", b.bis == true, 72, function() b.bis = not b.bis end)
-    if WA.Leveling and WA.Leveling.Available() then
+    filterButton("Item sets", b.kind == "tier", 88, function() b.kind = "tier" end)
+    filterButton("Wishlist", b.bis == true, 80, function() b.bis = not b.bis end)
+    if WA.Catalog then
         filterButton("Upgrades", b.upgrades == true, 84, function() b.upgrades = not b.upgrades end)
     end
     fx = 18
@@ -2999,7 +3166,7 @@ local function RenderLootBrowser(page, width)
             end)
         end
         if #list == 0 then
-            y = Info(page, y, b.bis and "No tier sets with My BiS picks match this search or quality filter. Clear the filters or choose another quality." or "No tier sets match this search or quality filter. Clear the filters or choose another quality.", width)
+            y = Info(page, y, b.bis and "No tier sets with wishlist picks match this search or quality filter. Clear the filters or choose another quality." or "No tier sets match this search or quality filter. Clear the filters or choose another quality.", width)
         else
             local rows = math.ceil(#list / 2)
             local cardH = 36 + rows * 24 + 8
@@ -3123,8 +3290,8 @@ local function RenderLootBrowser(page, width)
     if b.bis and not bisAPI then
         return Info(page, y, "The BiS Module is not loaded.", width)
     end
-    if b.upgrades and not (WA.Leveling and WA.Leveling.Available()) then
-        return Info(page, y, "The Forever Leveling BiS add-on is not installed, so upgrade scoring is not available. Clear the Upgrades filter or install Forever Leveling BiS.", width)
+    if b.upgrades and not WA.Catalog then
+        return Info(page, y, "The item catalog is not loaded, so upgrades are not available. Clear the Upgrades filter or reload the interface.", width)
     end
     if bisAPI and not bisAPI:ActiveSpec() then
         return Info(page, y, "No BiS list is available for this character.", width)
@@ -3146,8 +3313,8 @@ local function RenderLootBrowser(page, width)
                         local bisPick = WA.BiS and WA.BiS:PickInfo(row[1]) or nil
                         if (not b.bis or bisPick) and hit then
                             local gain
-                            if b.upgrades then gain = WA.Leveling.Gain(row[1]) end
-                            local gainOk = not b.upgrades or (type(gain) == "number" and gain >= WA.Leveling.UpgradeGain())
+                            if b.upgrades and WA.Catalog then gain = WA.Catalog.Upgrade(row[1]) end
+                            local gainOk = not b.upgrades or (type(gain) == "number" and gain >= 1)
                             if gainOk and #entries < 4500 then
                                 local key = tonumber(row[1]) or row[1]
                                 local dup = false
@@ -3163,7 +3330,7 @@ local function RenderLootBrowser(page, width)
                                         bisSlot = bisPick and bisPick.slot or nil,
                                         bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
                                         gain = gain,
-                                        tag = b.upgrades and type(gain) == "number" and string.format("+%.2f", gain) or nil,
+                                        tag = b.upgrades and type(gain) == "number" and ("+" .. tostring(gain) .. " iLvl") or nil,
                                         tagColor = C.green,
                                     }
                                 end
@@ -3208,18 +3375,18 @@ local function RenderLootBrowser(page, width)
     local total = #entries
     if total == 0 then
         if b.upgrades then
-            return Info(page, y, "No upgrades for your level match this search or filter. Clear a filter or raise the quality.", width)
+            return Info(page, y, "No upgrades over your worn gear match this search or filter. Clear a filter or raise the quality.", width)
         end
         if b.bis then
-            return Info(page, y, "No My BiS picks match this search or filter. Open the BiS Module to choose picks, or clear the search, kind and quality filters.", width)
+            return Info(page, y, "No wishlist picks match this search or filter. Open the BiS Manager to choose picks, or clear the search, kind and quality filters.", width)
         end
-        return Info(page, y, "No items or tier sets match \"" .. query .. "\". Try another word, quality or group filter.", width)
+        return Info(page, y, "No items or item sets match \"" .. query .. "\". Try another word, quality or group filter.", width)
     end
     local showN = math.min(total, 160)
     local rows = math.ceil(showN / 2)
-    local cardH = 38 + rows * 24 + 8
+    local cardH = 42 + rows * 32
     local card = Card(page, y, cardH, M.card, width)
-    local groupName = b.upgrades and "UPGRADES" or (b.bis and "MY BIS" or (b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or "ALL GROUPS")))
+    local groupName = b.upgrades and "UPGRADES" or (b.bis and "WISHLIST" or (b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or (b.kind == "tier" and "ITEM SETS" or "ALL GROUPS"))))
     local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  " .. groupName)
     hd:SetPoint("TOPLEFT", 18, -12)
     local ownedCount, pickCount = 0, 0
@@ -3233,13 +3400,13 @@ local function RenderLootBrowser(page, width)
     end
     local subText
     if b.upgrades then
-        subText = "Upgrades at level " .. tostring(WA.Leveling.Level()) .. "  \194\183  Best gain first"
+        subText = "Upgrades at level " .. tostring(WA.Catalog and WA.Catalog.Level() or 60) .. "  \194\183  Best item level gain first"
         if total > showN then subText = subText .. "  \194\183  showing " .. tostring(showN) end
     elseif total > showN then
         subText = "Showing the first " .. tostring(showN)
         if b.bis then subText = subText .. "  \194\183  " .. tostring(pickCount - ownedCount) .. " missing picks" end
     elseif b.bis then
-        subText = "My BiS picks  \194\183  " .. tostring(ownedCount) .. " owned, " .. tostring(pickCount - ownedCount) .. " missing"
+        subText = "Wishlist picks  \194\183  " .. tostring(ownedCount) .. " owned, " .. tostring(pickCount - ownedCount) .. " missing"
     else
         subText = b.quality == "all" and "Best quality first" or ("Quality: " .. JournalLootFilterName(b.quality))
     end
@@ -3257,7 +3424,7 @@ local function RenderLootBrowser(page, width)
         if e.kind == "tierset" then
             local setIcon = e.set.pieces and e.set.pieces[1] and U.ItemIcon(e.set.pieces[1][1]) or FALLBACK_ICON
             row = JournalButtonRow(card, e.name .. "  \194\183  " .. tostring(e.set.class or "") .. "  \194\183  " .. tostring(e.set.role or ""), colW, {
-                height = 22, size = 11, padLeft = 4, padRight = 4, color = C.gold,
+                height = 28, size = 11, padLeft = 4, padRight = 4, color = C.gold,
                 icon = setIcon, iconSize = 14,
                 onClick = function()
                     local st = LootBrowserState()
@@ -3271,13 +3438,13 @@ local function RenderLootBrowser(page, width)
                 JournalOpen(e.packKey, "bosses", { boss = e.bossIndex })
             end)
         end
-        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(38 + r * 24))
+        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 32))
     end
     y = y + cardH + 10
     if total > showN then
         y = Info(page, y, "Showing the first " .. tostring(showN) .. " of " .. tostring(total) .. " results. Add more text or pick a quality to narrow the list.", width)
     else
-        y = Info(page, y, "Click an item to open its source boss in the Boss Journal. Click a tier set to view its pieces.", width)
+        y = Info(page, y, "Click an item to open its source boss in the Boss Journal. Click an item set to view its pieces.", width)
     end
     return y
 end
@@ -3425,20 +3592,20 @@ local function RenderLootFinder(page, width)
         end
     end
     y = Heading(page, y, "Loot Finder", "Find loot by slot, armor type or stats",
-        "Pick any filters, then see every boss, trash and chest drop that fits across all dungeons and raids. Slot and armor picks match any selected choice; stat and resistance picks match items that have every selected stat. Missing BiS picks come first. With Forever Leveling BiS installed, only upgrades and wish listed items can be filtered too. Click a result to open its source boss in the Boss Journal.", width)
-    local levelingOn = WA.Leveling ~= nil and WA.Leveling.Available() or false
-    local useUpgrades = levelingOn and s.upgrades == true
-    local useWished = levelingOn and s.wished == true
-    if levelingOn then
+        "Pick any filters, then see every boss, trash and chest drop that fits across all dungeons and raids. Slot and armor picks match any selected choice; stat and resistance picks match items that have every selected stat. Wishlist picks come first. Turn on Only upgrades to see items with a higher item level than your worn gear, or Wish listed to see your BiS Manager picks. Click a result to open its source boss in the Boss Journal.", width)
+    local catalog = WA.Catalog
+    local useUpgrades = s.upgrades == true
+    local useWished = s.wished == true
+    if catalog then
         local levelCard = Card(page, y, 80, M.cardSoft, width)
         local lk = W.FS(levelCard, "bodySemi", 9.5, C.accent, "FOR YOU")
         lk:SetPoint("TOPLEFT", 18, -12)
-        local spec, setup = WA.Leveling.PlayerSpec()
-        local setupNames = { twohand = "Two-Hand", dualwield = "Dual Wield", shield = "Shield", held = "Held Off-hand", onehand = "One-Hand" }
-        local setupName = setup and setupNames[setup] or ""
-        local text = "Forever Leveling BiS scores every drop for " .. WA.Leveling.SpecLabel(spec)
-            .. (setupName ~= "" and (" (" .. setupName .. ")") or "")
-            .. " at level " .. tostring(WA.Leveling.Level()) .. ". Turn on Only upgrades to list items with a gain over your worn gear."
+        local classToken = catalog.PlayerClass()
+        local armor = catalog.ArmorForClass(classToken)
+        local text = "Every drop is checked against your class"
+            .. (armor and (" (" .. armor .. " armor)") or "")
+            .. " at level " .. tostring(catalog.Level())
+            .. ". Turn on Only upgrades to list items with a higher item level than what you wear, or Wish listed to see your BiS Manager picks."
         local desc = W.FS(levelCard, "body", 11, C.dim, text)
         desc:SetPoint("TOPLEFT", 18, -28)
         desc:SetWidth(width - 36 - 200)
@@ -3516,7 +3683,7 @@ local function RenderLootFinder(page, width)
     end
     if activePicks == 0 and not useUpgrades and not useWished then
         return Info(page, y, "Pick a slot, an armor type or a stat to find loot from every dungeon and raid."
-            .. (levelingOn and " Or turn on Only upgrades to see items that beat your worn gear." or ""), width)
+            .. (catalog and " Or turn on Only upgrades to see items that beat your worn gear." or ""), width)
     end
     local bisAPI = WA.BiS
     if bisAPI then bisAPI:RequestAll() end
@@ -3532,11 +3699,11 @@ local function RenderLootFinder(page, width)
                     if slot then
                         local stats = statsData[tonumber(row[1]) or -1]
                         if LootFinderFitsAll(s.picked, slot, armor, stats) then
-                            local wished = useWished and WA.Leveling.IsWished(row[1]) or false
+                            local wished = useWished and bisAPI and bisAPI:IsPick(row[1]) or false
                             if not useWished or wished then
                                 local gain
-                                if useUpgrades then gain = WA.Leveling.Gain(row[1]) end
-                                if not useUpgrades or (type(gain) == "number" and gain >= WA.Leveling.UpgradeGain()) then
+                                if useUpgrades and catalog then gain = catalog.Upgrade(row[1]) end
+                                if not useUpgrades or (type(gain) == "number" and gain >= 1) then
                                     local bisPick = bisAPI and bisAPI:PickInfo(row[1]) or nil
                                     entries[#entries + 1] = {
                                         kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
@@ -3547,7 +3714,7 @@ local function RenderLootFinder(page, width)
                                         bisSlot = bisPick and bisPick.slot or nil,
                                         bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
                                         gain = gain, wished = wished,
-                                        tag = useUpgrades and type(gain) == "number" and string.format("+%.2f", gain) or nil,
+                                        tag = useUpgrades and type(gain) == "number" and ("+" .. tostring(gain) .. " iLvl") or nil,
                                         tagColor = C.green,
                                     }
                                 end
@@ -3583,13 +3750,13 @@ local function RenderLootFinder(page, width)
     end
     local showN = math.min(total, 160)
     local rows = math.ceil(showN / 2)
-    local cardH = 38 + rows * 24 + 8
+    local cardH = 42 + rows * 32
     local card = Card(page, y, cardH, M.card, width)
     local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  LOOT FINDER")
     hd:SetPoint("TOPLEFT", 18, -12)
     local subText
     if useUpgrades then
-        subText = total > showN and ("Showing the first " .. tostring(showN) .. "  \194\183  best gain first") or "Best upgrade gain first"
+        subText = total > showN and ("Showing the first " .. tostring(showN) .. "  \194\183  best item level gain first") or "Best item level gain first"
     elseif total > showN then
         subText = "Showing the first " .. tostring(showN)
     else
@@ -3604,10 +3771,10 @@ local function RenderLootFinder(page, width)
         local e = entries[i]
         local col, r
         if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
-        local row = LootBrowserDrawItemRow(card, colW, e, function()
+        local         row = LootBrowserDrawItemRow(card, colW, e, function()
             JournalOpen(e.packKey, "bosses", { boss = e.bossIndex })
         end)
-        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(38 + r * 24))
+        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(36 + r * 32))
     end
     y = y + cardH + 10
     if total > showN then
@@ -3621,9 +3788,9 @@ end
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
     { key = "boss-journal", label = "Boss Journal", title = "Boss Journal", subtitle = "Journal tips and abilities for every boss.", icon = WA.Icons.sliders, render = RenderJournal },
-    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop, filter My BiS picks and leveling upgrades, and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
-    { key = "boss-finder", label = "Loot Finder", title = "Loot Finder", subtitle = "Find loot by slot, armor type or stats, or show only upgrades for your level.", icon = WA.Icons.info, render = RenderLootFinder },
-    { key = "boss-bis", label = "BiS Module", title = "BiS Module", subtitle = "Level 60 and leveling BiS picks, owned and missing gear, tooltips and drop alerts.", icon = WA.Icons.check, render = function(page, width) if WA.BiS then return WA.BiS:RenderPage(page, width) end return 2 end },
+    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop, filter your wishlist and upgrades, and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
+    { key = "boss-finder", label = "Loot Finder", title = "Loot Finder", subtitle = "Find loot by slot, armor type or stats, or show only wishlist picks and upgrades.", icon = WA.Icons.info, render = RenderLootFinder },
+    { key = "boss-bis", label = "BiS Manager", title = "BiS Manager", subtitle = "Plan level 60 and leveling BiS per slot, track owned and missing gear, tooltips and drop alerts.", icon = WA.Icons.check, render = function(page, width) if WA.BiS then return WA.BiS:RenderPage(page, width) end return 2 end },
 }
 
 WA.Host:RegisterModule(info)

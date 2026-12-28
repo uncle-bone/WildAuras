@@ -1,6 +1,6 @@
--- WildAuras - BiS Module: ranked BiS picks for each class and spec, owned and
--- missing tracking, leveling BiS bridge, Loot Browser helpers, item tooltip
--- lines and drop alerts.
+-- WildAuras - BiS Manager: ranked BiS picks for each class and spec, custom
+-- catalog picks, leveling plan, owned and missing tracking, Loot Browser
+-- helpers, item tooltip lines and drop alerts.
 local _, WA = ...
 local W = WA.Widgets
 local C = WA.Colors
@@ -52,12 +52,13 @@ end
 local function Prof()
     local prof = WA.profile
     if type(prof) ~= "table" then
-        return { spec = "", picks = {}, tooltip = true, alert = true, alertSound = true, alertLeveling = true, mode = "", onlyMissing = false }
+        return { spec = "", picks = {}, levelPicks = {}, tooltip = true, alert = true, alertSound = true, alertLeveling = true, mode = "", onlyMissing = false }
     end
     local b = prof.bis
     if type(b) ~= "table" then b = {}; prof.bis = b end
     if type(b.spec) ~= "string" then b.spec = "" end
     if type(b.picks) ~= "table" then b.picks = {} end
+    if type(b.levelPicks) ~= "table" then b.levelPicks = {} end
     if b.tooltip == nil then b.tooltip = true end
     if b.alert == nil then b.alert = true end
     if b.alertSound == nil then b.alertSound = true end
@@ -65,6 +66,10 @@ local function Prof()
     if type(b.mode) ~= "string" then b.mode = "" end
     if b.onlyMissing == nil then b.onlyMissing = false end
     return b
+end
+
+function BiS:Prof()
+    return Prof()
 end
 
 local function CurrentClass()
@@ -161,19 +166,20 @@ local function BuildPickCache(spec)
     local map, slotPick = {}, {}
     for _, slot in ipairs(SLOT_ORDER) do
         local list = spec.slots and spec.slots[slot]
-        if list and #list > 0 then
-            local want = tonumber(p.picks[tostring(slot)] or p.picks[slot])
-            local valid = nil
-            if want then
+        local want = tonumber(p.picks[tostring(slot)] or p.picks[slot])
+        local valid = nil
+        if want then
+            if list then
                 for _, rawID in ipairs(list) do
                     if tonumber(rawID) == want then valid = want; break end
                 end
             end
-            if not valid then valid = tonumber(list[1]) end
-            if valid then
-                slotPick[slot] = valid
-                map[valid] = map[valid] or slot
-            end
+            if not valid and WA.Catalog and WA.Catalog.FitsSlot(want, slot) then valid = want end
+        end
+        if not valid and list and #list > 0 then valid = tonumber(list[1]) end
+        if valid then
+            slotPick[slot] = valid
+            map[valid] = map[valid] or slot
         end
     end
     return { specKey = spec.key, picksRef = p.picks, rev = BiS.rev, map = map, slotPick = slotPick }
@@ -308,19 +314,22 @@ end
 function BiS:SetPick(slot, itemID)
     local spec = self:ActiveSpec()
     if not spec then return false end
-    local list = spec.slots and spec.slots[slot]
-    if not list or #list == 0 then return false end
-    local p = Prof()
     local id = tonumber(itemID)
-    if not id or id == tonumber(list[1]) then
+    if not id then return false end
+    local list = spec.slots and spec.slots[slot]
+    local top = list and #list > 0 and tonumber(list[1]) or nil
+    local p = Prof()
+    if id == top then
         p.picks[tostring(slot)] = nil
         p.picks[slot] = nil
     else
-        local found = false
-        for _, rawID in ipairs(list) do
-            if tonumber(rawID) == id then found = true; break end
+        local fits = WA.Catalog ~= nil and WA.Catalog.FitsSlot(id, slot) or false
+        if not fits and list then
+            for _, rawID in ipairs(list) do
+                if tonumber(rawID) == id then fits = true; break end
+            end
         end
-        if not found then return false end
+        if not fits then return false end
         p.picks[tostring(slot)] = id
         p.picks[slot] = nil
     end
@@ -423,8 +432,13 @@ function BiS:IsOwned(itemID)
 end
 
 function BiS:SourceFor(itemID)
-    local src = D.sources and D.sources[tonumber(itemID) or -1]
+    itemID = tonumber(itemID) or -1
+    local src = D.sources and D.sources[itemID]
     if type(src) == "string" and src ~= "" then return src end
+    if WA.Catalog then
+        local text = WA.Catalog.BestSource(itemID)
+        if type(text) == "string" and text ~= "" and text ~= "Source not listed" then return text end
+    end
     return "Source not listed"
 end
 
@@ -481,10 +495,20 @@ function BiS:AppendTooltipLines(tip, itemID, skipSource)
             rank = idx.bySlot[slot] and idx.bySlot[slot][id] or (rankInfo and rankInfo.rank) or 1
         end
     end
-    local levelingOn = WA.Leveling ~= nil and WA.Leveling.Available() or false
-    if not pickSlot and not rankInfo and not levelingOn then return end
+    local hasInfo = pickSlot ~= nil or rankInfo ~= nil
+    local catalog = WA.Catalog
+    local upgrade = catalog and catalog.Upgrade(id) or nil
+    local levelingPick
+    if catalog then
+        local p = Prof()
+        local picks = catalog.LevelingPicks(catalog.PlayerClass(), catalog.Level(), p.levelPicks)
+        for _, slotID in ipairs(SLOT_ORDER) do
+            if picks[slotID] and picks[slotID].id == id then levelingPick = slotID; break end
+        end
+    end
+    if not hasInfo and not upgrade and not levelingPick then return end
     tip._waBisId = id
-    if pickSlot or rankInfo then
+    if hasInfo then
         local slotName = self:SlotName(slot)
         if pickSlot then
             local st = self:ItemStatus(id)
@@ -494,14 +518,18 @@ function BiS:AppendTooltipLines(tip, itemID, skipSource)
             tip:AddLine("BiS list: " .. (spec and spec.name or "Spec") .. " - " .. slotName .. " #" .. tostring(rank), 0.62, 0.70, 0.80, true)
         end
         if not skipSource then
-            local src = D.sources and D.sources[id]
-            if type(src) == "string" and src ~= "" then
+            local src = self:SourceFor(id)
+            if src ~= "Source not listed" then
                 tip:AddLine("BiS source: " .. src, 0.62, 0.70, 0.80, true)
             end
         end
     end
-    if levelingOn and WA.Leveling.AppendTooltipLines then
-        WA.Leveling.AppendTooltipLines(tip, id, skipSource or (pickSlot ~= nil or rankInfo ~= nil))
+    if levelingPick then
+        tip:AddLine("Leveling BiS: " .. self:SlotName(levelingPick) .. " pick at level " .. tostring(catalog.Level()),
+            0.40, 0.87, 0.62, true)
+    end
+    if upgrade and upgrade > 0 then
+        tip:AddLine("Upgrade for your level: +" .. tostring(upgrade) .. " item level", 0.40, 0.87, 0.62, true)
     end
 end
 
@@ -621,12 +649,12 @@ function BiS:ShouldAlert(itemID)
         local st = self:ItemStatus(itemID)
         if st.owned or st.equipped then return false end
         slot, kind = pick.slot, "bis"
-    elseif p.alertLeveling ~= false and WA.Leveling and WA.Leveling.Available() then
+    elseif p.alertLeveling ~= false and WA.Catalog then
         local st = self:ItemStatus(itemID)
         if st.equipped then return false end
-        gain = WA.Leveling.Gain(itemID)
-        if not (gain and gain >= WA.Leveling.UpgradeGain()) then return false end
-        slot, kind = WA.Leveling.SlotFor(itemID), "leveling"
+        local upGain, upgradeSlot = WA.Catalog.Upgrade(itemID)
+        if not (upGain and upGain >= 1) then return false end
+        slot, kind, gain = upgradeSlot, "leveling", upGain
     else
         return false
     end
@@ -645,7 +673,7 @@ function BiS:AnnounceDrop(itemID, slot, link, kind, gain)
     local name = U.ItemName(itemID) or ("Item " .. tostring(itemID))
     local display = link or name
     if kind == "leveling" then
-        local suffix = gain and string.format("  (+%.2f)", gain) or ""
+        local suffix = gain and ("  (+" .. tostring(gain) .. " iLvl)") or ""
         WA:Print("Leveling BiS upgrade dropped: " .. display .. suffix .. ".")
         ShowDropToast(itemID, slot, name, suffix, "LEVELING BIS UPGRADE")
         if Prof().alertSound ~= false and PlaySoundFile then
@@ -832,8 +860,8 @@ local function RenderSpecCard(page, y, width, spec, autoSpec)
         p.onlyMissing = on
         RefreshPage()
     end)
-    local lootBtn = W.Button(card, "Open Loot Browser: My BiS", {
-        height = 30, width = 206, fontSize = 12, primary = true,
+    local lootBtn = W.Button(card, "Open Loot Browser: Wishlist", {
+        height = 30, width = 222, fontSize = 12, primary = true,
         onClick = function() BiS:OpenLootBrowser() end,
     })
     lootBtn:SetPoint("TOPLEFT", 18, -152)
@@ -844,34 +872,32 @@ local function RenderSpecCard(page, y, width, spec, autoSpec)
             RefreshPage()
         end,
     })
-    resetBtn:SetPoint("TOPLEFT", 232, -152)
+    resetBtn:SetPoint("TOPLEFT", 248, -152)
     local hint = W.FS(card, "body", 11, C.faint,
-        "Choose one pick per slot below. Missing picks trigger drop alerts and show first in the Loot Browser.")
+        "Choose a pick for each slot. Missing picks trigger drop alerts and show in the Loot Browser Wishlist.")
     hint:SetPoint("LEFT", resetBtn, "RIGHT", 14, 0)
     hint:SetWidth(width - 232 - 128 - 14 - 18)
     hint:SetWordWrap(false)
     return y + 200 + 12
 end
 
-local function RenderCandidateRows(card, width, spec, slot, list)
-    local header = W.FS(card, "bodySemi", 9.5, C.dim,
-        "RANKED PICKS (" .. tostring(#list) .. ")  \194\183  Click a row to choose. Hover for the item tooltip.")
-    header:SetPoint("TOPLEFT", 18, -72)
+local function RenderCandidateRows(card, width, spec, slot, list, startY)
+    startY = startY or 90
     local rowW = width - 36
     local nameW = math.max(120, math.floor(rowW * 0.32))
-    local levelingOn = WA.Leveling ~= nil and WA.Leveling.Available() or false
-    local gainW = levelingOn and 54 or 0
-    local sourceW = math.max(100, rowW - 378 - 68 - (levelingOn and (gainW + 8) or 0))
+    local levelW = 54
+    local sourceW = math.max(100, rowW - 378 - 68 - (levelW + 8))
     local idx = GetIndex(spec)
-    for i, rawID in ipairs(list) do
-        local id = tonumber(rawID)
+    local shown = math.min(#list, 12)
+    for i = 1, shown do
+        local id = tonumber(list[i])
         if id then
             local rank = idx.bySlot[slot] and idx.bySlot[slot][id] or i
             local current = BiS:PickForSlot(slot) == id
             local st = BiS:ItemStatus(id)
             local row = CreateFrame("Button", nil, card)
             row:SetSize(rowW, 22)
-            row:SetPoint("TOPLEFT", 18, -(90 + (i - 1) * 24))
+            row:SetPoint("TOPLEFT", 18, -(startY + (i - 1) * 24))
             local bg = row:CreateTexture(nil, "BACKGROUND")
             bg:SetAllPoints(row)
             bg:SetTexture(M.white)
@@ -892,22 +918,18 @@ local function RenderCandidateRows(card, width, spec, slot, list)
                 st.equipped and "Equipped" or (st.owned and "Owned" or "Missing"))
             stFS:SetPoint("LEFT", 54 + nameW + 10, 0)
             stFS:SetWidth(64)
-            local srcRight = 68 + (levelingOn and (gainW + 8) or 0)
+            local srcRight = 68 + levelW + 8
             local srcFS = W.FS(row, "body", 9.5, C.faint, Shorten(BiS:SourceFor(id), math.floor(sourceW / 5.6)))
             srcFS:SetPoint("RIGHT", -srcRight, 0)
             srcFS:SetWidth(sourceW)
             srcFS:SetJustifyH("RIGHT")
             srcFS:SetWordWrap(false)
-            if levelingOn then
-                local gain = WA.Leveling.Gain(id)
-                if type(gain) == "number" then
-                    local gainText = gain > 0 and string.format("+%.2f", gain) or string.format("%.2f", gain)
-                    local gainColor = gain >= WA.Leveling.UpgradeGain() and C.green or (gain > 0 and C.dim or C.red)
-                    local gainFS = W.FS(row, "bodySemi", 10, gainColor, gainText)
-                    gainFS:SetPoint("RIGHT", -68, 0)
-                    gainFS:SetWidth(gainW)
-                    gainFS:SetJustifyH("RIGHT")
-                end
+            local ilvl = WA.Catalog and WA.Catalog.ItemLevel(id) or nil
+            if ilvl then
+                local ilvlFS = W.FS(row, "bodySemi", 9.5, C.dim, "iLvl " .. tostring(ilvl))
+                ilvlFS:SetPoint("RIGHT", -68, 0)
+                ilvlFS:SetWidth(levelW)
+                ilvlFS:SetJustifyH("RIGHT")
             end
             local actFS = W.FS(row, "bodySemi", 10, current and C.green or C.accent, current and "Picked" or "Pick")
             actFS:SetPoint("RIGHT", -4, 0)
@@ -927,30 +949,163 @@ local function RenderCandidateRows(card, width, spec, slot, list)
             end)
         end
     end
-    return 24 + #list * 24
+    return shown * 24
 end
 
-local function RenderSlotCard(page, y, width, spec, slot)
-    local list = spec.slots and spec.slots[slot] or {}
-    local open = BiS.openSlot == slot
+local function DrawSlotTile(card, x, y, w, h, slot, spec)
     local pickID = BiS:PickForSlot(slot)
-    local extra = (open and #list > 0) and (24 + #list * 24) or 0
-    local height = 70 + extra
-    local card = Card(page, y, height, M.cardSoft, width)
-    if not pickID or #list == 0 then
-        local label = W.FS(card, "bodySemi", 9.5, C.accent, string.upper(BiS:SlotName(slot)))
-        label:SetPoint("TOPLEFT", 18, -12)
-        local none = W.FS(card, "body", 12, C.faint, "No ranked items for this slot.")
-        none:SetPoint("TOPLEFT", 18, -34)
-        return y + height + 8
+    local open = BiS.openSlot == slot
+    local row = CreateFrame("Button", nil, card)
+    row:SetSize(w, h)
+    row:SetPoint("TOPLEFT", x, -y)
+    row:EnableMouse(true)
+    local bg = row:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(row)
+    bg:SetTexture(M.white)
+    local function paint(hover)
+        if open then W.SetColor(bg, C.accent, hover and 0.24 or 0.18)
+        else W.SetColor(bg, C.white, hover and 0.08 or 0.035) end
     end
-    local st = BiS:ItemStatus(pickID)
-    local idx = GetIndex(spec)
-    local rank = idx.bySlot[slot] and idx.bySlot[slot][pickID] or 1
+    paint(false)
+    local icon = row:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(32, 32)
+    icon:SetPoint("LEFT", 6, 0)
+    icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local slotFS = W.FS(row, "bodySemi", 9.5, C.accent, string.upper(SLOT_NAMES[slot] or ("Slot " .. tostring(slot))))
+    slotFS:SetPoint("TOPLEFT", 46, -5)
+    if pickID then
+        local st = BiS:ItemStatus(pickID)
+        local list = spec and spec.slots and spec.slots[slot]
+        local topID = list and tonumber(list[1]) or nil
+        local custom = not topID or topID ~= pickID
+        icon:SetTexture(U.ItemIcon(pickID) or FALLBACK_ICON)
+        local status = st.equipped and "Equipped" or (st.owned and "Owned" or "Missing")
+        local stFS = W.FS(row, "bodySemi", 9, st.equipped and C.green or (st.owned and C.accent or C.gold), status)
+        stFS:SetPoint("TOPRIGHT", -8, -6)
+        stFS:SetJustifyH("RIGHT")
+        local name = U.ItemName(pickID) or (WA.Catalog and WA.Catalog.Name(pickID)) or ("Item " .. tostring(pickID))
+        local nameFS = W.FS(row, "bodySemi", 11.5, QualityColor(ItemQuality(pickID)), Shorten(name, math.floor((w - 52) / 5.9)))
+        nameFS:SetPoint("TOPLEFT", 46, -19)
+        nameFS:SetWidth(w - 52)
+        nameFS:SetWordWrap(false)
+        local src = (custom and "Your pick  \194\183  " or "") .. BiS:SourceFor(pickID)
+        local srcFS = W.FS(row, "body", 9, C.faint, Shorten(src, math.floor((w - 52) / 5.0)))
+        srcFS:SetPoint("TOPLEFT", 46, -34)
+        srcFS:SetWidth(w - 52)
+        srcFS:SetWordWrap(false)
+        row:SetScript("OnEnter", function(self)
+            paint(true)
+            ShowItemTip(self, pickID)
+        end)
+        row:SetScript("OnLeave", function()
+            paint(false)
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+    else
+        icon:SetTexture(FALLBACK_ICON)
+        icon:SetVertexColor(0.5, 0.5, 0.5, 1)
+        local none = W.FS(row, "body", 11, C.faint, "Empty  \194\183  click to add an item")
+        none:SetPoint("TOPLEFT", 46, -19)
+        local worn = WA.Catalog and WA.Catalog.WornItem(slot) or nil
+        local hint = worn and ("Worn: " .. tostring(worn.name)) or "No pick for this slot"
+        local wfs = W.FS(row, "body", 9, C.faint, Shorten(hint, math.floor((w - 52) / 5.0)))
+        wfs:SetPoint("TOPLEFT", 46, -34)
+        wfs:SetWidth(w - 52)
+        wfs:SetWordWrap(false)
+        row:SetScript("OnEnter", function() paint(true) end)
+        row:SetScript("OnLeave", function() paint(false) end)
+    end
+    row:SetScript("OnClick", function()
+        BiS.openSlot = (BiS.openSlot == slot) and nil or slot
+        BiS.picker = false
+        BiS.pickerDraft = ""
+        BiS.pickerQuery = ""
+        RefreshPage()
+    end)
+    return row
+end
+
+local function RenderSlotGrid(page, y, width, spec, p)
+    local tiles = {}
+    for _, slot in ipairs(SLOT_ORDER) do
+        local pickID = BiS:PickForSlot(slot)
+        if not (p.onlyMissing and pickID and BiS:ItemStatus(pickID).owned) then
+            tiles[#tiles + 1] = slot
+        end
+    end
+    if #tiles == 0 then return y end
+    local innerW = width - 36
+    local gap = 10
+    local colW = math.floor((innerW - gap) / 2)
+    local tileH = 48
+    local rows = math.ceil(#tiles / 2)
+    local cardH = 36 + rows * (tileH + 6) + 4
+    local card = Card(page, y, cardH, M.card, width)
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "SLOTS (" .. tostring(#tiles) .. ")  \194\183  Click a slot to pick an item")
+    hd:SetPoint("TOPLEFT", 18, -12)
+    local owned, missing = BiS:Stats()
+    local sub = W.FS(card, "body", 10, C.dim, tostring(owned) .. " owned  \194\183  " .. tostring(missing) .. " missing")
+    sub:SetPoint("TOPRIGHT", -18, -12)
+    sub:SetJustifyH("RIGHT")
+    for i, slot in ipairs(tiles) do
+        local col = (i - 1) % 2
+        local r = math.floor((i - 1) / 2)
+        DrawSlotTile(card, 18 + col * (colW + gap), 34 + r * (tileH + 6), colW, tileH, slot, spec)
+    end
+    return y + cardH + 10
+end
+
+local function RenderSlotEditor(page, y, width, spec, slot)
+    local catalog = WA.Catalog
+    local list = (spec and spec.slots and spec.slots[slot]) or {}
+    local pickID = BiS:PickForSlot(slot)
+    local listTop = #list > 0 and tonumber(list[1]) or nil
+    local st = pickID and BiS:ItemStatus(pickID) or nil
+    local picker = BiS.picker == true
+    local worn = catalog and catalog.WornItem(slot) or nil
+    local contentY = 88
+    local pickerList, pickerTotal, pickerShown = nil, 0, 0
+    if picker and catalog and not W._capture then
+        local query = tostring(BiS.pickerQuery or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+        pickerList = {}
+        for id, e in pairs(catalog.Ensure().items) do
+            if catalog.FitsSlot(id, slot) then
+                local info = catalog.Info(id)
+                if info and info.loaded and info.name then
+                    if query == "" or info.name:lower():find(query, 1, true) then
+                        pickerList[#pickerList + 1] = { id = id, info = info }
+                    end
+                end
+            end
+        end
+        table.sort(pickerList, function(a, b)
+            local ai, bi = tonumber(a.info.itemLevel) or 0, tonumber(b.info.itemLevel) or 0
+            if ai ~= bi then return ai > bi end
+            local aq, bq = tonumber(a.info.quality) or 0, tonumber(b.info.quality) or 0
+            if aq ~= bq then return aq > bq end
+            return tostring(a.info.name or "") < tostring(b.info.name or "")
+        end)
+        pickerTotal = #pickerList
+        pickerShown = math.min(pickerTotal, 8)
+    end
+    local listShown = math.min(#list, 12)
+    local bodyH
+    if picker then
+        bodyH = 36 + math.max(1, W._capture and 1 or pickerShown) * 26 + 6
+    elseif #list > 0 then
+        bodyH = 22 + listShown * 24 + 8
+    else
+        bodyH = 48
+    end
+    local height = contentY + bodyH
+    local card = Card(page, y, height, M.cardSoft, width)
+    local kicker = W.FS(card, "bodySemi", 9.5, C.accent, "SLOT  \194\183  " .. tostring(spec and spec.name or "BiS"))
+    kicker:SetPoint("TOPLEFT", 18, -10)
+    local title = W.FS(card, "bodySemi", 14, C.text, BiS:SlotName(slot))
+    title:SetPoint("TOPLEFT", 18, -24)
     local iconBox = CreateFrame("Frame", nil, card)
-    iconBox:SetSize(34, 34)
-    iconBox:SetPoint("TOPLEFT", 18, -10)
-    iconBox:EnableMouse(true)
+    iconBox:SetSize(32, 32)
+    iconBox:SetPoint("TOPLEFT", 18, -42)
     local iconBG = iconBox:CreateTexture(nil, "BACKGROUND")
     iconBG:SetAllPoints(iconBox)
     iconBG:SetTexture(M.white)
@@ -958,51 +1113,176 @@ local function RenderSlotCard(page, y, width, spec, slot)
     local icon = iconBox:CreateTexture(nil, "ARTWORK")
     icon:SetPoint("TOPLEFT", 1, -1)
     icon:SetPoint("BOTTOMRIGHT", -1, 1)
-    icon:SetTexture(U.ItemIcon(pickID) or FALLBACK_ICON)
     icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    iconBox:SetScript("OnEnter", function(self) ShowItemTip(self, pickID) end)
-    iconBox:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    local slotFS = W.FS(card, "bodySemi", 9.5, C.accent, string.upper(BiS:SlotName(slot)))
-    slotFS:SetPoint("TOPLEFT", 62, -9)
-    local name = U.ItemName(pickID) or ("Item " .. tostring(pickID))
-    local nameFS = W.FS(card, "bodySemi", 13, QualityColor(ItemQuality(pickID)), Shorten(name, 56))
-    nameFS:SetPoint("TOPLEFT", 62, -24)
-    nameFS:SetWidth(500)
-    nameFS:SetWordWrap(false)
-    local source = BiS:SourceFor(pickID) .. "  \194\183  Rank #" .. tostring(rank)
-        .. ((tonumber(list[1]) == pickID) and " top pick" or " your pick")
-    local srcFS = W.FS(card, "body", 10.5, C.dim, Shorten(source, 88))
-    srcFS:SetPoint("TOPLEFT", 62, -46)
-    srcFS:SetWidth(math.max(200, width - 62 - 172))
-    srcFS:SetWordWrap(false)
-    local stFS = W.FS(card, "bodySemi", 10.5, st.equipped and C.green or (st.owned and C.accent or C.gold),
-        st.equipped and "Equipped" or (st.owned and "Owned" or "Missing"))
-    stFS:SetPoint("TOPRIGHT", -18, -47)
-    stFS:SetWidth(140)
-    stFS:SetJustifyH("RIGHT")
-    local toggleBtn = W.Button(card, open and "Hide picks" or "Choose", {
-        height = 26, width = 94, fontSize = 11,
-        onClick = function()
-            BiS.openSlot = open and nil or slot
+    if pickID then
+        icon:SetTexture(U.ItemIcon(pickID) or FALLBACK_ICON)
+        iconBox:EnableMouse(true)
+        iconBox:SetScript("OnEnter", function(self) ShowItemTip(self, pickID) end)
+        iconBox:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    else
+        icon:SetTexture(FALLBACK_ICON)
+        icon:SetVertexColor(0.5, 0.5, 0.5, 1)
+    end
+    if pickID then
+        local custom = not listTop or listTop ~= pickID
+        local name = U.ItemName(pickID) or (catalog and catalog.Name(pickID)) or ("Item " .. tostring(pickID))
+        local nameFS = W.FS(card, "bodySemi", 12.5, QualityColor(ItemQuality(pickID)), Shorten(name, 52))
+        nameFS:SetPoint("TOPLEFT", 56, -40)
+        nameFS:SetWidth(width - 56 - 190)
+        nameFS:SetWordWrap(false)
+        local ilvl = catalog and catalog.ItemLevel(pickID) or nil
+        local src = (custom and "Your pick  \194\183  " or "") .. BiS:SourceFor(pickID)
+            .. (ilvl and ("  \194\183  iLvl " .. tostring(ilvl)) or "")
+        local srcFS = W.FS(card, "body", 9.5, C.dim, Shorten(src, 82))
+        srcFS:SetPoint("TOPLEFT", 56, -56)
+        srcFS:SetWidth(width - 56 - 190)
+        srcFS:SetWordWrap(false)
+        local idx = spec and GetIndex(spec) or { bySlot = {} }
+        local rank = idx.bySlot[slot] and idx.bySlot[slot][pickID] or 1
+        local status = (st.equipped and "Equipped" or (st.owned and "Owned" or "Missing")) .. "  \194\183  "
+            .. (custom and "Your pick" or ("Rank #" .. tostring(rank)))
+        local stFS = W.FS(card, "bodySemi", 10, st.equipped and C.green or (st.owned and C.accent or C.gold), status)
+        stFS:SetPoint("TOPRIGHT", -18, -68)
+        stFS:SetJustifyH("RIGHT")
+    else
+        local none = W.FS(card, "body", 11.5, C.faint, "No pick yet  \194\183  choose a ranked item or add one from the catalog")
+        none:SetPoint("TOPLEFT", 56, -44)
+        none:SetWidth(width - 56 - 190)
+        none:SetWordWrap(false)
+    end
+    local wornText = worn and ("Worn: " .. tostring(worn.name) .. " (iLvl " .. tostring(worn.ilvl or 0) .. ")") or "Worn: empty"
+    local wornFS = W.FS(card, "body", 9, C.faint, Shorten(wornText, 80))
+    wornFS:SetPoint("TOPLEFT", 56, -70)
+    wornFS:SetWidth(width - 56 - 190)
+    wornFS:SetWordWrap(false)
+    local closeBtn = W.Button(card, "Close", { height = 26, width = 64, fontSize = 11, onClick = function()
+        BiS.openSlot = nil
+        BiS.picker = false
+        RefreshPage()
+    end })
+    closeBtn:SetPoint("TOPRIGHT", -18, -12)
+    local addBtn = W.Button(card, picker and "Ranked list" or "Add item", { height = 26, width = 88, fontSize = 11, primary = picker, onClick = function()
+        BiS.picker = not picker
+        BiS.pickerDraft = ""
+        BiS.pickerQuery = ""
+        RefreshPage()
+    end })
+    addBtn:SetPoint("TOPRIGHT", -88, -12)
+    if listTop and pickID ~= listTop then
+        local topBtn = W.Button(card, "Top pick", { height = 26, width = 78, fontSize = 11, onClick = function()
+            BiS:SetPick(slot, listTop)
+            BiS.picker = false
             RefreshPage()
-        end,
-    })
-    toggleBtn:SetPoint("TOPRIGHT", -18, -16)
-    if rank > 1 or (Prof().picks[tostring(slot)] ~= nil) then
-        local topBtn = W.Button(card, "Top pick", {
-            height = 26, width = 76, fontSize = 11,
-            onClick = function()
-                BiS:SetPick(slot, tonumber(list[1]))
+        end })
+        topBtn:SetPoint("TOPRIGHT", -182, -12)
+    end
+    if picker then
+        local searchW = width - 36 - 86 - 66 - 18
+        local box = W.EditBox(card, {
+            width = searchW, height = 28, hint = "Search items for this slot...",
+            text = tostring(BiS.pickerDraft or ""),
+            onChange = function(text) BiS.pickerDraft = text end,
+            onEnter = function(text)
+                BiS.pickerQuery = text
                 RefreshPage()
             end,
         })
-        topBtn:SetPoint("TOPRIGHT", -118, -16)
+        box:SetPoint("TOPLEFT", 18, -contentY)
+        local searchBtn = W.Button(card, "Search", { primary = true, height = 28, width = 80, fontSize = 11.5, onClick = function()
+            BiS.pickerQuery = box:GetText() or ""
+            RefreshPage()
+        end })
+        searchBtn:SetPoint("TOPLEFT", 18 + searchW + 6, -contentY)
+        local clearBtn = W.Button(card, "Clear", { height = 28, width = 64, fontSize = 11.5, onClick = function()
+            BiS.pickerQuery = ""
+            BiS.pickerDraft = ""
+            RefreshPage()
+        end })
+        clearBtn:SetPoint("TOPLEFT", 18 + searchW + 6 + 86, -contentY)
+        local listY = contentY + 36
+        if W._capture then
+            local fs = W.FS(card, "body", 11, C.faint, "Catalog items that fit this slot are listed here.")
+            fs:SetPoint("TOPLEFT", 18, -(listY + 2))
+        elseif pickerTotal == 0 then
+            local none = W.FS(card, "body", 11, C.faint,
+                "No loaded item fits this slot and search. Item data loads while the page is open; try again in a moment.")
+            none:SetPoint("TOPLEFT", 18, -(listY + 2))
+            none:SetWidth(width - 36)
+            none:SetWordWrap(false)
+        else
+            local rowW = width - 36
+            for i = 1, pickerShown do
+                local entry = pickerList[i]
+                local id, info = entry.id, entry.info
+                local current = pickID == id
+                local row = CreateFrame("Button", nil, card)
+                row:SetSize(rowW, 24)
+                row:SetPoint("TOPLEFT", 18, -(listY + (i - 1) * 26))
+                row:EnableMouse(true)
+                local bg = row:CreateTexture(nil, "BACKGROUND")
+                bg:SetAllPoints(row)
+                bg:SetTexture(M.white)
+                W.SetColor(bg, C.gold, current and 0.14 or 0.0)
+                local ic = row:CreateTexture(nil, "ARTWORK")
+                ic:SetSize(16, 16)
+                ic:SetPoint("LEFT", 2, 0)
+                ic:SetTexture(U.ItemIcon(id) or FALLBACK_ICON)
+                ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+                local q = tonumber(info.quality) or 4
+                local nfs = W.FS(row, "body", 11.5, QualityColor(q), Shorten(info.name or ("Item " .. id), 34))
+                nfs:SetPoint("LEFT", 24, 0)
+                nfs:SetWidth(250)
+                nfs:SetWordWrap(false)
+                local ilvl = tonumber(info.itemLevel) or 0
+                local ifs = W.FS(row, "bodySemi", 10, C.dim, "iLvl " .. tostring(ilvl))
+                ifs:SetPoint("LEFT", 280, 0)
+                ifs:SetWidth(60)
+                local req = tonumber(info.requiredLevel)
+                local rfs = W.FS(row, "body", 9.5, C.faint, req and ("Level " .. tostring(req)) or "")
+                rfs:SetPoint("LEFT", 344, 0)
+                rfs:SetWidth(64)
+                local sourceW = math.max(100, rowW - 414 - 70)
+                local sfs = W.FS(row, "body", 9.5, C.faint, Shorten(catalog.BestSource(id), math.floor(sourceW / 5.4)))
+                sfs:SetPoint("LEFT", 414, 0)
+                sfs:SetWidth(sourceW)
+                sfs:SetWordWrap(false)
+                local afs = W.FS(row, "bodySemi", 10, current and C.green or C.accent, current and "Picked" or "Choose")
+                afs:SetPoint("RIGHT", -4, 0)
+                afs:SetWidth(64)
+                afs:SetJustifyH("RIGHT")
+                row:SetScript("OnClick", function()
+                    if not current then BiS:SetPick(slot, id) end
+                    BiS.picker = false
+                    BiS.pickerDraft = ""
+                    BiS.pickerQuery = ""
+                    RefreshPage()
+                end)
+                row:SetScript("OnEnter", function(self)
+                    W.SetColor(bg, C.gold, 0.20)
+                    ShowItemTip(self, id)
+                end)
+                row:SetScript("OnLeave", function()
+                    W.SetColor(bg, C.gold, current and 0.14 or 0.0)
+                    if GameTooltip then GameTooltip:Hide() end
+                end)
+            end
+        end
+    elseif #list > 0 then
+        local header = W.FS(card, "bodySemi", 9.5, C.dim,
+            "RANKED PICKS (" .. tostring(#list) .. ")  \194\183  Click a row to choose. Hover for the item tooltip.")
+        header:SetPoint("TOPLEFT", 18, -(contentY + 2))
+        RenderCandidateRows(card, width, spec, slot, list, contentY + 22)
+    else
+        local none = W.FS(card, "body", 11, C.faint,
+            "No ranked picks for this slot. Click Add item to choose any item that fits from the catalog.")
+        none:SetPoint("TOPLEFT", 18, -(contentY + 4))
+        none:SetWidth(width - 36)
+        none:SetWordWrap(false)
     end
-    if open and #list > 0 then RenderCandidateRows(card, width, spec, slot, list) end
-    return y + height + 8
+    return y + height + 10
 end
 
-local function RenderModeCard(page, y, width, p, mode, levelingReady)
+local function RenderModeCard(page, y, width, p, mode)
     local card = Card(page, y, 62, M.cardSoft, width)
     local kicker = W.FS(card, "bodySemi", 9.5, C.accent, "STAGE")
     kicker:SetPoint("TOPLEFT", 18, -10)
@@ -1010,6 +1290,9 @@ local function RenderModeCard(page, y, width, p, mode, levelingReady)
         height = 28, width = 120, fontSize = 11.5, primary = (mode == "endgame"),
         onClick = function()
             p.mode = "endgame"
+            BiS.openSlot = nil
+            BiS.picker = false
+            BiS.levelPicker = false
             RefreshPage()
         end,
     })
@@ -1018,6 +1301,9 @@ local function RenderModeCard(page, y, width, p, mode, levelingReady)
         height = 28, width = 120, fontSize = 11.5, primary = (mode == "leveling"),
         onClick = function()
             p.mode = "leveling"
+            BiS.openSlot = nil
+            BiS.picker = false
+            BiS.levelPicker = false
             RefreshPage()
         end,
     })
@@ -1025,8 +1311,7 @@ local function RenderModeCard(page, y, width, p, mode, levelingReady)
     local auto = p.mode ~= "endgame" and p.mode ~= "leveling"
     local note
     if auto then
-        note = "Auto: follows your level. Leveling BiS uses Forever Leveling BiS"
-            .. (levelingReady and " (installed)." or " (not installed).")
+        note = "Auto: follows your level. Below level 60 the Leveling plan opens; at level 60 the Level 60 BiS list opens."
     else
         note = "Pinned to " .. (mode == "leveling" and "Leveling BiS" or "Level 60 BiS") .. ". Click the other stage to change."
     end
@@ -1043,17 +1328,16 @@ function BiS:RenderPage(page, width)
     local y = 2
     local spec, _, autoSpec = self:ActiveSpec()
     local p = Prof()
-    local levelingReady = WA.Leveling ~= nil and WA.Leveling.Available() or false
+    local level = WA.Catalog and WA.Catalog.Level() or 60
     local mode
     if p.mode == "endgame" or p.mode == "leveling" then
         mode = p.mode
     else
-        local level = WA.Leveling and WA.Leveling.Level() or 60
-        mode = (levelingReady and level < 60) and "leveling" or "endgame"
+        mode = level < 60 and "leveling" or "endgame"
     end
-    y = Heading(page, y, "BiS Module", "Best in slot picks for your class and spec",
-        "Pick the item you want for each slot. The wishlist tracks what you own and what is missing, marks your picks in item tooltips, alerts you when a missing pick drops, and works with the Loot Browser and Loot Finder. Leveling BiS reads the Forever Leveling BiS add-on when it is installed.", width)
-    y = RenderModeCard(page, y, width, p, mode, levelingReady)
+    y = Heading(page, y, "BiS Manager", "Best in slot picks for your class and spec",
+        "Choose a pick for each slot, or add any item that fits from the catalog. Your picks build the wishlist: they show in item tooltips, in the Loot Browser and Boss Journal wish lists, and fire drop alerts. The Leveling stage builds a plan for your level from WildAuras loot data, with no extra add-on.", width)
+    y = RenderModeCard(page, y, width, p, mode)
     if mode == "leveling" and WA.Leveling then
         return WA.Leveling.RenderPage(self, page, y, width)
     end
@@ -1061,21 +1345,30 @@ function BiS:RenderPage(page, width)
         return InfoCard(page, y, "No BiS data is available for this class.", width)
     end
     self:RequestAll(spec)
+    if WA.Catalog then WA.Catalog.PumpRequests(120) end
     y = RenderSpecCard(page, y, width, spec, autoSpec)
     local hiddenOwned = 0
     for _, slot in ipairs(SLOT_ORDER) do
         local pickID = self:PickForSlot(slot)
         if p.onlyMissing and pickID and self:ItemStatus(pickID).owned then
             hiddenOwned = hiddenOwned + 1
+        end
+    end
+    y = RenderSlotGrid(page, y, width, spec, p)
+    if self.openSlot then
+        local valid = false
+        for _, slot in ipairs(SLOT_ORDER) do if slot == self.openSlot then valid = true; break end end
+        if valid then
+            y = RenderSlotEditor(page, y, width, spec, self.openSlot)
         else
-            y = RenderSlotCard(page, y, width, spec, slot)
+            self.openSlot = nil
         end
     end
     if hiddenOwned > 0 then
         y = InfoCard(page, y, tostring(hiddenOwned) .. " slots are hidden because you own their pick. Turn off Missing only to show every slot.", width)
     end
     y = InfoCard(page, y,
-        "Drop alerts watch dropped loot for missing wishlist picks and for leveling upgrades when Forever Leveling BiS is installed. Item tooltips show your BiS rank, pick status and leveling upgrade gain.", width)
+        "Drop alerts watch dropped loot for missing wishlist picks and for leveling upgrades over your worn gear. Item tooltips show your BiS rank, pick status, leveling pick and upgrade gain.", width)
     return y
 end
 
@@ -1110,10 +1403,9 @@ function BiS:Slash(msg)
         local owned, missing, total = self:Stats()
         local mode = Prof().mode
         if mode ~= "endgame" and mode ~= "leveling" then mode = "auto" end
-        local leveling = WA.Leveling and WA.Leveling.Available() and "on" or "off"
-        WA:Print("BiS Module: " .. tostring(spec and spec.name or "no spec") .. ", " .. tostring(owned) .. "/"
+        WA:Print("BiS Manager: " .. tostring(spec and spec.name or "no spec") .. ", " .. tostring(owned) .. "/"
             .. tostring(total) .. " picks owned, " .. tostring(missing) .. " missing. Stage: " .. mode
-            .. ". Forever Leveling BiS: " .. leveling .. ". Commands: /wa bis open, /wa bis loot, /wa bis leveling, /wa bis endgame")
+            .. ". Commands: /wa bis open, /wa bis loot, /wa bis leveling, /wa bis endgame")
     end
 end
 
@@ -1127,6 +1419,8 @@ end
 statusFrame:SetScript("OnEvent", function(_, event, arg1)
     if not WA.BiS then return end
     WA.BiS:Invalidate()
+    if WA.Catalog then WA.Catalog.Invalidate() end
+    if WA.Leveling and WA.Leveling.Invalidate then WA.Leveling.Invalidate() end
     if event == "GET_ITEM_INFO_RECEIVED" then
         local id = tonumber(arg1)
         if id and requested[id] and not BiS.refreshQueued and C_Timer and C_Timer.After then

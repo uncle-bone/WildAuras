@@ -418,6 +418,56 @@ function W.Badge(parent, text, color, opts)
     return f
 end
 
+-- Themed text input ----------------------------------------------------------
+function W.EditBox(parent, opts)
+    opts = opts or {}
+    local box = CreateFrame("EditBox", nil, parent)
+    local w = opts.width or 240
+    box:SetSize(w, opts.height or 28)
+    box:SetAutoFocus(false)
+    box:EnableKeyboard(true)
+    box:SetMaxLetters(opts.maxLetters or 60)
+    local ok = pcall(box.SetFont, box, M.fonts.body, opts.fontSize or 12, "")
+    if not ok then box:SetFont(STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", opts.fontSize or 12, "") end
+    box:SetTextInsets(10, 10, 0, 0)
+    box:SetText(opts.text or "")
+    box:SetTextColor(0.92, 0.95, 1)
+    local bg = box:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(box)
+    bg:SetTexture(M.white)
+    W.SetColor(bg, C.white, 0.06)
+    if opts.hint then
+        local hint = W.FS(box, "body", opts.fontSize or 12, C.faint, opts.hint)
+        hint:SetPoint("LEFT", box, "LEFT", 12, 0)
+        hint:SetWidth(w - 24)
+        hint:SetWordWrap(false)
+        local function refreshHint()
+            local text = box:GetText() or ""
+            if text == "" then hint:Show() else hint:Hide() end
+        end
+        local function changed(self)
+            refreshHint()
+            if opts.onChange then opts.onChange(self:GetText() or "") end
+        end
+        box:SetScript("OnEditFocusGained", function() hint:Hide() end)
+        box:SetScript("OnEditFocusLost", refreshHint)
+        box:SetScript("OnTextChanged", changed)
+        refreshHint()
+        box.hint = hint
+    elseif opts.onChange then
+        box:SetScript("OnTextChanged", function(self) opts.onChange(self:GetText() or "") end)
+    end
+    box:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+        if opts.onEnter then opts.onEnter(self:GetText() or "") end
+    end)
+    box:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+        if opts.onEscape then opts.onEscape() end
+    end)
+    return box
+end
+
 -- Play sprinkle --------------------------------------------------------------
 function W.Pill(parent, opts)
     opts = opts or {}

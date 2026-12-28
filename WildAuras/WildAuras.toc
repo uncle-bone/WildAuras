@@ -2,7 +2,7 @@
 ## Title: |cff4fb4ffWild|r|cffffffffAuras|r
 ## Notes: Native class HUD packs for World of Warcraft: Forever.
 ## Author: Uncle_Bone
-## Version: 1.3.0
+## Version: 1.4.0
 ## SavedVariables: WildAurasDB, WildAurasSAODB
 ## IconTexture: Interface\AddOns\WildAuras\Media\textures\minimap.tga
 ## AddonCompartmentFunc: WildAuras_OnAddonCompartmentClick
@@ -10,7 +10,7 @@
 ## AddonCompartmentFuncOnLeave: WildAuras_OnAddonCompartmentLeave
 ## Category: Interface Enhancements
 ## X-SAO-Build: forever
-## OptionalDeps: Blizzard_AuraContainer, ForeverLevelingBiS
+## OptionalDeps: Blizzard_AuraContainer
 
 Core\Init.lua
 Core\ProfileShare.lua
@@ -36,6 +36,7 @@ Raid\Tools.lua
 Raid\Extras.lua
 Data\BiSData.lua
 Data\ItemStats.lua
+Data\Catalog.lua
 Gear\BiS.lua
 Gear\Leveling.lua
 Raid\Info.lua
