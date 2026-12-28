@@ -213,9 +213,35 @@ function A:IsGroupEnabled(key)
     return grp == nil or grp.enabled ~= false
 end
 
+local function CombatLocked()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local function FrameIsProtected(frame)
+    if not frame or not frame.IsProtected then return false end
+    local ok, protected = pcall(frame.IsProtected, frame)
+    return ok and protected == true
+end
+
+function A:FlushPendingApply()
+    if CombatLocked() then return end
+    local pending = self._pendingApply
+    if not pending then return end
+    self._pendingApply = nil
+    for key in pairs(pending) do self:ApplyGroup(key) end
+end
+
 function A:ApplyGroup(key)
     local grp = self.groups[key]
     if not grp then return end
+    -- Moving or resizing a protected frame in combat is blocked by the client.
+    -- Keep the new bounds and anchor data and apply them after combat ends.
+    if CombatLocked() and (FrameIsProtected(grp.frame) or FrameIsProtected(grp.edit)) then
+        self._pendingApply = self._pendingApply or {}
+        self._pendingApply[key] = true
+        return
+    end
+    if self._pendingApply then self._pendingApply[key] = nil end
     local anchor = self:GetAnchor(key)
     local scale = WA:GetScale()
     grp.frame:ClearAllPoints()

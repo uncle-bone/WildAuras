@@ -166,19 +166,20 @@ local function ItemInfo(slot, bank)
     return name, rank, id, passive, offSpec
 end
 
-local function AddKnown(name, rank, id, skip)
+local function AddKnown(name, rank, id, skip, lineName)
     if skip then return end
     name = U.Str(name)
     if not name then return end
     spellBook.names[name] = true
     local entry = spellBook.entryByName[name]
     if not entry then
-        entry = { name = name, id = id }
+        entry = { name = name, id = id, line = lineName }
         spellBook.entryByName[name] = entry
         spellBook.list[#spellBook.list + 1] = entry
         spellBook.byName[name] = id
         spellBook.rankOf[name] = rank
     elseif id then
+        if lineName and not entry.line then entry.line = lineName end
         local oldRank = spellBook.rankOf[name]
         local replace = false
         if not entry.id then
@@ -217,10 +218,10 @@ local function ScanSpellBook()
     spellBook.ranksByName = {}
     spellBook.entryByName = {}
     local found = false
-    local add = function(name, rank, id, skip)
+    local add = function(name, rank, id, skip, lineName)
         if skip then return end
         if name or id then found = true end
-        AddKnown(name, rank, id, false)
+        AddKnown(name, rank, id, false, lineName)
     end
     local bank = PlayerBank()
     if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines
@@ -232,6 +233,7 @@ local function ScanSpellBook()
             local scanned = 0
             for line = 1, lines do
                 local offset, count = (line - 1) * 12, 12
+                local lineName
                 if C_SpellBook.GetSpellBookSkillLineInfo then
                     local okL, li = pcall(C_SpellBook.GetSpellBookSkillLineInfo, line)
                     if okL and type(li) == "table" then
@@ -239,13 +241,14 @@ local function ScanSpellBook()
                         if off then offset = off end
                         local c = U.Number(li.numSpellBookItems) or U.Number(li.numSpells)
                         if c and c > 0 then count = c end
+                        lineName = U.Str(li.name) or U.Str(li.displayName)
                     end
                 end
                 for slot = offset + 1, offset + count do
                     if slot > 0 and slot <= 1400 then
                         local name, rank, id, passive, offSpec = ItemInfo(slot, bank)
                         if name or id then
-                            add(name, rank, id, offSpec or passive)
+                            add(name, rank, id, offSpec or passive, lineName)
                             scanned = scanned + 1
                         end
                     end
@@ -307,6 +310,14 @@ local function DirectSpellKnown(id)
         if ok and U.Bool(known) == true then return true end
     end
     return false
+end
+
+function U.IsSpellKnownExact(id)
+    id = tonumber(id)
+    if not id then return false end
+    if spellBook.dirty then ScanSpellBook() end
+    if spellBook.ids[id] then return true end
+    return DirectSpellKnown(id)
 end
 
 local function CleanSpellName(name)

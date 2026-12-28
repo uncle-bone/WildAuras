@@ -181,6 +181,14 @@ local function GetInstanceMapID()
             local instType = U.Str(a2)
             -- "none" means the open world. Zone-name aliases must not pick a pack there.
             local inInst = instType == "" or instType ~= "none"
+            if (not id or id <= 0) and C_Map and C_Map.GetBestMapForUnit then
+                local okMap, mapId = pcall(C_Map.GetBestMapForUnit, "player")
+                if okMap then id = U.Number(mapId) or id end
+            end
+            if (not id or id <= 0) and GetCurrentMapAreaID then
+                local okMap, mapId = pcall(GetCurrentMapAreaID)
+                if okMap then id = U.Number(mapId) or id end
+            end
             if id and id > 0 then return id, U.Str(a1), inInst end
             return nil, U.Str(a1), inInst
         end
@@ -208,12 +216,14 @@ local function InstanceNames(instName, inInst)
 end
 
 local function PackNameMatches(pack, name)
-    local low = tostring(name or ""):lower()
+    name = U.Str(name)
+    if type(name) ~= "string" then return false end
+    local low = name:lower()
     if low == "" then return false end
     local cand = { pack.name, pack.short }
     for _, a in ipairs(pack.aliases or {}) do cand[#cand + 1] = a end
     for _, c in ipairs(cand) do
-        local cl = tostring(c or ""):lower()
+        local cl = tostring(U.Str(c) or ""):lower()
         if cl ~= "" and low:find(cl, 1, true) then return true end
     end
     return false
@@ -223,7 +233,7 @@ local function PacksForZone(mapID, names, inInst)
     local out = {}
     for _, pack in ipairs(data.packs or {}) do
         local match = false
-        if mapID and ((data.zones and data.zones[mapID] == pack.key) or pack.map == mapID or pack.zone == mapID) then
+        if mapID and ((data.zones and (data.zones[mapID] == pack.key or data.zones[tostring(mapID)] == pack.key)) or pack.map == mapID or pack.zone == mapID) then
             match = true
         end
         if not match and inInst then
@@ -237,10 +247,12 @@ local function PacksForZone(mapID, names, inInst)
 end
 
 local function NameMatches(enc, name)
-    local low = tostring(name):lower()
+    name = U.Str(name)
+    if type(name) ~= "string" or name == "" then return false end
+    local low = name:lower()
     for _, alias in ipairs(enc.aliases or { enc.name }) do
-        local a = tostring(alias):lower()
-        if low == a or low:find(a, 1, true) then return true end
+        local a = tostring(U.Str(alias) or ""):lower()
+        if a ~= "" and (low == a or low:find(a, 1, true)) then return true end
     end
     return false
 end
@@ -249,8 +261,9 @@ local BOSS_TOKENS = { "boss1", "boss2", "boss3", "boss4", "boss5", "target", "fo
 local function ScanBossPack(packs)
     if not UnitName then return nil, nil end
     for _, token in ipairs(BOSS_TOKENS) do
-        local ok, n = pcall(UnitName, token)
-        if ok and type(n) == "string" and n ~= "" then
+        local ok, raw = pcall(UnitName, token)
+        local n = ok and U.Str(raw) or nil
+        if type(n) == "string" and n ~= "" then
             for _, pack in ipairs(packs) do
                 for _, enc in ipairs(pack.encounters or {}) do
                     if NameMatches(enc, n) then return enc, pack end
@@ -1180,11 +1193,18 @@ function raid:OnEvent(event, a1, a2, a3)
     local prof = Prof()
     if event == "ENCOUNTER_START" then
         if self.testOn then return end
-        local enc = self:FindEncounterByID(U.Number(a1), a2)
+        local enc = self:FindEncounterByID(U.Number(a1), U.Str(a2))
+        if not enc then enc = self:DetectEncounter() end
+        if not enc then
+            local mapID, instName, inInst = GetInstanceMapID()
+            local packs = PacksForZone(mapID, inInst and InstanceNames(instName, inInst) or {}, inInst)
+            if #packs == 1 and #(packs[1].encounters or {}) == 1 then enc = packs[1].encounters[1] end
+        end
         if enc and self.current ~= enc then self:StartEncounter(enc, GetTime(), false) end
         self.inCombat = true
     elseif event == "ENCOUNTER_END" then
-        local enc = self:FindEncounterByID(U.Number(a1), a2)
+        local enc = self:FindEncounterByID(U.Number(a1), U.Str(a2))
+        if not enc then enc = self:DetectEncounter() end
         if enc and enc == self.current then self:StopEncounter() end
     elseif event == "PLAYER_REGEN_DISABLED" then
         if self.testOn then return end

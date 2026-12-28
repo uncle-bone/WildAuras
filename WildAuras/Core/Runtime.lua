@@ -156,12 +156,43 @@ function R:SetSlotIcon(slot, iconTexture, tint)
     end
 end
 
+local function CombatLocked()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
+local function FrameIsProtected(frame)
+    if not frame or not frame.IsProtected then return false end
+    local ok, protected = pcall(frame.IsProtected, frame)
+    return ok and protected == true
+end
+
 function R:SetSlotVisible(slot, visible)
     visible = visible == true
-    if slot.shown == visible then return end
+    if slot.shown == visible then slot.pendingVisible = nil; return end
+    -- Never call Show/Hide on a protected frame in combat. Apply it after combat.
+    if CombatLocked() and FrameIsProtected(slot.frame) then
+        slot.pendingVisible = visible
+        return
+    end
+    slot.pendingVisible = nil
     slot.shown = visible
     if visible then slot.frame:Show() else slot.frame:Hide() end
     if WA.Click and WA.Click.UpdateSlotVisibility then WA.Click:UpdateSlotVisibility(slot, visible) end
+end
+
+function R:FlushPendingVisibility()
+    if CombatLocked() then return end
+    for _, slot in ipairs(self.slots) do
+        local want = slot.pendingVisible
+        if want ~= nil then
+            slot.pendingVisible = nil
+            if slot.shown ~= want then
+                slot.shown = want
+                if want then slot.frame:Show() else slot.frame:Hide() end
+                if WA.Click and WA.Click.UpdateSlotVisibility then WA.Click:UpdateSlotVisibility(slot, want) end
+            end
+        end
+    end
 end
 
 function R:SetSlotCooldownObject(slot, obj)
@@ -419,6 +450,8 @@ end
 
 function R:RefreshAll()
     if not WA.module or not WA.module.enabled then return end
+    self:FlushPendingVisibility()
+    if WA.Anchors and WA.Anchors.FlushPendingApply then WA.Anchors:FlushPendingApply() end
     U.ResetAuraCache()
     for _, fn in ipairs(self.updaters) do
         local ok, err = pcall(fn)
@@ -518,6 +551,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         nextFullRefresh = 0
         if WA.Anchors and WA.Anchors.ApplyAll then WA.Anchors:ApplyAll() end
     elseif event == "PLAYER_REGEN_ENABLED" then
+        R:FlushPendingVisibility()
+        if WA.Anchors and WA.Anchors.FlushPendingApply then WA.Anchors:FlushPendingApply() end
         if WA.Click then WA.Click:OnRegenEnabled() end
         dirty = true
     end

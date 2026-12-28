@@ -482,6 +482,7 @@ local function LayoutDefaults()
         groups = def.groups,
         vertical = def.vertical,
         verticalBars = def.verticalBars,
+        barScales = def.barScales,
         swingStyle = def.swingStyle,
         swingPreset = def.swingPreset,
         swingLook = def.swingLook,
@@ -521,6 +522,7 @@ function ProfileShare:ExtractLayout(profile)
         groups = profile.groups,
         vertical = profile.vertical,
         verticalBars = profile.verticalBars,
+        barScales = profile.barScales,
         swingStyle = profile.swingStyle,
         swingPreset = profile.swingPreset,
         swingLook = profile.swingLook,
@@ -544,6 +546,7 @@ function ProfileShare:ApplyLayoutTo(profile, layout)
     profile.groups = WA.CopyDefaults(clean.groups)
     profile.vertical = clean.vertical == true
     profile.verticalBars = WA.CopyDefaults(clean.verticalBars)
+    profile.barScales = WA.CopyDefaults(clean.barScales)
     profile.swingStyle = clean.swingStyle
     profile.swingPreset = clean.swingPreset
     profile.swingLook = WA.CopyDefaults(clean.swingLook)

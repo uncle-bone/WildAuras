@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "1.0.1"
+WA.version = "1.1.0"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -99,6 +99,7 @@ local function DefaultProfile()
         specOverride = "",
         vertical = false,
         verticalBars = {},
+        barScales = {},
         swingOpts = { off = true, slam = true, queue = true, shield = true, slice = true },
         swingStyle = "basic",
         swingPreset = "classic",
@@ -415,6 +416,7 @@ function WA:OnProfileChanged()
     end
     if self.Raid and self.Raid.OnProfileChanged then self.Raid:OnProfileChanged() end
     if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
+    if self.module and self.module.enabled and self.module.RebuildSpellBars then self.module:RebuildSpellBars() end
     if self.Runtime then self.Runtime:RequestFullRefresh() end
     if self.Click then self.Click:RequestRebuild() end
     if self.Options and self.Options.RefreshPage and self.Options:IsOpen() then self.Options:RefreshPage() end
@@ -642,15 +644,22 @@ function WA:Init()
     if self.Minimap then self.Minimap:Init() end
     if self.SAO and self.SAO.Init then self.SAO:Init() end
     C_Timer.After(0, function()
-        if self.module and self.module.TryEnable then
-            -- Module decides whether its class is active.
-            self.module:TryEnable()
+        local starters = {
+            { name = "class HUD", obj = self.module },
+            { name = "raid packs", obj = WA.Raid },
+            { name = "pull timer", obj = WA.PullTimer },
+            { name = "raid tools", obj = WA.RaidTools },
+            { name = "raid extras", obj = WA.RaidExtras },
+            { name = "boss info", obj = WA.BossInfo },
+        }
+        -- One broken module must not stop raid timers or the other modules from starting.
+        for _, starter in ipairs(starters) do
+            local obj = starter.obj
+            if obj and obj.TryEnable then
+                local ok, err = pcall(obj.TryEnable, obj)
+                if not ok then self:Print("Startup error (" .. starter.name .. "): " .. tostring(err)) end
+            end
         end
-        if WA.Raid and WA.Raid.TryEnable then WA.Raid:TryEnable() end
-        if WA.PullTimer and WA.PullTimer.TryEnable then WA.PullTimer:TryEnable() end
-        if WA.RaidTools and WA.RaidTools.TryEnable then WA.RaidTools:TryEnable() end
-        if WA.RaidExtras and WA.RaidExtras.TryEnable then WA.RaidExtras:TryEnable() end
-        if WA.BossInfo and WA.BossInfo.TryEnable then WA.BossInfo:TryEnable() end
     end)
 end
 

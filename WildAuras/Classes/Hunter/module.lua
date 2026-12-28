@@ -335,6 +335,153 @@ local function StanceInfo(token)
     return STANCE_DEFS[token or module.classToken] or STANCE_DEFS.HUNTER
 end
 
+-- Per-form and per-stance Main Bars --------------------------------------------
+local WARRIOR_MAIN_KEYS = { "mainBattle", "mainDefensive", "mainBerserker" }
+local WARRIOR_MAIN_VARIANTS = { mainBattle = "battle", mainDefensive = "defensive", mainBerserker = "berserker" }
+local WARRIOR_MAIN_BY_VARIANT = { battle = "mainBattle", defensive = "mainDefensive", berserker = "mainBerserker" }
+local DRUID_MAIN_KEYS = { "mainCaster", "mainBear", "mainCat", "mainTravel", "mainAquatic", "mainMoonkin" }
+local DRUID_MAIN_VARIANTS = { mainCaster = "caster", mainBear = "bear", mainCat = "cat", mainTravel = "travel", mainAquatic = "aquatic", mainMoonkin = "moonkin" }
+local DRUID_MAIN_BY_VARIANT = { caster = "mainCaster", bear = "mainBear", cat = "mainCat", travel = "mainTravel", aquatic = "mainAquatic", moonkin = "mainMoonkin" }
+local MAIN_BAR_TITLES = {
+    mainBattle = "Main Bar - Battle Stance",
+    mainDefensive = "Main Bar - Defensive Stance",
+    mainBerserker = "Main Bar - Berserker Stance",
+    mainCaster = "Main Bar - Caster Form",
+    mainBear = "Main Bar - Bear Form",
+    mainCat = "Main Bar - Cat Form",
+    mainTravel = "Main Bar - Travel Form",
+    mainAquatic = "Main Bar - Aquatic Form",
+    mainMoonkin = "Main Bar - Moonkin Form",
+}
+
+-- Secure visibility rules for click-to-cast across form and stance main bars.
+-- All form buttons are made before combat; the client shows only the active list.
+local WARRIOR_STANCE_NUMBER = { battle = 1, defensive = 2, berserker = 3 }
+local DRUID_FORM_NUMBER = { bear = 1, aquatic = 2, cat = 3, travel = 4, moonkin = 5 }
+local function MainClickVisibility(token, variant)
+    if token == "WARRIOR" then
+        local number = WARRIOR_STANCE_NUMBER[variant]
+        if number then return "[stance:" .. tostring(number) .. "] show; hide" end
+    elseif token == "DRUID" then
+        if variant == "caster" then
+            return "[form:1] hide; [form:2] hide; [form:3] hide; [form:4] hide; [form:5] hide; show"
+        end
+        local number = DRUID_FORM_NUMBER[variant]
+        if number then return "[form:" .. tostring(number) .. "] show; hide" end
+    end
+    return nil
+end
+
+-- Abilities that are never cast in a given Warrior stance. The lists are
+-- editable, so a player can still add or remove any spell on each stance bar.
+local WARRIOR_STANCE_EXCLUDE = {
+    battle = {
+        ["Taunt"] = true, ["Revenge"] = true, ["Shield Block"] = true, ["Shield Slam"] = true, ["Shield Wall"] = true,
+        ["Disarm"] = true, ["Berserker Rage"] = true, ["Pummel"] = true, ["Intercept"] = true, ["Recklessness"] = true,
+        ["Whirlwind"] = true, ["Bloodthirst"] = true, ["Death Wish"] = true,
+    },
+    defensive = {
+        ["Charge"] = true, ["Overpower"] = true, ["Sweeping Strikes"] = true, ["Mortal Strike"] = true,
+        ["Retaliation"] = true, ["Mocking Blow"] = true, ["Spearing Strike"] = true, ["Berserker Rage"] = true,
+        ["Pummel"] = true, ["Intercept"] = true, ["Recklessness"] = true, ["Whirlwind"] = true,
+        ["Bloodthirst"] = true, ["Death Wish"] = true,
+    },
+    berserker = {
+        ["Charge"] = true, ["Overpower"] = true, ["Sweeping Strikes"] = true, ["Mortal Strike"] = true,
+        ["Retaliation"] = true, ["Mocking Blow"] = true, ["Spearing Strike"] = true, ["Taunt"] = true,
+        ["Revenge"] = true, ["Shield Block"] = true, ["Shield Slam"] = true, ["Shield Wall"] = true, ["Disarm"] = true,
+    },
+}
+
+-- Explicit alternate versions for slots whose names do not list every version.
+local SLOT_VARIANTS = {
+    WARLOCK = {
+        ["Curses"] = {
+            { key = "weakness", name = "Curse of Weakness", spells = { 702, 11708 }, lookup = { "Curse of Weakness" } },
+            { key = "elements", name = "Curse of the Elements", spells = { 1311680 }, lookup = { "Curse of the Elements", "Curse of Elements" } },
+            { key = "recklessness", name = "Curse of Recklessness", spells = { 11717 }, lookup = { "Curse of Recklessness" } },
+            { key = "tongues", name = "Curse of Tongues", spells = { 11719 }, lookup = { "Curse of Tongues" } },
+            { key = "exhaustion", name = "Curse of Exhaustion", spells = { 18223 }, lookup = { "Curse of Exhaustion" } },
+            { key = "idiocy", name = "Curse of Idiocy", spells = { 1010 }, lookup = { "Curse of Idiocy" } },
+        },
+        ["Banes"] = {
+            { key = "agony", name = "Bane of Agony", spells = { 11713 }, lookup = { "Bane of Agony" } },
+            { key = "doom", name = "Bane of Doom", spells = { 603 }, lookup = { "Bane of Doom" } },
+            { key = "havoc", name = "Bane of Havoc", spells = { 1225228 }, lookup = { "Bane of Havoc" } },
+        },
+    },
+    MAGE = {
+        ["Polymorph"] = {
+            { key = "polymorph", name = "Polymorph", spells = { 118, 12824, 12825, 12826 }, lookup = { "Polymorph" } },
+            { key = "turtle", name = "Polymorph: Turtle", spells = { 28271 }, lookup = { "Polymorph" }, exact = true },
+            { key = "pig", name = "Polymorph: Pig", spells = { 28272 }, lookup = { "Polymorph" }, exact = true },
+            { key = "cow", name = "Polymorph: Cow", spells = { 28270 }, lookup = { "Polymorph" }, exact = true },
+        },
+    },
+}
+
+-- Known class abilities fill the Main Bar by default. Non-ability spellbook
+-- entries (passives, weapon skills, professions and recipes) are skipped.
+local AUTO_EXCLUDE_NAMES = {
+    ["attack"] = true, ["auto attack"] = true, ["block"] = true, ["dodge"] = true, ["parry"] = true,
+    ["defense"] = true, ["dual wield"] = true, ["shoot"] = true, ["throw"] = true, ["auto shot"] = true,
+    ["alchemy"] = true, ["blacksmithing"] = true, ["enchanting"] = true, ["engineering"] = true,
+    ["herbalism"] = true, ["leatherworking"] = true, ["mining"] = true, ["skinning"] = true,
+    ["tailoring"] = true, ["cooking"] = true, ["first aid"] = true, ["fishing"] = true, ["riding"] = true,
+    ["smelting"] = true, ["disenchant"] = true, ["prospecting"] = true, ["milling"] = true,
+    ["pick lock"] = true, ["pick pocket"] = true, ["detect traps"] = true, ["disarm trap"] = true,
+    ["lockpicking"] = true, ["find herbs"] = true, ["find minerals"] = true, ["find treasure"] = true,
+    ["basic campfire"] = true, ["cooking fire"] = true, ["jewelcrafting"] = true, ["inscription"] = true,
+    ["archaeology"] = true,
+}
+local AUTO_EXCLUDE_LINES = {
+    ["professions"] = true, ["profession"] = true, ["secondary skills"] = true,
+    ["alchemy"] = true, ["blacksmithing"] = true, ["enchanting"] = true, ["engineering"] = true,
+    ["herbalism"] = true, ["leatherworking"] = true, ["mining"] = true, ["skinning"] = true,
+    ["tailoring"] = true, ["cooking"] = true, ["first aid"] = true, ["fishing"] = true,
+    ["jewelcrafting"] = true, ["inscription"] = true, ["archaeology"] = true,
+}
+local AUTO_EXCLUDE_SUFFIXES = { "proficiency", "specialization" }
+
+local function AutoSpellAllowed(entry)
+    if type(entry) ~= "table" or not entry.id or not entry.name then return false end
+    local low = tostring(entry.name):lower()
+    if AUTO_EXCLUDE_NAMES[low] then return false end
+    if low:find("^find ") then return false end
+    for _, suffix in ipairs(AUTO_EXCLUDE_SUFFIXES) do
+        if #low >= #suffix and low:sub(-#suffix) == suffix then return false end
+    end
+    if type(entry.line) == "string" then
+        local lineLow = entry.line:lower()
+        if AUTO_EXCLUDE_LINES[lineLow] or lineLow:find("profession", 1, true) then return false end
+    end
+    if IsPassiveSpell then
+        local ok, passive = pcall(IsPassiveSpell, entry.id)
+        if ok and passive == true then return false end
+    end
+    if C_Spell and C_Spell.IsSpellPassive then
+        local ok, passive = pcall(C_Spell.IsSpellPassive, entry.id)
+        if ok and passive == true then return false end
+    end
+    if GetSpellTradeSkillLink then
+        local ok, link = pcall(GetSpellTradeSkillLink, entry.id)
+        if ok and link and link ~= "" then return false end
+    end
+    return true
+end
+
+local function DruidFormAllowsByKey(form, defName)
+    if not defName then return true end
+    if DRUID_ANY_SPELLS[defName] then return true end
+    if form == "bear" then return DRUID_BEAR_SPELLS[defName] == true end
+    if form == "cat" then return DRUID_CAT_SPELLS[defName] == true end
+    if form == "travel" or form == "aquatic" then
+        return DRUID_TRAVEL_SPELLS[defName] == true
+            or (not DRUID_BEAR_SPELLS[defName] and not DRUID_CAT_SPELLS[defName])
+    end
+    return not DRUID_BEAR_SPELLS[defName] and not DRUID_CAT_SPELLS[defName] and not DRUID_TRAVEL_SPELLS[defName]
+end
+
 -- Per-class Healing Bar. Every known heal shows here, in every form. Cooldown
 -- heals stay on the Cooldown Bar through the bar priority filter.
 local HEAL_DEFS = {
@@ -383,6 +530,7 @@ local HEAL_DEFS = {
 }
 
 function module:GroupLabel(key)
+    if MAIN_BAR_TITLES[key] then return MAIN_BAR_TITLES[key] end
     if key == "aspects" then return StanceInfo().label end
     if key == "totems" then return "Totem Bar" end
     return WA.GROUP_LABELS[key] or key
@@ -885,7 +1033,14 @@ local function Edits(key)
     if type(e) ~= "table" then e = {}; bars[key] = e end
     if type(e.removed) ~= "table" then e.removed = {} end
     if type(e.added) ~= "table" then e.added = {} end
+    if type(e.choice) ~= "table" then e.choice = {} end
     return e
+end
+
+local function PeekEdits(key)
+    local bars = WA.profile and WA.profile.bars
+    local e = type(bars) == "table" and bars[key] or nil
+    return type(e) == "table" and e or nil
 end
 
 local function AllNames(key)
@@ -920,12 +1075,91 @@ function module:FullOrder(key)
     return ordered
 end
 
+local NormDefName, DefKeys, AutoKnownDefsFor
+
+local function MainVariantForKey(key, variant)
+    if key == "main" then
+        if module.classToken == "WARRIOR" then return "battle" end
+        if module.classToken == "DRUID" then
+            if variant == "bear" or variant == "cat" or variant == "travel" or variant == "aquatic" or variant == "moonkin" or variant == "caster" then
+                return variant
+            end
+            return "caster"
+        end
+        return variant or "bm"
+    end
+    if module.classToken == "WARRIOR" and WARRIOR_MAIN_VARIANTS[key] then return WARRIOR_MAIN_VARIANTS[key] end
+    if module.classToken == "DRUID" and DRUID_MAIN_VARIANTS[key] then return DRUID_MAIN_VARIANTS[key] end
+    return nil
+end
+
+local function MainEditKeysForClass()
+    if module.classToken == "WARRIOR" then return WARRIOR_MAIN_KEYS end
+    if module.classToken == "DRUID" then return DRUID_MAIN_KEYS end
+    return { "main" }
+end
+
+local function SlotVariants(def)
+    if type(def) ~= "table" then return nil end
+    if type(def.variants) == "table" and #def.variants > 0 then return def.variants end
+    local lookups = def.lookup or {}
+    local spells = def.spells or {}
+    if #lookups > 1 and #spells == #lookups then
+        local out = {}
+        for i, n in ipairs(lookups) do
+            out[#out + 1] = { key = tostring(n), name = tostring(n), spells = { spells[i] }, lookup = { n } }
+        end
+        return out
+    end
+    return nil
+end
+
+local function ApplySlotVariants(def)
+    if type(def) ~= "table" then return def end
+    local overrides = SLOT_VARIANTS[module.classToken]
+    local variants = def.variants or (overrides and overrides[def.name])
+    if type(variants) ~= "table" or #variants == 0 then return def end
+    if def._variantsClass == module.classToken and def._variantsRef == variants then return def end
+    local spells, seen = {}, {}
+    local lookup, lseen = {}, {}
+    for _, v in ipairs(variants) do
+        for _, id in ipairs(v.spells or {}) do
+            if not seen[id] then seen[id] = true; spells[#spells + 1] = id end
+        end
+        for _, n in ipairs(v.lookup or { v.name }) do
+            if n and not lseen[n] then lseen[n] = true; lookup[#lookup + 1] = n end
+        end
+    end
+    def.variants = variants
+    def.spells = spells
+    def.lookup = lookup
+    def._variantsClass = module.classToken
+    def._variantsRef = variants
+    return def
+end
+
+local function VariantResolveSpell(variant, showAll)
+    if type(variant) ~= "table" then return nil end
+    local spells = variant.spells or {}
+    if showAll then return spells[1] end
+    if variant.exact then
+        for _, id in ipairs(spells) do
+            if U.IsSpellKnownExact and U.IsSpellKnownExact(id) then return id end
+        end
+        return nil
+    end
+    for _, id in ipairs(spells) do
+        local known = U.FindKnownSpell(id, variant.lookup or (variant.name and { variant.name } or nil))
+        if known then return known end
+    end
+    return nil
+end
+
 local function GenericMainDefs()
     local out = {}
     for _, e in ipairs(U.SpellbookList()) do
-        if #out >= 12 then break end
-        if e.name then
-            out[#out + 1] = { name = e.name, spells = { e.id }, lookup = { e.name }, width = 34, height = 32 }
+        if AutoSpellAllowed(e) then
+            out[#out + 1] = { name = e.name, spells = { e.id }, lookup = { e.name }, width = 34, height = 32, autoKnown = true }
         end
     end
     return out
@@ -972,21 +1206,83 @@ function module:MergedCooldownDefs()
     return out
 end
 
--- Raw per-bar spell lists before duplicate filtering.
-function module:RawBaseDefs(key, variant)
+local function HunterMainDefs(variant)
+    local main = (data and data.main) or {}
+    local bm = main.bm or {}
+    local sv = main.survival or {}
+    local first, second = bm, sv
+    if variant == "sv" then first, second = sv, bm end
+    local out, seen = {}, {}
+    local function add(def)
+        if type(def) == "table" and def.name and not seen[def.name] then
+            seen[def.name] = true
+            out[#out + 1] = ApplySlotVariants(def)
+        end
+    end
+    for _, def in ipairs(first) do add(def) end
+    for _, def in ipairs(second) do add(def) end
+    return out
+end
+
+local function WarriorStanceDefsFor(variant)
+    local main = (data and data.main and data.main.bm) or {}
+    local cooldown = module:MergedCooldownDefs()
+    local pool, seen = {}, {}
+    local function add(def)
+        if type(def) == "table" and def.name and not seen[def.name] then
+            seen[def.name] = true
+            pool[#pool + 1] = ApplySlotVariants(def)
+        end
+    end
+    for _, def in ipairs(main) do add(def) end
+    for _, def in ipairs(cooldown) do add(def) end
+    local exclude = WARRIOR_STANCE_EXCLUDE[variant] or {}
+    local out = {}
+    for _, def in ipairs(pool) do
+        if not exclude[def.name] then out[#out + 1] = def end
+    end
+    return out
+end
+
+local function DruidMainDefs(variant)
+    local main = (data and data.main and data.main.bm) or {}
+    local out = {}
+    local form = variant or "caster"
+    for _, def in ipairs(main) do
+        if type(def) == "table" and def.name and DruidFormAllowsByKey(form, def.name) then
+            out[#out + 1] = ApplySlotVariants(def)
+        end
+    end
+    return out
+end
+
+-- Static per-bar spell lists before known-spell filling and duplicate filtering.
+function module:StaticRawBaseDefs(key, variant)
     if self.generic then
         if key == "main" then
             if variant == "sv" then return {} end
-            if data and data.main and data.main.bm and #data.main.bm > 0 then return data.main.bm end
+            if data and data.main and data.main.bm and #data.main.bm > 0 then
+                local out = {}
+                for _, def in ipairs(data.main.bm) do out[#out + 1] = ApplySlotVariants(def) end
+                return out
+            end
             return GenericMainDefs()
         elseif key == "cooldown" then
             return self:MergedCooldownDefs()
         end
         return {}
     end
-    if key == "main" then
-        return variant == "sv" and data.main.survival or data.main.bm
-    elseif key == "cooldown" then
+    local mainVariant = MainVariantForKey(key, variant)
+    if mainVariant then
+        if self.classToken == "WARRIOR" then return WarriorStanceDefsFor(mainVariant) end
+        if self.classToken == "DRUID" then return DruidMainDefs(mainVariant) end
+        if self.classToken == "HUNTER" then return HunterMainDefs(mainVariant) end
+        local raw = (mainVariant == "sv") and ((data and data.main and data.main.survival) or {}) or ((data and data.main and data.main.bm) or {})
+        local out = {}
+        for _, def in ipairs(raw) do out[#out + 1] = ApplySlotVariants(def) end
+        return out
+    end
+    if key == "cooldown" then
         return self:MergedCooldownDefs()
     elseif key == "healing" then
         return HEAL_DEFS[self.classToken] or {}
@@ -1001,7 +1297,23 @@ function module:RawBaseDefs(key, variant)
     return {}
 end
 
-local function NormDefName(n)
+function module:RawBaseDefs(key, variant)
+    local out = {}
+    for _, def in ipairs(self:StaticRawBaseDefs(key, variant)) do out[#out + 1] = def end
+    if not self.generic then
+        local mainVariant = MainVariantForKey(key, variant)
+        if mainVariant then
+            local seen = {}
+            for _, def in ipairs(out) do seen[def.name] = true end
+            for _, def in ipairs(AutoKnownDefsFor(mainVariant)) do
+                if not seen[def.name] then seen[def.name] = true; out[#out + 1] = def end
+            end
+        end
+    end
+    return out
+end
+
+NormDefName = function(n)
     if type(n) ~= "string" then return nil end
     n = n:lower():gsub("^%s+", ""):gsub("%s+$", "")
     local prev
@@ -1013,7 +1325,7 @@ local function NormDefName(n)
     return n
 end
 
-local function DefKeys(def)
+DefKeys = function(def)
     local keys, seen = {}, {}
     local function add(k)
         if k and k ~= "" and not seen[k] then seen[k] = true; keys[#keys + 1] = k end
@@ -1031,7 +1343,65 @@ local function DefKeys(def)
     if type(def.name) == "string" then
         for part in def.name:gmatch("[^/]+") do addName(part) end
     end
+    for _, v in ipairs(def.variants or {}) do
+        addName(v.name)
+        for _, n in ipairs(v.lookup or {}) do addName(n) end
+        for _, id in ipairs(v.spells or {}) do
+            if type(id) == "number" then add("id:" .. tostring(id)) end
+        end
+    end
     return keys
+end
+
+AutoKnownDefsFor = function(variant)
+    if module.generic then return {} end
+    local book = U.SpellbookList and U.SpellbookList() or {}
+    local epoch = U.SpellBookEpoch and U.SpellBookEpoch() or 0
+    local cache = module._autoKnownCache
+    if not (cache and cache.epoch == epoch and cache.token == module.classToken) then
+        local represented = {}
+        local function addDefs(defs)
+            for _, def in ipairs(defs or {}) do
+                for _, k in ipairs(DefKeys(def)) do represented[k] = true end
+            end
+        end
+        for _, key in ipairs({ "cooldown", "healing", "aspects", "totems", "ranged" }) do
+            addDefs(module:StaticRawBaseDefs(key, "bm"))
+        end
+        for _, key in ipairs(MainEditKeysForClass()) do
+            addDefs(module:StaticRawBaseDefs(key, "bm"))
+        end
+        for _, list in pairs(RACIAL_DEFS) do addDefs(list) end
+        local defs = {}
+        for _, entry in ipairs(book) do
+            if AutoSpellAllowed(entry) then
+                local nameNorm = "name:" .. (NormDefName(entry.name) or "")
+                local idKey = "id:" .. tostring(entry.id)
+                if not represented[nameNorm] and not represented[idKey] then
+                    defs[#defs + 1] = {
+                        name = entry.name, spells = { entry.id }, lookup = { entry.name },
+                        width = 34, height = 32, autoKnown = true,
+                    }
+                end
+            end
+        end
+        cache = { epoch = epoch, token = module.classToken, defs = defs }
+        module._autoKnownCache = cache
+    end
+    local out = {}
+    local variantLow = tostring(variant or "")
+    local exclude = nil
+    if module.classToken == "WARRIOR" then exclude = WARRIOR_STANCE_EXCLUDE[variantLow] end
+    for _, def in ipairs(cache.defs) do
+        local include = true
+        if module.classToken == "DRUID" then
+            include = DruidFormAllowsByKey(variantLow ~= "" and variantLow or "caster", def.name)
+        elseif exclude and exclude[def.name] then
+            include = false
+        end
+        if include then out[#out + 1] = def end
+    end
+    return out
 end
 
 -- Bar priority for automatic spells: a spell lives on its most specialized bar only.
@@ -1041,15 +1411,21 @@ local BAR_PRIORITY = { "totems", "cooldown", "healing", "aspects", "main" }
 function module:BaseDefs(key, variant)
     local raw = self:RawBaseDefs(key, variant)
     if not raw or #raw == 0 then return raw or {} end
+    local priorityKey = key
+    if key ~= "main" and MainVariantForKey(key) then priorityKey = "main" end
     local blockers = nil
     for _, highKey in ipairs(BAR_PRIORITY) do
-        if highKey == key then break end
+        if highKey == priorityKey then break end
         local highVariant = (highKey == "main") and variant or "bm"
+        local highEdits = PeekEdits(highKey)
+        local highRemoved = highEdits and highEdits.removed or nil
         for _, def in ipairs(self:RawBaseDefs(highKey, highVariant)) do
-            local keys = DefKeys(def)
-            if #keys > 0 then
-                blockers = blockers or {}
-                for _, k in ipairs(keys) do blockers[k] = true end
+            if not (highRemoved and highRemoved[def.name]) then
+                local keys = DefKeys(def)
+                if #keys > 0 then
+                    blockers = blockers or {}
+                    for _, k in ipairs(keys) do blockers[k] = true end
+                end
             end
         end
     end
@@ -1097,14 +1473,22 @@ function module:BuildDefs(key, variant)
 end
 
 -- Setup ----------------------------------------------------------------------
-local function MakeSlot(groupFrame, def, groupKey)
-    local slot = R:CreateIcon(groupFrame, { width = def.width or 34, height = def.height or 32, group = groupKey })
+local function MakeSlot(groupFrame, def, groupKey, editKey)
+    local scale = (module.BarScale and module:BarScale(groupKey)) or 1
+    local width = math.floor((def.width or 34) * scale + 0.5)
+    local height = math.floor((def.height or 32) * scale + 0.5)
+    local slot = R:CreateIcon(groupFrame, { width = width, height = height, group = groupKey })
     slot.name = def.name
     slot.spells = def.spells
     slot.lookup = def.lookup
     slot.groupKey = groupKey
+    slot.editKey = editKey or groupKey
     slot.isAdded = def.added == true
     slot.specs = def.specs
+    slot.variants = SlotVariants(def)
+    slot.autoKnown = def.autoKnown == true
+    local edits = PeekEdits(slot.editKey)
+    slot.choiceKey = edits and edits.choice and edits.choice[def.name] or nil
     return slot
 end
 
@@ -1861,14 +2245,63 @@ function module:DruidFormKey()
     return "caster"
 end
 
-function module:DruidFormAllows(defName)
+function module:DruidFormAllows(defName, formOverride)
     if self.classToken ~= "DRUID" or not defName then return true end
-    if DRUID_ANY_SPELLS[defName] then return true end
-    local form = self:DruidFormKey()
-    if form == "bear" then return DRUID_BEAR_SPELLS[defName] == true end
-    if form == "cat" then return DRUID_CAT_SPELLS[defName] == true end
-    if form == "travel" or form == "aquatic" then return DRUID_TRAVEL_SPELLS[defName] == true end
-    return not DRUID_BEAR_SPELLS[defName] and not DRUID_CAT_SPELLS[defName] and not DRUID_TRAVEL_SPELLS[defName]
+    return DruidFormAllowsByKey(formOverride or self:DruidFormKey(), defName)
+end
+
+function module:WarriorStanceKey()
+    if self.classToken ~= "WARRIOR" then return nil end
+    if GetShapeshiftForm then
+        local ok, value = pcall(GetShapeshiftForm)
+        local index = ok and U.Number(value) or nil
+        if index and index > 0 then
+            local forms = { [1] = "battle", [2] = "defensive", [3] = "berserker" }
+            if forms[index] then return forms[index] end
+        end
+    end
+    if GetShapeshiftFormID then
+        local ok, value = pcall(GetShapeshiftFormID)
+        local id = ok and U.Number(value) or nil
+        local forms = { [17] = "battle", [18] = "defensive", [19] = "berserker", [2457] = "battle", [71] = "defensive", [2458] = "berserker" }
+        if id and forms[id] then return forms[id] end
+    end
+    if U.GetAuraMap then
+        local ok, map = pcall(U.GetAuraMap, "player", "HELPFUL")
+        if ok and type(map) == "table" then
+            local names = { ["Battle Stance"] = "battle", ["Defensive Stance"] = "defensive", ["Berserker Stance"] = "berserker" }
+            for _, entries in pairs(map) do
+                for _, aura in ipairs(entries or {}) do
+                    local name = U.Str(aura and aura.name)
+                    if name and names[name] then return names[name] end
+                end
+            end
+        end
+    end
+    return "battle"
+end
+
+function module:ActiveMainVariant()
+    if self.classToken == "WARRIOR" and not self.generic then return self:WarriorStanceKey() or "battle" end
+    if self.classToken == "DRUID" and not self.generic then return self:DruidFormKey() or "caster" end
+    if self.classToken == "HUNTER" and not self.generic then return self.specKey == "survival" and "sv" or "bm" end
+    return "bm"
+end
+
+function module:ActiveMainEditKey()
+    local variant = self:ActiveMainVariant()
+    if self.classToken == "WARRIOR" then return WARRIOR_MAIN_BY_VARIANT[variant] or "mainBattle" end
+    if self.classToken == "DRUID" then return DRUID_MAIN_BY_VARIANT[variant] or "mainCaster" end
+    return "main"
+end
+
+function module:ActiveMainList()
+    if self.classToken == "WARRIOR" or self.classToken == "DRUID" then
+        local variant = self:ActiveMainVariant()
+        return (self.mainLists and self.mainLists[variant]) or self.mainNormal or {}
+    end
+    if self.classToken == "HUNTER" and self.specKey == "survival" then return self.mainSurvival or self.mainNormal or {} end
+    return self.mainNormal or {}
 end
 
 function module:SetMaxPreview(on)
@@ -1887,7 +2320,18 @@ end
 
 local VERTICAL_KEYS = { "main", "cooldown", "healing", "aspects", "totems", "buffs", "consumables" }
 
+local function BarFrameKey(key)
+    if MAIN_BAR_TITLES[key] then return "main" end
+    return key
+end
+
+function module:BarTitle(key)
+    if MAIN_BAR_TITLES[key] then return MAIN_BAR_TITLES[key] end
+    return self:GroupLabel(key)
+end
+
 function module:BarVertical(key)
+    key = BarFrameKey(key)
     local v = WA.profile and WA.profile.verticalBars
     if type(v) == "table" and v[key] ~= nil then return v[key] == true end
     -- Old global setting from a previous version applies until a bar gets its own choice.
@@ -1895,11 +2339,21 @@ function module:BarVertical(key)
     return false
 end
 
+local function CombatEditBlocked()
+    if InCombatLockdown and InCombatLockdown() then
+        WA:Print("Bar edits are not available in combat. Try again after combat ends.")
+        return true
+    end
+    return false
+end
+
 function module:SetBarVertical(key, on)
+    if CombatEditBlocked() then return end
     on = on == true
+    local frameKey = BarFrameKey(key)
     WA.profile.verticalBars = WA.profile.verticalBars or {}
-    WA.profile.verticalBars[key] = on
-    WA:Print(self:GroupLabel(key) .. (on and " now stacks vertically." or " now runs horizontally."))
+    WA.profile.verticalBars[frameKey] = on
+    WA:Print(self:GroupLabel(frameKey) .. (on and " now stacks vertically." or " now runs horizontally."))
     if R then
         R:RequestRefresh()
         if R.RefreshNow then R:RefreshNow() end
@@ -1907,7 +2361,34 @@ function module:SetBarVertical(key, on)
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
 
+function module:BarScale(key)
+    key = BarFrameKey(key)
+    local scales = WA.profile and WA.profile.barScales
+    local value = type(scales) == "table" and tonumber(scales[key]) or nil
+    if not value then return 1 end
+    return math.max(0.6, math.min(1.6, value))
+end
+
+function module:SetBarScale(key, delta)
+    if CombatEditBlocked() then return end
+    local frameKey = BarFrameKey(key)
+    local current = self:BarScale(frameKey)
+    local step = tonumber(delta) or 0.1
+    local nextScale = math.floor((current + step) * 100 + 0.5) / 100
+    nextScale = math.max(0.6, math.min(1.6, nextScale))
+    WA.profile.barScales = WA.profile.barScales or {}
+    if math.abs(nextScale - 1) < 0.005 then
+        WA.profile.barScales[frameKey] = nil
+    else
+        WA.profile.barScales[frameKey] = nextScale
+    end
+    WA:Print(self:GroupLabel(frameKey) .. " icon size set to " .. tostring(math.floor(nextScale * 100 + 0.5)) .. "%.")
+    self:RebuildSpellBars()
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
 function module:SetAllVertical(on)
+    if CombatEditBlocked() then return end
     on = on == true
     WA.profile.verticalBars = WA.profile.verticalBars or {}
     for _, key in ipairs(VERTICAL_KEYS) do WA.profile.verticalBars[key] = on end
@@ -2142,26 +2623,80 @@ function module:RebuildSpellBars()
     if self._rebuilding or not self.groups then return end
     self._rebuilding = true
     local oldLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.healSlots or {}, self.aspectSlots or {}, self.totemSlots or {}, self.rangedSlots or {} }
+    if type(self.mainLists) == "table" then
+        for _, list in pairs(self.mainLists) do oldLists[#oldLists + 1] = list end
+    end
+    local cleaned = {}
     for _, list in ipairs(oldLists) do
         for _, slot in ipairs(list) do
-            if WA.Click and WA.Click.Unregister then WA.Click:Unregister(slot) end
-            slot.frame:Hide()
-            slot.shown = false
-            slot.clickSpell = nil
+            if not cleaned[slot] then
+                cleaned[slot] = true
+                if WA.Click and WA.Click.Unregister then WA.Click:Unregister(slot) end
+                R:SetSlotVisible(slot, false)
+                slot.clickSpell = nil
+            end
         end
     end
-    local function build(key, variant)
+    -- Move Main Bar edits from older profiles to each stance and form list once.
+    if not self.generic and (self.classToken == "WARRIOR" or self.classToken == "DRUID") then
+        local legacy = PeekEdits("main")
+        local bars = WA.profile and WA.profile.bars
+        if type(legacy) == "table" and type(bars) == "table" then
+            local keys = self.classToken == "WARRIOR" and WARRIOR_MAIN_KEYS or DRUID_MAIN_KEYS
+            for _, editKey in ipairs(keys) do
+                if type(bars[editKey]) ~= "table" then
+                    local copy = { removed = {}, added = {}, choice = {} }
+                    if type(legacy.order) == "table" then
+                        copy.order = {}
+                        for i, n in ipairs(legacy.order) do copy.order[i] = n end
+                    end
+                    for n, v in pairs(legacy.removed or {}) do if v then copy.removed[n] = true end end
+                    for i, a in ipairs(legacy.added or {}) do copy.added[i] = { id = a.id, name = a.name } end
+                    for n, v in pairs(legacy.choice or {}) do copy.choice[n] = v end
+                    bars[editKey] = copy
+                end
+            end
+        end
+    end
+    local function build(key, frameKey, clickKey, rawVariant)
         local out = {}
-        for _, def in ipairs(self:BuildDefs(key, variant)) do
-            local slot = MakeSlot(self.groups[key], def, key)
-            slot.variant = variant
+        local visibility = (clickKey == "main" and key ~= "main") and MainClickVisibility(self.classToken, rawVariant) or nil
+        for _, def in ipairs(self:BuildDefs(key, rawVariant)) do
+            local slot = MakeSlot(self.groups[frameKey or key], def, clickKey or key, key)
+            slot.variant = rawVariant
+            if visibility then slot.clickStateDriver = visibility end
             out[#out + 1] = slot
-            if CLICK_KEYS[key] then WA.Click:Register(slot, key) end
+            if CLICK_KEYS[clickKey or key] and WA.Click and WA.Click.Register then
+                WA.Click:Register(slot, clickKey or key, visibility and { visibility = visibility } or nil)
+            end
         end
         return out
     end
-    self.mainNormal = build("main", "bm")
-    self.mainSurvival = build("main", "sv")
+    self.mainLists = {}
+    if self.classToken == "WARRIOR" and not self.generic then
+        for _, key in ipairs(WARRIOR_MAIN_KEYS) do
+            local variant = WARRIOR_MAIN_VARIANTS[key]
+            local list = build(key, "main", "main", variant)
+            self.mainLists[variant] = list
+            self[key] = list
+        end
+        self.mainNormal = self.mainLists.battle or {}
+        self.mainSurvival = {}
+    elseif self.classToken == "DRUID" and not self.generic then
+        for _, key in ipairs(DRUID_MAIN_KEYS) do
+            local variant = DRUID_MAIN_VARIANTS[key]
+            local list = build(key, "main", "main", variant)
+            self.mainLists[variant] = list
+            self[key] = list
+        end
+        self.mainNormal = self.mainLists.caster or {}
+        self.mainSurvival = {}
+    else
+        self.mainNormal = build("main", "main", "main", "bm")
+        self.mainSurvival = self.generic and {} or build("main", "main", "main", "sv")
+        self.mainLists.bm = self.mainNormal
+        self.mainLists.sv = self.mainSurvival
+    end
     self.cooldownSlots = build("cooldown")
     self.healSlots = build("healing")
     self.aspectSlots = build("aspects")
@@ -2171,6 +2706,7 @@ function module:RebuildSpellBars()
     -- New frames need fresh anchors: slot widths can match the old layout after a reorder.
     module._layoutSig = {}
     self._rebuilding = false
+    self._spellbookEpoch = U.SpellBookEpoch and U.SpellBookEpoch() or 0
     if self.enabled then
         self:UpdateAll()
         if WA.Click then WA.Click:RequestRebuild() end
@@ -2179,6 +2715,7 @@ end
 
 -- Bar editing API -------------------------------------------------------------
 function module:AddSpell(groupKey, text)
+    if CombatEditBlocked() then return false, "Bar edits are not available in combat." end
     text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" then return false, "Type a spell name or spell ID first." end
     local id, name
@@ -2209,6 +2746,7 @@ function module:AddSpell(groupKey, text)
 end
 
 function module:AddSpellByID(groupKey, id)
+    if CombatEditBlocked() then return false, "Bar edits are not available in combat." end
     id = tonumber(id)
     if not id or id <= 0 then return false, "That is not a spell." end
     id = math.floor(id)
@@ -2230,6 +2768,7 @@ function module:AddSpellByID(groupKey, id)
 end
 
 function module:MoveSlot(groupKey, fromName, toName)
+    if CombatEditBlocked() then return end
     if not fromName or not toName or fromName == toName then return end
     local order = self:FullOrder(groupKey)
     local fromIndex, toIndex
@@ -2249,6 +2788,7 @@ function module:MoveSlot(groupKey, fromName, toName)
 end
 
 function module:MoveSlotStep(groupKey, name, delta)
+    if CombatEditBlocked() then return false end
     if not name then return false end
     local step = delta < 0 and -1 or 1
     local variant = (groupKey == "main" and self.specKey == "survival") and "sv" or "bm"
@@ -2274,18 +2814,21 @@ function module:MoveSlotStep(groupKey, name, delta)
 end
 
 function module:RemoveSlot(groupKey, name)
+    if CombatEditBlocked() then return end
     local edits = Edits(groupKey)
     edits.removed[name] = true
     self:RebuildSpellBars()
 end
 
 function module:RestoreSlot(groupKey, name)
+    if CombatEditBlocked() then return end
     local edits = Edits(groupKey)
     edits.removed[name] = nil
     self:RebuildSpellBars()
 end
 
 function module:DeleteAdded(groupKey, name)
+    if CombatEditBlocked() then return end
     local edits = Edits(groupKey)
     for i = #edits.added, 1, -1 do
         if edits.added[i].name == name then table.remove(edits.added, i) end
@@ -2295,15 +2838,93 @@ function module:DeleteAdded(groupKey, name)
 end
 
 function module:ResetBar(groupKey)
-    WA.profile.bars[groupKey] = { removed = {}, added = {} }
+    WA.profile.bars[groupKey] = { removed = {}, added = {}, choice = {} }
+    self:RebuildSpellBars()
+end
+
+-- Spell version selection ------------------------------------------------------
+function module:FindBarDef(groupKey, name)
+    if not name then return nil end
+    for _, def in ipairs(self:BaseDefs(groupKey, "bm")) do
+        if def.name == name then return def end
+    end
+    local edits = PeekEdits(groupKey)
+    for _, add in ipairs(edits and edits.added or {}) do
+        if add.name == name then
+            return {
+                name = add.name, spells = { add.id }, lookup = { add.name },
+                width = (groupKey == "ranged") and 40 or 34,
+                height = (groupKey == "ranged") and 36 or 32, added = true,
+            }
+        end
+    end
+    return nil
+end
+
+function module:AvailableSlotVariants(def)
+    local variants = SlotVariants(def)
+    if not variants or #variants < 2 then return nil end
+    local known = {}
+    for _, variant in ipairs(variants) do
+        if VariantResolveSpell(variant, false) then known[#known + 1] = variant end
+    end
+    if #known > 0 then return known end
+    return variants
+end
+
+function module:CurrentSlotVariant(groupKey, def)
+    local variants = SlotVariants(def)
+    if not variants or #variants == 0 then return nil end
+    local edits = PeekEdits(groupKey)
+    local key = edits and edits.choice and edits.choice[def.name]
+    if key then
+        for _, variant in ipairs(variants) do
+            if variant.key == key then return variant end
+        end
+    end
+    for _, variant in ipairs(variants) do
+        if VariantResolveSpell(variant, false) then return variant end
+    end
+    return variants[1]
+end
+
+function module:SlotVariantLabel(variant)
+    if type(variant) ~= "table" then return nil end
+    return variant.name or (variant.spells and U.SpellName(variant.spells[1])) or variant.key
+end
+
+function module:CycleSlotVariant(groupKey, name, delta)
+    if CombatEditBlocked() then return false end
+    local def = self:FindBarDef(groupKey, name)
+    local list = def and self:AvailableSlotVariants(def)
+    if not list or #list < 2 then return false end
+    local current = self:CurrentSlotVariant(groupKey, def)
+    local index = 1
+    for i, variant in ipairs(list) do
+        if current and variant.key == current.key then index = i; break end
+    end
+    local step = (tonumber(delta) or 1) < 0 and -1 or 1
+    local nextIndex = ((index - 1 + step) % #list) + 1
+    local chosen = list[nextIndex]
+    Edits(groupKey).choice[name] = chosen.key
+    self:RebuildSpellBars()
+    return true, self:SlotVariantLabel(chosen)
+end
+
+function module:SetSlotVariant(groupKey, name, variantKey)
+    if CombatEditBlocked() then return end
+    if variantKey == nil or variantKey == "" then
+        Edits(groupKey).choice[name] = nil
+    else
+        Edits(groupKey).choice[name] = variantKey
+    end
     self:RebuildSpellBars()
 end
 
 -- Slot update ----------------------------------------------------------------
-local function HideSpellSlot(slot, force)
-    -- Slots without a click binding (including preview slots) are safe to hide in combat.
-    if not force and slot.clickSpell ~= nil and InCombatLockdown and InCombatLockdown() then return end
+local function HideSpellSlot(slot)
     R:SetSlotVisible(slot, false)
+    if slot.shown ~= false then return end
     slot.clickSpell = nil
     R:SetSlotActive(slot, false)
 end
@@ -2428,14 +3049,33 @@ function module:HookDebuffMemory()
     end)
 end
 
-local function UpdateSpellSlot(slot, test)
-    if not slot.spells or #slot.spells == 0 then
-        R:SetSlotVisible(slot, false)
-        return
-    end
+local function ResolveSlotSpell(slot, test)
+    local variants = slot.variants
+    if (not slot.spells or #slot.spells == 0) and (not variants or #variants == 0) then return nil end
     local preview = (not test) and module:MaxPreview()
+    local showAll = test or preview
     local chosen
-    if test or preview then
+    if variants and #variants > 0 then
+        if showAll then
+            chosen = (variants[1].spells and variants[1].spells[1]) or (slot.spells and slot.spells[1])
+        else
+            local wanted
+            if slot.choiceKey then
+                for _, variant in ipairs(variants) do
+                    if variant.key == slot.choiceKey then wanted = variant; break end
+                end
+            end
+            if wanted then chosen = VariantResolveSpell(wanted, false) end
+            if not chosen then
+                for _, variant in ipairs(variants) do
+                    chosen = VariantResolveSpell(variant, false)
+                    if chosen then break end
+                end
+            end
+        end
+    elseif not slot.spells or #slot.spells == 0 then
+        chosen = nil
+    elseif showAll then
         chosen = slot.spells[1]
     else
         if slot.lastUsed then
@@ -2453,11 +3093,39 @@ local function UpdateSpellSlot(slot, test)
             end
         end
     end
+    return chosen, preview
+end
+
+local function PrimeSlotClick(slot, test)
+    local chosen, preview = ResolveSlotSpell(slot, test)
+    if preview then chosen = nil end
+    local name = chosen and U.SpellInfo(chosen) or nil
+    if not name and chosen and slot.lookup then
+        name = slot.lookup[1]
+        if name then name = name:gsub("%s*%[[^%]]*%]%s*$", "") end
+    end
+    if not chosen then name = nil end
+    local changed = false
+    if slot.clickSpell ~= chosen then slot.clickSpell = chosen; changed = true end
+    if slot.clickName ~= name then slot.clickName = name; changed = true end
+    return changed
+end
+
+local function UpdateSpellSlot(slot, test)
+    local chosen, preview = ResolveSlotSpell(slot, test)
+    local variants = slot.variants
+    if (not slot.spells or #slot.spells == 0) and (not variants or #variants == 0) then
+        R:SetSlotVisible(slot, false)
+        slot.currentSpell = nil
+        return
+    end
     if not chosen then
         HideSpellSlot(slot)
         slot.tooltipSpell = nil
+        slot.currentSpell = nil
         return
     end
+    slot.currentSpell = chosen
     local name, icon = U.SpellInfo(chosen)
     if not name and slot.lookup then
         name = slot.lookup[1]
@@ -2603,6 +3271,61 @@ local function LayoutRow(slots, groupFrame, key, centerY)
         end
         WA.Anchors:SetBounds(key, total, maxH, true)
     end
+end
+
+-- Screen positions for secure click buttons of every stance and form list.
+-- Inactive lists are not shown, so their button positions come from the same
+-- row math as LayoutRow without showing the icon frames.
+function module:UpdateMainClickRects()
+    if not (WA.Click and WA.Click.Refresh) then return end
+    local anchor = WA.profile and WA.profile.anchors and WA.profile.anchors.main
+    if not anchor then return end
+    local group = self.groups and self.groups.main
+    if not group then return end
+    local scale = (group.GetScale and group:GetScale()) or 1
+    if scale == 0 then scale = 1 end
+    local vertical = self:BarVertical("main")
+    local changed = false
+    for _, list in pairs(self.mainLists or {}) do
+        local count, total, maxH = 0, 0, 0
+        for _, slot in ipairs(list) do
+            if slot.clickSpell then
+                count = count + 1
+                total = total + (vertical and slot.h or slot.w)
+                if slot.h > maxH then maxH = slot.h end
+            end
+        end
+        total = total + math.max(0, count - 1) * BAR_GAP
+        local x = -total / 2
+        local topY = vertical and (total / 2) or (maxH / 2)
+        for _, slot in ipairs(list) do
+            if slot.clickSpell then
+                local cx, cy
+                if vertical then
+                    cx, cy = 0, topY - slot.h / 2
+                    topY = topY - slot.h - BAR_GAP
+                else
+                    cx, cy = x + slot.w / 2, topY - slot.h / 2
+                    x = x + slot.w + BAR_GAP
+                end
+                local rect = {
+                    x = anchor.x + cx * scale,
+                    y = anchor.y + cy * scale,
+                    w = slot.w * scale,
+                    h = slot.h * scale,
+                }
+                local old = slot.clickRect
+                if not old or old.x ~= rect.x or old.y ~= rect.y or old.w ~= rect.w or old.h ~= rect.h then
+                    slot.clickRect = rect
+                    changed = true
+                end
+            elseif slot.clickRect then
+                slot.clickRect = nil
+                changed = true
+            end
+        end
+    end
+    if changed then WA.Click:Refresh() end
 end
 
 -- Aura groups ----------------------------------------------------------------
@@ -3014,11 +3737,11 @@ end
 function module:MissingStance()
     if module.classToken == "DRUID" then return nil end
     local stance = StanceInfo()
-    local specIdx = CurrentSpecIndex()
     for _, def in ipairs(stance.defs or {}) do
-        if not def.specs or def.specs[specIdx] then
-            local slot = { name = def.name, lookup = def.lookup, spells = def.spells }
-            if not IsAspectActive(slot) then return def end
+        local defs = (type(def.variants) == "table" and #def.variants > 0) and def.variants or { def }
+        for _, item in ipairs(defs) do
+            local slot = { name = def.name, lookup = item.lookup or def.lookup, spells = item.spells or def.spells }
+            if not IsAspectActive(slot) then return item end
         end
     end
     return nil
@@ -3081,7 +3804,13 @@ function module:UpdateProcGlow(test)
         end
         for id in pairs(module.overlaySpells or {}) do active[id] = true end
     end
-    local lists = { self.mainNormal, self.mainSurvival, self.cooldownSlots, self.healSlots, self.aspectSlots }
+    local lists = { self.cooldownSlots, self.healSlots, self.aspectSlots }
+    if type(self.mainLists) == "table" then
+        for _, list in pairs(self.mainLists) do lists[#lists + 1] = list end
+    else
+        lists[#lists + 1] = self.mainNormal
+        lists[#lists + 1] = self.mainSurvival
+    end
     for _, list in ipairs(lists) do
         for _, slot in ipairs(list or {}) do
             local on = false
@@ -3483,6 +4212,21 @@ local function RawValue(fn, ...)
     return v
 end
 
+local function CurrentComboPoints()
+    local cpType = (Enum and Enum.PowerType and Enum.PowerType.ComboPoints) or 4
+    local value = RawValue(UnitPower, "player", cpType)
+    local n = U.Number(value)
+    if not n and cpType ~= 4 then
+        value = RawValue(UnitPower, "player", 4)
+        n = U.Number(value)
+    end
+    if not n and GetComboPoints then
+        local ok, v = pcall(GetComboPoints, "player", "target")
+        if ok then n = U.Number(v) end
+    end
+    return n or 0
+end
+
 local function healthPct()
     local curve = CurveConstants and CurveConstants.ScaleTo100
     if not curve or not UnitHealthPercent then return nil end
@@ -3585,13 +4329,10 @@ end
 function module:ResourceExtraText(shifts)
     local parts = {}
     local token = self.classToken
-    if token == "ROGUE" or token == "DRUID" then
-        local cp = 0
-        if GetComboPoints then
-            local ok, v = pcall(GetComboPoints, "player", "target")
-            if ok then cp = U.Number(v) or 0 end
-        end
-        if cp and cp > 0 then parts[#parts + 1] = tostring(cp) .. " CP" end
+    local inCat = token == "DRUID" and self.DruidFormKey and self:DruidFormKey() == "cat"
+    if token == "ROGUE" or inCat then
+        local cp = CurrentComboPoints()
+        parts[#parts + 1] = tostring(cp) .. " CP"
     elseif token == "WARLOCK" then
         local shards = 0
         if GetItemCount then
@@ -3713,6 +4454,11 @@ end
 function module:UpdateAll()
     if not self.enabled then return end
     if self._rebuilding then return end
+    if not self.generic and (U.IsSpellBookDirty() or (self._spellbookEpoch or -1) ~= U.SpellBookEpoch())
+        and not (InCombatLockdown and InCombatLockdown()) then
+        self:RebuildSpellBars()
+        return
+    end
     SyncDefaultCastBar()
     if self.generic and #(self.mainNormal or {}) == 0 and #U.SpellbookList() > 0 then
         self:RebuildSpellBars()
@@ -3726,31 +4472,60 @@ function module:UpdateAll()
     self.specKey = (not self.generic and self.classToken == "HUNTER" and specIndex == 3) and "survival" or "bm"
     self.specName = resolvedName or CurrentSpecName(specIndex)
     local druid = self.classToken == "DRUID"
-    local function ShowOrHide(slot, active, testNow, useSpec, ignoreForm)
-        local gateOk = (not useSpec) or (not slot.specs) or test or preview or slot.specs[specIndex] == true
-        local allowed = ((not druid) or ignoreForm or preview or self:DruidFormAllows(slot.name)) and gateOk
+    local function ShowOrHide(slot, active, testNow, ignoreForm)
+        local allowed = (not druid) or ignoreForm or preview or testNow or self:DruidFormAllows(slot.name)
         if active and allowed then
             UpdateSpellSlot(slot, testNow)
         else
-            HideSpellSlot(slot, druid)
+            HideSpellSlot(slot)
             if not allowed then slot.tooltipSpell = nil end
         end
     end
 
     local mainGroup = GroupEnabled("main")
-    local normalVisible = mainGroup and self.specKey ~= "survival"
-    local svVisible = mainGroup and self.specKey == "survival"
-    for i, slot in ipairs(self.mainNormal) do
-        slot.testIndex = i
-        ShowOrHide(slot, normalVisible, test, true)
-    end
-    for i, slot in ipairs(self.mainSurvival) do
-        slot.testIndex = i
-        ShowOrHide(slot, svVisible, test, true)
-    end
-    LayoutRow(self.mainNormal, self.groups.main, "main")
-    if svVisible then
-        LayoutRow(self.mainSurvival, self.groups.main, "main")
+    local formOrStance = (self.classToken == "WARRIOR" or self.classToken == "DRUID") and not self.generic
+    if formOrStance then
+        local activeVariant = self:ActiveMainVariant()
+        local activeList = (self.mainLists and self.mainLists[activeVariant]) or self.mainNormal or {}
+        local clickChanged = false
+        for variant, list in pairs(self.mainLists or {}) do
+            local visible = mainGroup and list == activeList
+            for i, slot in ipairs(list) do
+                slot.testIndex = i
+                if visible then
+                    ShowOrHide(slot, true, test, true)
+                else
+                    HideSpellSlot(slot)
+                    if mainGroup then
+                        -- Prepare click data for every form before combat so the
+                        -- secure state driver can switch bars without protected calls.
+                        if PrimeSlotClick(slot, test) then clickChanged = true end
+                    else
+                        slot.clickSpell = nil
+                        slot.clickName = nil
+                        slot.clickRect = nil
+                    end
+                end
+            end
+        end
+        LayoutRow(activeList, self.groups.main, "main")
+        self:UpdateMainClickRects()
+        if clickChanged and WA.Click then WA.Click:RequestRebuild() end
+    else
+        local normalVisible = mainGroup and self.specKey ~= "survival"
+        local svVisible = mainGroup and self.specKey == "survival"
+        for i, slot in ipairs(self.mainNormal) do
+            slot.testIndex = i
+            ShowOrHide(slot, normalVisible, test)
+        end
+        for i, slot in ipairs(self.mainSurvival) do
+            slot.testIndex = i
+            ShowOrHide(slot, svVisible, test)
+        end
+        LayoutRow(self.mainNormal, self.groups.main, "main")
+        if svVisible then
+            LayoutRow(self.mainSurvival, self.groups.main, "main")
+        end
     end
 
     local cdGroup = GroupEnabled("cooldown")
@@ -3763,23 +4538,21 @@ function module:UpdateAll()
     local healGroup = GroupEnabled("healing")
     for i, slot in ipairs(self.healSlots or {}) do
         slot.testIndex = i
-        ShowOrHide(slot, healGroup, test, false, true)
+        ShowOrHide(slot, healGroup, test, true)
     end
     LayoutRow(self.healSlots or {}, self.groups.healing, "healing")
 
     local aspGroup = GroupEnabled("aspects")
     for i, slot in ipairs(self.aspectSlots) do
         slot.testIndex = i
-        local specOk = (not slot.specs) or test or preview or self.generic or slot.specs[specIndex] == true
-        if aspGroup and specOk then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
+        if aspGroup then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
     end
     LayoutRow(self.aspectSlots, self.groups.aspects, "aspects")
 
     local totemGroup = GroupEnabled("totems") and self.classToken == "SHAMAN"
     for i, slot in ipairs(self.totemSlots or {}) do
         slot.testIndex = i
-        local specOk = (not slot.specs) or test or preview or slot.specs[specIndex] == true
-        if totemGroup and specOk then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
+        if totemGroup then UpdateSpellSlot(slot, test) else HideSpellSlot(slot) end
     end
     LayoutRow(self.totemSlots or {}, self.groups.totems, "totems")
     if not totemGroup then
@@ -3936,7 +4709,11 @@ function module:Disable()
     if self.cast then self.cast.active = false; self.cast.box:Hide() end
     if self.targetCast then self.targetCast.active = false; self.targetCast.box:Hide() end
     if self.petInfo and self.petInfo.box:IsShown() then self.petInfo.box:Hide() end
-    for _, list in ipairs({ self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.healSlots or {}, self.aspectSlots or {}, self.totemSlots or {} }) do
+    local offLists = { self.mainNormal or {}, self.mainSurvival or {}, self.cooldownSlots or {}, self.healSlots or {}, self.aspectSlots or {}, self.totemSlots or {} }
+    if type(self.mainLists) == "table" then
+        for _, list in pairs(self.mainLists) do offLists[#offLists + 1] = list end
+    end
+    for _, list in ipairs(offLists) do
         for _, slot in ipairs(list) do R:SetSlotProcGlow(slot, false) end
     end
     self.overlaySpells = nil
@@ -3997,7 +4774,7 @@ function module:IsBuffCategoryEnabled(key)
 end
 
 function module:GetSummary()
-    local slotCount = #(self.mainNormal or {}) + #(self.cooldownSlots or {}) + #(self.healSlots or {}) + #(self.aspectSlots or {}) + #(self.rangedSlots or {})
+    local slotCount = #(self:ActiveMainList() or {}) + #(self.cooldownSlots or {}) + #(self.healSlots or {}) + #(self.aspectSlots or {}) + #(self.rangedSlots or {})
     local auraCount = 0
     if not self.generic then
         for _, cat in ipairs(data.buffs) do auraCount = auraCount + #cat.ids end
@@ -4777,7 +5554,7 @@ end
 local function RenderBars(page, width)
     width = width or 800
     local y = 2
-    y = Heading(page, y, "Bars", "Bars & Spells", "Turn bars on or off, add or reorder abilities, track items and tune the cast and swing bars. Each bar card shows how many spells show on screen right now. A spell owned by a specialized bar (Totem, Cooldown, Healing or Stance) is removed from the other automatic bars.", width)
+    y = Heading(page, y, "Bars", "Bars & Spells", "Turn bars on or off, add, remove or reorder abilities, pick the spell version a slot shows with < and >, set icon size and direction for each bar, and track items. Known castable class spells fill each Main Bar automatically. A spell owned by a specialized bar (Totem, Cooldown, Healing or Stance) is removed from the other automatic bars.", width)
     y = RenderCastLookSection(page, y, width, "cast")
     y = RenderCastLookSection(page, y, width, "target")
     y = RenderSwingSection(page, y, width)
@@ -4785,7 +5562,7 @@ local function RenderBars(page, width)
 
     y = Heading(page, y, "Spell & ability bars", "Bar visibility", "Turn each spell bar on or off here. These switches match the group switches in Layout & Anchors and update the HUD right away.", width)
     local visRows = {
-        { key = "main", title = "Main Bar", desc = "Your main class abilities for your class and current form." },
+        { key = "main", title = "Main Bar", desc = "Your main class abilities. Warriors have a Main Bar for each stance and Druids for each form." },
         { key = "cooldown", title = "Cooldown Bar", desc = "Class cooldowns, defensive abilities, racials and utility." },
         { key = "healing", title = "Healing Bar", desc = "All known healing spells for your class, in every form." },
         { key = "aspects", title = StanceInfo().label, desc = StanceInfo().desc },
@@ -4809,7 +5586,7 @@ local function RenderBars(page, width)
     end
     y = y + visRowH * #visRows + 12 + 16
 
-    y = Heading(page, y, "Spells on each bar", "Edit spells", "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook onto a bar card. Green counts show how many icons are on screen now.", width)
+    y = Heading(page, y, "Spells on each bar", "Edit spells", "Use ^ and v on a row or drag rows to reorder. Use < and > on a row to pick which known spell version shows on that slot, for example Warlock curses or Mage Polymorph. Type a known spell name or ID and press Enter, or drag a spell from your spellbook onto a bar card. Green counts show how many icons are on screen now.", width)
 
     local function dropSpell(key)
         if not GetCursorInfo then return end
@@ -4827,7 +5604,13 @@ local function RenderBars(page, width)
 
     local editGroups = {}
     for _, key in ipairs(EDIT_GROUPS) do
-        if key ~= "totems" or module.classToken == "SHAMAN" then editGroups[#editGroups + 1] = key end
+        if key == "main" and not module.generic and module.classToken == "WARRIOR" then
+            for _, mk in ipairs(WARRIOR_MAIN_KEYS) do editGroups[#editGroups + 1] = mk end
+        elseif key == "main" and not module.generic and module.classToken == "DRUID" then
+            for _, mk in ipairs(DRUID_MAIN_KEYS) do editGroups[#editGroups + 1] = mk end
+        elseif key ~= "totems" or module.classToken == "SHAMAN" then
+            editGroups[#editGroups + 1] = key
+        end
     end
     for _, key in ipairs(editGroups) do
         local edits = Edits(key)
@@ -4859,27 +5642,52 @@ local function RenderBars(page, width)
                 rows[#rows + 1] = { name = r.name, id = r.id, added = r.added, removed = edits.removed[n] == true }
             end
         end
-        local anyEdit = #edits.added > 0 or next(edits.removed) ~= nil or edits.order ~= nil
+        local anyEdit = #edits.added > 0 or next(edits.removed) ~= nil or edits.order ~= nil or next(edits.choice) ~= nil
         local rowH = 36
         local cardH = 46 + math.max(1, #rows) * rowH + 78
         local card = Card(page, y, cardH, M.card, width)
         card:EnableMouse(true)
         card:SetScript("OnReceiveDrag", function() dropSpell(key) end)
 
-        local title = W.FS(card, "displaySemi", 16, C.text, module:GroupLabel(key))
+        local title = W.FS(card, "displaySemi", 15, C.text, module:BarTitle(key))
         title:SetPoint("TOPLEFT", 18, -12)
-        local barOn = GroupEnabled(key)
+        local barOn
+        if MAIN_BAR_TITLES[key] then barOn = GroupEnabled("main") else barOn = GroupEnabled(key) end
         local shownNow = module:ScreenshownCount(key)
-        local count = W.FS(card, "body", 11, barOn and (shownNow > 0 and C.green or C.gold) or C.red, tostring(#rows) .. " slots  ·  " .. tostring(shownNow) .. " on screen  ·  " .. (barOn and "bar ON" or "bar OFF - turn it on above"))
-        count:SetPoint("LEFT", title, "RIGHT", 12, 0)
+        local count = W.FS(card, "body", 10.5, barOn and (shownNow > 0 and C.green or C.gold) or C.red, tostring(#rows) .. " slots  ·  " .. tostring(shownNow) .. " shown" .. (barOn and "" or "  ·  bar OFF"))
+        count:SetPoint("LEFT", title, "RIGHT", 10, 0)
+        local function refreshAfter()
+            if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+        end
         if anyEdit then
-            local resetBtn = W.Button(card, "Reset bar", { width = 112, height = 26, fontSize = 11, icon = WA.Icons.reset, onClick = function()
+            local resetBtn = W.Button(card, "Reset bar", { width = 112, height = 24, fontSize = 11, icon = WA.Icons.reset, onClick = function()
                 module:ResetBar(key)
-                WA:Print(module:GroupLabel(key) .. " reset to the default list.")
-                if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                WA:Print(module:BarTitle(key) .. " reset to the default list.")
+                refreshAfter()
             end })
             resetBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -16, -10)
         end
+        local scalePct = math.floor(module:BarScale(key) * 100 + 0.5)
+        local sizeUp = W.Button(card, "+", { width = 30, height = 24, fontSize = 14, onClick = function()
+            module:SetBarScale(key, 0.1)
+            refreshAfter()
+        end, tip = "Bigger icons", tipDesc = "Make icons on this bar bigger (maximum 160%)." })
+        sizeUp:SetPoint("TOPRIGHT", card, "TOPRIGHT", -134, -10)
+        local sizeReset = W.Button(card, tostring(scalePct) .. "%", { width = 64, height = 24, fontSize = 11, onClick = function()
+            module:SetBarScale(key, 1 - module:BarScale(key))
+            refreshAfter()
+        end, tip = "Icon size", tipDesc = "Reset icons on this bar to 100%." })
+        sizeReset:SetPoint("TOPRIGHT", card, "TOPRIGHT", -170, -10)
+        local sizeDown = W.Button(card, "-", { width = 30, height = 24, fontSize = 14, onClick = function()
+            module:SetBarScale(key, -0.1)
+            refreshAfter()
+        end, tip = "Smaller icons", tipDesc = "Make icons on this bar smaller (minimum 60%)." })
+        sizeDown:SetPoint("TOPRIGHT", card, "TOPRIGHT", -240, -10)
+        local dirBtn = W.Button(card, module:BarVertical(key) and "Vertical" or "Horizontal", { width = 86, height = 24, fontSize = 10.5, onClick = function()
+            module:SetBarVertical(key, not module:BarVertical(key))
+            refreshAfter()
+        end, tip = "Bar direction", tipDesc = "Switch this bar between horizontal and vertical." })
+        dirBtn:SetPoint("TOPRIGHT", card, "TOPRIGHT", -276, -10)
         if #rows == 0 then
             local empty = W.FS(card, "body", 12, C.dim, "No spells on this bar yet. Add one below or drop one from your spellbook.")
             empty:SetPoint("TOPLEFT", 20, -48)
@@ -4926,9 +5734,14 @@ local function RenderBars(page, width)
             row:RegisterForDrag("LeftButton")
             row:SetScript("OnReceiveDrag", function() dropSpell(key) end)
 
+            local def = module:FindBarDef(gkey, r.name)
+            local variants = def and module:AvailableSlotVariants(def)
+            local currentVariant = (variants and #variants > 1) and module:CurrentSlotVariant(gkey, def) or nil
+            local displayId = r.id
+            if currentVariant and currentVariant.spells and currentVariant.spells[1] then displayId = currentVariant.spells[1] end
             local name = W.FS(row, "bodySemi", 13, removed and C.faint or C.text, r.name)
             name:SetPoint("LEFT", 14, 0)
-            local idText = W.FS(row, "body", 11, C.faint, "#" .. tostring(r.id) .. (isAdded and "  ·  custom" or ""))
+            local idText = W.FS(row, "body", 11, C.faint, "#" .. tostring(displayId) .. (isAdded and "  ·  custom" or ((variants and #variants > 1) and ("  ·  " .. tostring(#variants) .. " versions") or "")))
             idText:SetPoint("LEFT", name, "RIGHT", 10, 0)
 
             local btn
@@ -4966,6 +5779,24 @@ local function RenderBars(page, width)
                 end, tip = "Move up", tipDesc = "Move " .. sname .. " one slot earlier." })
                 upBtn:SetPoint("RIGHT", downBtn, "LEFT", -6, 0)
                 btn:SetPoint("RIGHT", upBtn, "LEFT", -6, 0)
+                if variants and #variants > 1 then
+                    local currentIndex = 1
+                    for i, v in ipairs(variants) do
+                        if currentVariant and v.key == currentVariant.key then currentIndex = i; break end
+                    end
+                    local nextVar = W.Button(row, ">", { width = 24, height = 24, fontSize = 12, onClick = function()
+                        module:CycleSlotVariant(gkey, sname, 1)
+                        if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                    end, tip = "Next spell version", tipDesc = "Show the next known spell version on this slot." })
+                    nextVar:SetPoint("RIGHT", btn, "LEFT", -8, 0)
+                    local varLabel = W.FS(row, "bodySemi", 10.5, C.gold, tostring(currentIndex) .. "/" .. tostring(#variants) .. "  " .. tostring(module:SlotVariantLabel(currentVariant) or r.name))
+                    varLabel:SetPoint("RIGHT", nextVar, "LEFT", -4, 0)
+                    local prevVar = W.Button(row, "<", { width = 24, height = 24, fontSize = 12, onClick = function()
+                        module:CycleSlotVariant(gkey, sname, -1)
+                        if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+                    end, tip = "Previous spell version", tipDesc = "Show the previous known spell version on this slot." })
+                    prevVar:SetPoint("RIGHT", varLabel, "LEFT", -4, 0)
+                end
             end
         end
 
@@ -5002,7 +5833,7 @@ local function RenderBars(page, width)
         eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
         local addBtn = W.Button(card, "Add to bar", { primary = true, width = 104, height = 30, fontSize = 12, onClick = submit })
         addBtn:SetPoint("LEFT", eb, "RIGHT", 10, 0)
-        local hint = W.FS(card, "body", 11, C.dim, "Drag rows to reorder. Type a known spell name or ID and press Enter, or drag a spell from your spellbook here.")
+        local hint = W.FS(card, "body", 11, C.dim, "Use ^ / v or drag rows to reorder. Use < / > to pick the spell version on a slot. Type a known spell name or ID and press Enter, or drag a spell from your spellbook here.")
         hint:SetPoint("BOTTOMLEFT", 20, 52)
 
         y = y + cardH + 16
@@ -5081,14 +5912,23 @@ local function RenderBars(page, width)
     end
     y = y + cardH + 16
 
-    y = InfoPanel(page, y, "Rows show the preset spell ID. WildAuras uses your highest known rank even when that ID is a higher rank. Removed spells, custom additions and row order are saved for this character only. Use Reset bar to restore a bar, or /wa reset to reset every bar. Main Bar shows the spells for your current Druid form and changes live when you shift. Healing Bar always shows all known heals. A spell only appears on its highest-priority bar: Totem, then Cooldown, Healing, Stance and Main. Level 60 preview shows every preset slot.", width)
+    y = InfoPanel(page, y, "Rows show the slot name and the spell ID of the chosen version. WildAuras uses your highest known rank even when that ID is a higher rank. Use < and > on a slot to pick which known spell version shows, for example a Warlock curse. Known castable class spells fill each Main Bar automatically; remove any you do not want and use ^ / v to reorder. Removed spells, custom additions, spell version choices, row order, icon size and direction are saved for this character only. Use Reset bar to restore a bar, or /wa reset to reset every bar. Warriors have a Main Bar for each stance and Druids for each form; the active stance or form bar shows live when you switch. Travel and Aquatic Form bars include your caster spells. Healing Bar always shows all known heals. A spell only appears on its highest-priority bar: Totem, then Cooldown, Healing, Stance and Main. Level 60 preview shows every preset slot.", width)
     return y
 end
 
 function module:ScreenshownCount(key)
     local n = 0
-    local lists = { main = (module.specKey == "survival") and module.mainSurvival or module.mainNormal, cooldown = module.cooldownSlots, healing = module.healSlots, aspects = module.aspectSlots, totems = module.totemSlots, ranged = module.rangedSlots }
-    for _, slot in ipairs(lists[key] or {}) do
+    local list
+    if MAIN_BAR_TITLES[key] then
+        local variant = MainVariantForKey(key)
+        list = (module.mainLists and module.mainLists[variant]) or module[key]
+    elseif key == "main" then
+        list = module:ActiveMainList()
+    else
+        local lists = { cooldown = module.cooldownSlots, healing = module.healSlots, aspects = module.aspectSlots, totems = module.totemSlots, ranged = module.rangedSlots }
+        list = lists[key]
+    end
+    for _, slot in ipairs(list or {}) do
         if slot.shown then n = n + 1 end
     end
     return n

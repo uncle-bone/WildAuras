@@ -30,6 +30,13 @@ local WORLD = { 5, 6, 3, 2, 7, 1, 4, 8 }
 local MARK_NAMES = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 local ASSIGN_KINDS = { "Kick", "Soak", "CC", "Cooldown", "Other" }
 local BREAK_PRESETS = { 3, 5, 10, 15 }
+
+local function FrameProtectedInCombat(frame)
+    if not (InCombatLockdown and InCombatLockdown()) or not frame then return false end
+    if not frame.IsProtected then return false end
+    local ok, protected = pcall(frame.IsProtected, frame)
+    return ok and protected == true
+end
 local REMINDER_POOL = 8
 local REQUEST_KINDS = {
     innervate = { label = "Innervate" },
@@ -2484,6 +2491,15 @@ end
 
 function tools:UpdateRaidReminder(now)
     if not self.reminderFrame or not self.reminderSlots then return end
+    if not (InCombatLockdown and InCombatLockdown()) then
+        if self._reminderShowPending then
+            self._reminderShowPending, self._reminderHidePending = nil, nil
+            self.reminderFrame:Show()
+        elseif self._reminderHidePending then
+            self._reminderShowPending, self._reminderHidePending = nil, nil
+            self.reminderFrame:Hide()
+        end
+    end
     local items = (WA.Reminders and WA.Reminders.MissingEntries and WA.Reminders:MissingEntries(now)) or {}
     local slots = self.reminderSlots
     local n = math.min(#items, #slots)
@@ -2492,6 +2508,7 @@ function tools:UpdateRaidReminder(now)
     for i = 1, #slots do
         local s = slots[i]
         local item = i <= n and items[i] or nil
+        local blocked = FrameProtectedInCombat(s.frame)
         if item then
             s.icon:SetTexture(item.icon)
             s.glow:SetVertexColor(0.96, 0.30, 0.30, pulse)
@@ -2506,12 +2523,12 @@ function tools:UpdateRaidReminder(now)
             s.tooltipTitle = name
             s.tooltipDesc = name and (WA.Reminders and WA.Reminders.CastModeHint and WA.Reminders:CastModeHint(castMode, name)
                 or "Left Click: cast on yourself or your friendly target.") or nil
-            if not s.shown then
+            if not s.shown and not blocked then
                 s.frame:Show()
                 s.shown = true
                 if WA.Click and WA.Click.UpdateSlotVisibility then WA.Click:UpdateSlotVisibility(s, true) end
             end
-        elseif s.shown then
+        elseif s.shown and not blocked then
             s.frame:Hide()
             s.shown = false
             s.clickSpell, s.clickName, s.clickMacro = nil, nil, nil
@@ -2520,16 +2537,27 @@ function tools:UpdateRaidReminder(now)
         end
     end
     if clickChanged and WA.Click and WA.Click.Refresh then WA.Click:Refresh() end
+    local frameBlocked = FrameProtectedInCombat(self.reminderFrame)
     if n > 0 then
         if not self.raidReminderShown then
             self.raidReminderShown = true
-            self.reminderFrame:Show()
+            self._reminderHidePending = nil
+            if frameBlocked then
+                self._reminderShowPending = true
+            else
+                self.reminderFrame:Show()
+            end
             WA.Anchors:SetGroupEnabled("raidReminder", true)
         end
         WA.Anchors:SetBounds("raidReminder", n * 44 + (n - 1) * 4, 44)
     elseif self.raidReminderShown then
         self.raidReminderShown = false
-        self.reminderFrame:Hide()
+        self._reminderShowPending = nil
+        if frameBlocked then
+            self._reminderHidePending = true
+        else
+            self.reminderFrame:Hide()
+        end
         WA.Anchors:SetGroupEnabled("raidReminder", false)
     end
 end
