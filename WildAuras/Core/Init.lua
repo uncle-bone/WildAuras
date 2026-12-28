@@ -37,6 +37,7 @@ WA.Media = {
     divider = TEX .. "divider.tga",
     glow = TEX .. "glow.tga",
     glowViolet = TEX .. "glow_violet.tga",
+    ring = TEX .. "ring.tga",
     anchorBox = TEX .. "anchor_box.tga",
     anchorBar = TEX .. "anchor_bar.tga",
     white = "Interface\\Buttons\\WHITE8X8",

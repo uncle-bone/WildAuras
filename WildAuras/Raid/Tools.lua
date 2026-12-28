@@ -1227,19 +1227,44 @@ function tools:CreateRaidCircleFrame()
     if self.circleFrame then return end
     local f = R:CreateGroupFrame("raidCircle")
     WA.Anchors:RegisterGroup("raidCircle", f, "CIRCLES")
-    f:SetSize(150, 150)
-    local glow = f:CreateTexture(nil, "BACKGROUND")
-    glow:SetAllPoints(f)
-    glow:SetTexture(M.glow)
-    glow:SetVertexColor(1.0, 0.32, 0.26, 0.85)
-    local ring = f:CreateTexture(nil, "ARTWORK")
-    ring:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask")
-    ring:SetSize(120, 120)
-    ring:SetPoint("CENTER", 0, 0)
-    ring:SetVertexColor(1.0, 0.38, 0.30, 0.4)
+    WA.Anchors:SetBounds("raidCircle", 280, 164)
+    local ring = CreateFrame("Frame", nil, f)
+    ring:SetSize(100, 100)
+    ring:SetPoint("CENTER", f, "CENTER", 0, 0)
+    local bg = ring:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(ring)
+    bg:SetTexture(M.ring)
+    bg:SetVertexColor(0, 0, 0, 0.65)
+    local fg = ring:CreateTexture(nil, "ARTWORK")
+    fg:SetAllPoints(ring)
+    fg:SetTexture(M.ring)
+    fg:SetVertexColor(1.0, 0.917647, 0.0, 1.0)
+    local cd = CreateFrame("Cooldown", nil, ring, "CooldownFrameTemplate")
+    cd:SetAllPoints(ring)
+    if cd.SetReverse then pcall(cd.SetReverse, cd, true) end
+    if cd.SetDrawEdge then pcall(cd.SetDrawEdge, cd, false) end
+    if cd.SetDrawBling then pcall(cd.SetDrawBling, cd, false) end
+    if cd.SetHideCountdownNumbers then pcall(cd.SetHideCountdownNumbers, cd, true) end
+    if cd.SetSwipeColor then pcall(cd.SetSwipeColor, cd, 0, 0, 0, 0.80) end
+    local swipeOK = false
+    local mask = ring.CreateMaskTexture and ring:CreateMaskTexture()
+    if mask then
+        if mask.SetTexture then pcall(mask.SetTexture, mask, M.ring) end
+        if mask.SetAllPoints then pcall(mask.SetAllPoints, mask, ring) end
+        if cd.AddMaskTexture then swipeOK = pcall(cd.AddMaskTexture, cd, mask) end
+    end
+    self.circleMask = mask
+    if cd.SetDrawSwipe then pcall(cd.SetDrawSwipe, cd, swipeOK == true) end
+    local text = W.FS(f, "displaySemi", 18, C.white, "", "OUTLINE")
+    text:SetPoint("BOTTOM", ring, "TOP", 0, 8)
+    text:SetWidth(272)
+    text:SetJustifyH("CENTER")
+    text:SetWordWrap(false)
     f:Hide()
-    self.circleFrame, self.circleGlow, self.circleRing = f, glow, ring
+    self.circleFrame, self.circleBg, self.circleFg = f, bg, fg
+    self.circleCooldown, self.circleText = cd, text
     self.circleShown = false
+    self.circleCdKey, self.circleCdStart, self.circleCdDur = nil, nil, nil
     WA.Anchors:SetGroupEnabled("raidCircle", false)
 end
 
@@ -2538,36 +2563,187 @@ function tools:UpdateRaidWarn(now)
     end
 end
 
-function tools:UpdateRaidCircle(now)
-    if not self.circleFrame then return end
-    local p, raid = Prof(), WA.Raid
-    local show = p.enabled ~= false and p.packCircle ~= false and raid and raid.enabled and raid.current and raid.timers
-    local active, sample = false, false
-    if show then
-        for _, e in ipairs(ActiveTimers(raid, now)) do
-            if e.def.kind == "danger" then
-                if e.isCast or e.rem <= 3 then active = true; break end
-                if raid.testing then sample = true end
+local CIRCLE_DEFAULT_RING = { 1.0, 0.917647, 0.0, 1.0 }
+local CIRCLE_DEFAULT_BG_ALPHA = 0.65
+local CIRCLE_MOVE_OUT_RING = { 1.0, 0.25, 0.95, 1.0 }
+local CIRCLE_MOVE_OUT_DEBUFFS = {
+    [1270650] = { text = "MOVE OUT", ringColor = CIRCLE_MOVE_OUT_RING, textColor = CIRCLE_MOVE_OUT_RING },
+    [1270651] = { text = "MOVE OUT", ringColor = CIRCLE_MOVE_OUT_RING, textColor = CIRCLE_MOVE_OUT_RING },
+}
+local CIRCLE_DEBUFF_FALLBACK_DURATION = 20
+local CIRCLE_DEBUFF_ENCOUNTER = "PriestessoftheEclipse"
+local CIRCLE_DEBUFF_ENCOUNTER_ID = 3341
+local CIRCLE_PREVIEW_TEXT = "SPREAD"
+local CIRCLE_PREVIEW_DURATION = 5
+
+local function CircleColorHex(col)
+    if type(col) ~= "table" or not col[1] then return nil end
+    local r = math.floor(math.max(0, math.min(1, tonumber(col[1]) or 0)) * 255 + 0.5)
+    local g = math.floor(math.max(0, math.min(1, tonumber(col[2]) or 0)) * 255 + 0.5)
+    local b = math.floor(math.max(0, math.min(1, tonumber(col[3]) or 0)) * 255 + 0.5)
+    return string.format("|cFF%02x%02x%02x", r, g, b)
+end
+
+local function CircleTimerText(rem, dur)
+    rem = math.max(0, tonumber(rem) or 0)
+    dur = tonumber(dur) or 0
+    if rem <= 5 then return string.format("%.1f", rem) end
+    if dur <= 0 then dur = rem end
+    local pct = math.floor(math.max(0, math.min(1, rem / dur)) * 100 + 0.5)
+    return string.format("%d%%", pct)
+end
+
+local function CircleRefreshText(self, pick)
+    local text = tostring(pick.text or "")
+    local color = CircleColorHex(pick.textColor)
+    if color then text = color .. text .. "|r" end
+    local timer = CircleTimerText(pick.rem, pick.dur)
+    self.circleText:SetText("|cFFffffff\194\187|r " .. text .. " |cFFffffff(" .. timer .. ") \194\171|r")
+end
+
+local function CircleDebuffPick(raid, now)
+    local enc = raid and raid.current
+    if not enc or (enc.key ~= CIRCLE_DEBUFF_ENCOUNTER and enc.encounterID ~= CIRCLE_DEBUFF_ENCOUNTER_ID) then return nil end
+    if not U.CollectAuras then return nil end
+    local ok, list = pcall(U.CollectAuras, "player", "HARMFUL")
+    if not ok or type(list) ~= "table" then return nil end
+    local best
+    for _, aura in ipairs(list) do
+        local id = tonumber(aura and aura.spellId)
+        local meta = id and CIRCLE_MOVE_OUT_DEBUFFS[id]
+        if meta then
+            local expires = tonumber(aura.expirationTime) or 0
+            local rem = expires - now
+            if expires > 0 and expires <= now + 86400 * 30 and rem > 0 then
+                local dur = tonumber(aura.duration) or 0
+                if dur <= 0 then dur = CIRCLE_DEBUFF_FALLBACK_DURATION end
+                if dur < rem then dur = rem end
+                if not best or expires < best.expires then
+                    best = {
+                        key = "debuff:" .. tostring(id),
+                        text = meta.text,
+                        ringColor = meta.ringColor,
+                        textColor = meta.textColor,
+                        rem = rem,
+                        dur = dur,
+                        startAt = expires - dur,
+                        expires = expires,
+                    }
+                end
             end
         end
-        if not active and not sample and raid.testing then sample = true end
     end
-    if not active and not sample then
+    return best
+end
+
+local function CircleTimerPick(raid, now)
+    if not raid or not raid.timers then return nil end
+    local alertPick
+    for _, def in ipairs(raid.timers) do
+        local c = def and def.circle
+        if type(c) == "table" and c.alertText and c.alertText ~= "" then
+            local ends = tonumber(def.circleAlertEnds)
+            if ends and now < ends then
+                local startAt = tonumber(def.circleAlertStart) or now
+                local rem = ends - now
+                local dur = tonumber(c.alertDur) or tonumber(def.alertDur) or (ends - startAt)
+                if dur < rem then dur = rem end
+                if not alertPick or ends < alertPick.ends then
+                    alertPick = {
+                        key = tostring(def.key or def.name or "ability") .. ":alert",
+                        text = c.alertText,
+                        ringColor = c.ringColor,
+                        textColor = c.textColor,
+                        rem = rem,
+                        dur = dur,
+                        startAt = startAt,
+                        ends = ends,
+                    }
+                end
+            end
+        end
+    end
+    if alertPick then return alertPick end
+    for _, e in ipairs(ActiveTimers(raid, now)) do
+        local def = e.def
+        local c = def and def.circle
+        if type(c) == "table" then
+            local key = tostring(def.key or def.name or "ability")
+            if c.castText and c.castText ~= "" and def.phase == "cast" and def.castEnds then
+                local rem = def.castEnds - now
+                if rem > 0 then
+                    local dur = tonumber(def.cast) or rem
+                    if dur < rem then dur = rem end
+                    return {
+                        key = key .. ":cast",
+                        text = c.castText,
+                        ringColor = c.ringColor,
+                        textColor = c.textColor,
+                        rem = rem,
+                        dur = dur,
+                        startAt = tonumber(def.castStart) or (now - (dur - rem)),
+                    }
+                end
+            end
+        end
+    end
+end
+
+local function CirclePreviewPick(now)
+    local dur = CIRCLE_PREVIEW_DURATION
+    local elapsed = now % dur
+    return {
+        key = "preview",
+        text = CIRCLE_PREVIEW_TEXT,
+        ringColor = CIRCLE_DEFAULT_RING,
+        rem = dur - elapsed,
+        dur = dur,
+        startAt = now - elapsed,
+    }
+end
+
+local function CircleSyncCooldown(self, pick, now)
+    local cd = self.circleCooldown
+    if not cd then return end
+    local dur = tonumber(pick.dur) or 0
+    local rem = tonumber(pick.rem) or 0
+    if dur <= 0 then dur = math.max(rem, 0.1) end
+    local startAt = tonumber(pick.startAt) or (now - math.max(0, dur - rem))
+    local key = tostring(pick.key or pick.text or "")
+    if self.circleCdKey ~= key or self.circleCdStart == nil or math.abs(self.circleCdStart - startAt) > 0.25 or math.abs((self.circleCdDur or 0) - dur) > 0.1 then
+        self.circleCdKey, self.circleCdStart, self.circleCdDur = key, startAt, dur
+        if cd.SetCooldown then pcall(cd.SetCooldown, cd, startAt, dur) end
+    end
+end
+
+function tools:UpdateRaidCircle(now)
+    if not self.circleFrame then return end
+    now = tonumber(now) or 0
+    local p, raid = Prof(), WA.Raid
+    local show = p.enabled ~= false and p.packCircle ~= false and raid and raid.enabled and raid.current and raid.timers
+    local pick
+    if show then
+        pick = CircleDebuffPick(raid, now) or CircleTimerPick(raid, now)
+        if not pick and raid.testing then pick = CirclePreviewPick(now) end
+    end
+    if not pick then
         if self.circleShown then
             self.circleShown = false
             self.circleFrame:Hide()
             WA.Anchors:SetGroupEnabled("raidCircle", false)
         end
+        self.circleCdKey, self.circleCdStart, self.circleCdDur = nil, nil, nil
         return
     end
-    local pulse = 0.55 + 0.45 * math.abs(math.sin(now * 5))
-    self.circleGlow:SetAlpha(sample and 0.45 or pulse)
-    self.circleRing:SetAlpha(sample and 0.25 or 0.55 * pulse)
+    local ring = pick.ringColor or CIRCLE_DEFAULT_RING
+    self.circleFg:SetVertexColor(ring[1] or 1, ring[2] or 0.917647, ring[3] or 0, ring[4] or 1)
+    self.circleBg:SetVertexColor(0, 0, 0, CIRCLE_DEFAULT_BG_ALPHA)
+    CircleRefreshText(self, pick)
+    CircleSyncCooldown(self, pick, now)
     if not self.circleShown then
         self.circleShown = true
         self.circleFrame:Show()
         WA.Anchors:SetGroupEnabled("raidCircle", true)
-        WA.Anchors:SetBounds("raidCircle", 150, 150)
     end
 end
 
@@ -3287,7 +3463,7 @@ local function RenderExtras(page, width)
         { title = "Berserk bar", desc = "Dedicated Berserk or Enrage bar with time left when the boss has a Berserk timer.", field = "packBerserkBar", on = p.packBerserkBar ~= false },
         { title = "Raid reminder icons", desc = "Big red reminder icons for missing class buffs, stances and your tracked buffs. The Raid Reminder page sets when they show and adds extra buffs.", field = "packReminder", on = p.packReminder ~= false },
         { title = "Special warning text", desc = "Big center warning text when a danger ability is casting or about to land.", field = "packWarn", on = p.packWarn ~= false },
-        { title = "On-player circle warning", desc = "Red circle glow on your character when a danger ability is about to hit. Raid test mode shows a sample.", field = "packCircle", on = p.packCircle ~= false },
+        { title = "Circle callouts", desc = "Shows a colored countdown ring with the raid pack callout, such as SPREAD, MOVE, MOVE OUT or Dodge Slam. It also shows MOVE OUT when you have Lunar Fire or Umbral Fire. Raid test mode shows a SPREAD sample.", field = "packCircle", on = p.packCircle ~= false },
         { title = "Debuff icons", desc = "Shows your current harmful effects during a boss encounter.", field = "packIcons", on = p.packIcons ~= false },
         { title = "Large debuff icons", desc = "The same debuffs as bigger icons.", field = "packLargeIcons", on = p.packLargeIcons ~= false },
         { title = "Co-tank debuff icons", desc = "Shows debuffs on the other tank in your party or raid.", field = "packCoTank", on = p.packCoTank ~= false },

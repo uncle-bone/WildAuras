@@ -69,6 +69,7 @@ This build returns to the stable 0.7.5 base and adds the newest raid, class HUD 
 - Added a manual specialization selector to Class HUD for all 9 classes, with separate Druid Bear and Cat choices. The choice is saved per character and included in settings export and import.
 - Druid mana bars now show shapeshift cost lines and shifts left, and a thin mana bar shows in forms.
 - Updated Barrow Deeps, Hyjal Summit and Onyxia's Lair raid packs. Barrow Deeps has 9 encounters and 76 tracked abilities, Hyjal Summit has 13 encounters and 123 tracked abilities, and Onyxia's Lair has 1 encounter and 13 tracked abilities. Mechanics and callouts are updated.
+- Fixed the Circles feature. The CIRCLES anchor now shows a colored countdown ring with the pack callout, such as SPREAD, MOVE, MOVE OUT or Dodge Slam, instead of a generic red glow. Hyjal Summit calls for Putrefaction, Starfall, Soul Rip and Savage Slam match the pack, and Lunar Fire or Umbral Fire shows MOVE OUT with a 20 s ring. Test mode shows the SPREAD sample from the pack options preview.
 - Restored rounded timer cards with accent strips, icons, gloss, cast pulse and time colors. Timer bars and prewarn bars keep hover tooltips. Key timers turn red near landing, and explicit text callouts use yellow text.
 - Added a fourth raid audio set (Set 4) with new alert, prewarn, berserk and pull sounds. Select it with `/wa raid set 4`.
 - Fixed the secret-number error in text fitting. Health and mana text now stay visible while values are secret, and extra resource text skips fitting when it is secret.

@@ -422,6 +422,7 @@ function raid:ResetTimersFor(spellID, now)
         for _, id in ipairs(def.resetOn or {}) do
             if id == spellID then
                 if def.cd then
+                    def.circleAlertStart, def.circleAlertEnds = nil, nil
                     local nextCd = rnd(def.cd)
                     def.phase = "cd"
                     def.nextAt = now + nextCd
@@ -431,6 +432,7 @@ function raid:ResetTimersFor(spellID, now)
                 else
                     def.phase = "done"
                     def.nextAt = nil
+                    def.circleAlertStart, def.circleAlertEnds = nil, nil
                 end
                 break
             end
@@ -502,6 +504,11 @@ function raid:StepTimer(def, now)
             def.phase = "done"
             def.nextAt = nil
         end
+        if def.circle and def.circle.alertText and def.circle.alertText ~= "" then
+            local dur = tonumber(def.circle.alertDur) or tonumber(def.alertDur) or 3
+            def.circleAlertStart = now
+            def.circleAlertEnds = now + math.max(dur, 0.1)
+        end
         self:OnTimerTriggered(def, now)
     end
     return alerted
@@ -523,6 +530,7 @@ function raid:OnSpecialSpell(event, id, now)
                     local guard = math.max(def.cast or 0, 1.0) + 0.25
                     if not def.triggerStamp or now - def.triggerStamp > guard then
                         def.triggerStamp = now
+                        def.circleAlertStart, def.circleAlertEnds = nil, nil
                         def.phase = "cd"
                         def.nextAt = now
                         def.fullDur = def.cast or 0.1
@@ -593,6 +601,7 @@ local function StartTimer(def, now, delay, dur, count)
     def.count = count or 0
     def.prewarnCount = nil
     def.scriptIndex = nil
+    def.circleAlertStart, def.circleAlertEnds = nil, nil
 end
 
 -- Encounter mechanics that need more than a simple repeat. --------------------

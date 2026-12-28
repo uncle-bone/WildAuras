@@ -3,8 +3,9 @@
 -- callouts are written in Widgets 0.7.5 raid timer format.
 -- Each timer: script = fixed pull-relative times, cd = repeat delay after a
 -- script ends, cast = cast length, pw = prewarn seconds, pwText = prewarn label,
--- kind = danger/warn/info, alertStyle = special/text/critical. noAuto = wait
--- for triggerOn spell events or SPECIAL handlers. ids drive icons and resets.
+-- kind = danger/warn/info, alertStyle = special/text/critical. circle = pack
+-- circle ring data (callout text, duration and colors). noAuto = wait for
+-- triggerOn spell events or SPECIAL handlers. ids drive icons and resets.
 local _, WA = ...
 
 WA.RaidData = {
@@ -1322,6 +1323,11 @@ WA.RaidData = {
                             alert = "Dodge mushrooms - Putrefaction",
                             alertDur = 8,
                             cast = 8,
+                            circle = {
+                                alertText = "Dodge Mushrooms",
+                                alertDur = 8,
+                                ringColor = { 0.274, 0.892, 0.274, 0.705 }
+                            },
                             emphasize = true,
                             emphasizeAt = 10,
                             ids = { 1258974 },
@@ -1953,6 +1959,11 @@ WA.RaidData = {
                             alert = "Soul Rip - move away",
                             cast = 2.8,
                             cd = 45,
+                            circle = {
+                                castText = "Debuffs Incoming",
+                                ringColor = { 1, 0.2, 0.749 },
+                                textColor = { 1, 0.2, 0.749 }
+                            },
                             emphasize = true,
                             emphasizeAt = 10,
                             ids = { 1269555 },
@@ -2076,6 +2087,11 @@ WA.RaidData = {
                             key = "starfall",
                             alert = "Starfall - spread out",
                             cast = 2.5,
+                            circle = {
+                                castText = "MOVE",
+                                ringColor = { 0.843, 0.396, 1 },
+                                textColor = { 0.843, 0.396, 1 }
+                            },
                             emphasize = true,
                             emphasizeAt = 10,
                             ids = { 1286114 },
@@ -2987,6 +3003,12 @@ WA.RaidData = {
                             key = "savageslam",
                             alert = "Dodge Slam",
                             cast = 3,
+                            circle = {
+                                alertText = "Dodge Slam",
+                                alertDur = 3,
+                                ringColor = { 1, 0, 0.001 },
+                                textColor = { 1, 0, 0 }
+                            },
                             iconID = 132337,
                             ids = { 1269868 },
                             kind = "warn",
