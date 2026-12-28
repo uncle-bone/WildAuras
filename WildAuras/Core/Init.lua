@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "1.1.1"
+WA.version = "1.2.0"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -146,6 +146,8 @@ local function DefaultProfile()
             resource = { x = 0, y = -46 },
             cast = { x = 0, y = -88 },
             targetcast = { x = 0, y = -122 },
+            gearSets = { x = 0, y = -236 },
+            gearTrinkets = { x = 0, y = -190 },
             pet = { x = 0, y = 268 },
             saowidget = { x = 0, y = 0 },
         },
@@ -155,6 +157,17 @@ local function DefaultProfile()
         items = { custom = {} },
         raid = { enabled = true, timers = true, alerts = true, prewarns = true, sounds = true, audioSet = 1, bosses = {} },
         bossInfo = { enabled = true, frames = true, tip = true, spellTooltips = true, unitTips = true },
+        gear = {
+            enabled = true, bar = true, trinketBar = true, size = 32, spacing = 4,
+            trinketSize = 36, trinketSpacing = 4, trinketSlots = "trinkets",
+            trinketCooldown = true, trinketCountdown = true, clickOff = false, previous = {}, autoState = {},
+            auto = {
+                enabled = true, mounted = "", drinking = "", dungeon = "", raid = "",
+                battleground = "", profession = "", gathering = "", resting = "",
+                primary = "", secondary = "", world = "", forms = {},
+            },
+        },
+        bis = { spec = "", picks = {}, tooltip = true, alert = true, alertSound = true },
         pull = { enabled = true, sounds = true },
         raidTools = {
             enabled = true, showBar = true, hideSolo = false,
@@ -416,6 +429,8 @@ function WA:OnProfileChanged()
     end
     if self.Raid and self.Raid.OnProfileChanged then self.Raid:OnProfileChanged() end
     if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
+    if self.Gear and self.Gear.OnProfileChanged then self.Gear:OnProfileChanged() end
+    if self.BiS and self.BiS.OnProfileChanged then self.BiS:OnProfileChanged() end
     if self.module and self.module.enabled and self.module.RebuildSpellBars then self.module:RebuildSpellBars() end
     if self.Runtime then self.Runtime:RequestFullRefresh() end
     if self.Click then self.Click:RequestRebuild() end
@@ -524,10 +539,14 @@ local function OnSlash(msg)
         else WA:Print("Raid Tools are not loaded.") end
     elseif cmd == "buffs" then
         if WA.module and WA.module.ToggleBuffGroup then WA.module:ToggleBuffGroup(arg1, arg2) end
+    elseif cmd == "gear" then
+        if WA.Gear then WA.Gear:Slash(rawArgs) else WA:Print("Gear & Trinkets is not loaded.") end
+    elseif cmd == "bis" then
+        if WA.BiS then WA.BiS:Slash(rawArgs) else WA:Print("BiS Wishlist is not loaded.") end
     elseif cmd == "debug" then
         if WA.module and WA.module.DebugInfo then WA.module:DebugInfo() else WA:Print("No module debug available.") end
     else
-        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa reset, /wa debug")
+        WA:Print("Commands: /wa, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa bis, /wa reset, /wa debug")
     end
 end
 
@@ -596,6 +615,7 @@ function WA:SetEditMode(on)
     self.editMode = on
     if self.module and self.module.SetEditMode then self.module:SetEditMode(on) end
     if self.SAO and self.SAO.SetEditMode then self.SAO:SetEditMode(on) end
+    if self.Gear and self.Gear.SetEditMode then self.Gear:SetEditMode(on) end
     if self.Hud then self.Hud:RefreshClickState() end
     if not on then
         if self.db then self.db.global.editMode = nil end
@@ -627,6 +647,8 @@ function WA:OnProfileReset()
         if self.RaidTools.ShowNote then self.RaidTools:ShowNote() end
     end
     if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
+    if self.Gear and self.Gear.OnProfileReset then self.Gear:OnProfileReset() end
+    if self.BiS and self.BiS.OnProfileReset then self.BiS:OnProfileReset() end
     if self.Options and self.Options.RefreshPage and self.Options:IsOpen() then
         self.Options:RefreshPage()
     end
@@ -651,6 +673,7 @@ function WA:Init()
             { name = "raid tools", obj = WA.RaidTools },
             { name = "raid extras", obj = WA.RaidExtras },
             { name = "boss info", obj = WA.BossInfo },
+            { name = "gear", obj = WA.Gear },
         }
         -- One broken module must not stop raid timers or the other modules from starting.
         for _, starter in ipairs(starters) do

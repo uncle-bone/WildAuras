@@ -1437,6 +1437,7 @@ local function JournalItemTooltip(row, item, sourceName, sourceLabel)
             if note then GameTooltip:AddLine(note, 0.50, 0.58, 0.68, true) end
         end
         if sourceName and sourceName ~= "" then GameTooltip:AddLine((sourceLabel or "Drops from") .. ": " .. tostring(sourceName), 0.62, 0.70, 0.80, true) end
+        if WA.BiS and WA.BiS.AppendTooltipLines then WA.BiS:AppendTooltipLines(GameTooltip, item[1]) end
         GameTooltip:Show()
     end)
     row:SetScript("OnLeave", function()
@@ -1553,6 +1554,7 @@ local function LootBrowserState()
     if type(b) ~= "table" then b = { query = "", kind = "all", quality = "all" }; info.lootBrowser = b end
     if b.kind ~= "dungeon" and b.kind ~= "raid" and b.kind ~= "tier" then b.kind = "all" end
     if b.quality ~= "epic" and b.quality ~= "rare" and b.quality ~= "uncommon" and b.quality ~= "other" then b.quality = "all" end
+    b.bis = b.bis == true
     b.query = type(b.query) == "string" and b.query or ""
     if type(b.queryDraft) ~= "string" then b.queryDraft = b.query end
     if type(b.setIndex) ~= "number" then b.setIndex = nil end
@@ -2840,6 +2842,19 @@ local function LootBrowserSetHit(set, matches, query)
     return false
 end
 
+local function LootBrowserTierSetBis(bisAPI, set)
+    if not bisAPI then return false, 0 end
+    local picks, missing = 0, 0
+    for _, p in ipairs(set.pieces or {}) do
+        local id = p and p[1]
+        if id and bisAPI:PickInfo(id) then
+            picks = picks + 1
+            if not bisAPI:IsOwned(id) then missing = missing + 1 end
+        end
+    end
+    return picks > 0, missing
+end
+
 local function LootBrowserDrawItemRow(card, width, e, onClick)
     local row = CreateFrame("Button", nil, card)
     row:SetSize(width, 22)
@@ -2853,8 +2868,9 @@ local function LootBrowserDrawItemRow(card, width, e, onClick)
     local chanceW = 46
     local sourceW = math.min(156, math.floor(width * 0.42))
     local nameW = width - 22 - sourceW - chanceW - 6
-    local nameText = JournalFit(e.name or "Item", math.max(6, math.floor(nameW / 6.0)))
-    local fs = W.FS(row, "body", 11.5, JournalQualityColor(e.row[4]), nameText)
+    local labelText = e.bisSlot and ("BiS: " .. (e.name or "Item")) or (e.name or "Item")
+    local nameText = JournalFit(labelText, math.max(6, math.floor(nameW / 6.0)))
+    local fs = W.FS(row, "body", 11.5, e.bisSlot and C.gold or JournalQualityColor(e.row[4]), nameText)
     fs:SetPoint("LEFT", 20, 0)
     fs:SetWidth(math.max(20, nameW))
     fs:SetWordWrap(false)
@@ -2898,7 +2914,8 @@ local function RenderLootBrowser(page, width)
         end
     end
     local tierSets = WA.JournalTierSets or {}
-    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, browse an instance source, or open a tier set to see its pieces.", width)
+    local bisAPI = b.bis == true and WA.BiS or nil
+    y = Heading(page, y, "Loot Browser", "Every drop in one catalog", tostring(#packs) .. " instances, " .. tostring(totalLoot) .. " item rows, " .. tostring(uniqueItems) .. " unique items and " .. tostring(#tierSets) .. " raid tier sets. Search everything, filter My BiS picks, browse an instance source, or open a tier set to see its pieces. Use Loot Finder for slot, armor and stat filters.", width)
     local searchCard = Card(page, y, 122, M.card, width)
     local hint = W.FS(searchCard, "body", 12, C.faint, "Search items, bosses, instances or item IDs...")
     local box = RenderJournalHomeSearch(searchCard, width, b, hint, LootBrowserRefresh)
@@ -2920,6 +2937,7 @@ local function RenderLootBrowser(page, width)
     filterButton("Dungeons", b.kind == "dungeon", 86, function() b.kind = "dungeon" end)
     filterButton("Raids", b.kind == "raid", 68, function() b.kind = "raid" end)
     filterButton("Tier sets", b.kind == "tier", 88, function() b.kind = "tier" end)
+    filterButton("My BiS", b.bis == true, 72, function() b.bis = not b.bis end)
     fx = 18
     local function qualityButton(label, key, w)
         local btn = W.Button(searchCard, label, { primary = (b.quality == key) or (key == "all" and b.quality == "all"), height = 26, width = w, fontSize = 11, onClick = function()
@@ -2952,12 +2970,21 @@ local function RenderLootBrowser(page, width)
     if b.kind == "tier" then
         local list = {}
         for si, set in ipairs(tierSets) do
-            if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query) then
-                list[#list + 1] = { set = set, index = si }
+            local hasPick, missing = LootBrowserTierSetBis(bisAPI, set)
+            if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query)
+                and (not b.bis or hasPick) then
+                list[#list + 1] = { set = set, index = si, missing = missing }
             end
         end
+        if b.bis then
+            table.sort(list, function(a, b)
+                local am, bm = a.missing or 0, b.missing or 0
+                if am ~= bm then return am > bm end
+                return tostring(a.set.name or "") < tostring(b.set.name or "")
+            end)
+        end
         if #list == 0 then
-            y = Info(page, y, "No tier sets match this search or quality filter. Clear the filters or choose another quality.", width)
+            y = Info(page, y, b.bis and "No tier sets with My BiS picks match this search or quality filter. Clear the filters or choose another quality." or "No tier sets match this search or quality filter. Clear the filters or choose another quality.", width)
         else
             local rows = math.ceil(#list / 2)
             local cardH = 36 + rows * 24 + 8
@@ -3029,7 +3056,7 @@ local function RenderLootBrowser(page, width)
         return y
     end
 
-    local activeSearch = query ~= "" or b.quality ~= "all"
+    local activeSearch = query ~= "" or b.quality ~= "all" or b.bis == true
     if not activeSearch then
         local list = {}
         for _, pack in ipairs(packs) do
@@ -3078,7 +3105,14 @@ local function RenderLootBrowser(page, width)
         return y
     end
 
+    if b.bis and not bisAPI then
+        return Info(page, y, "The BiS Wishlist is not loaded.", width)
+    end
+    if bisAPI and not bisAPI:ActiveSpec() then
+        return Info(page, y, "No BiS list is available for this character.", width)
+    end
     local entries = {}
+    local seenBis = {}
     for _, pack in ipairs(packs) do
         local j = J[pack.key]
         if j and (b.kind == "all" or (b.kind == "raid" and j.kind == "raid") or (b.kind == "dungeon" and j.kind ~= "raid")) then
@@ -3091,14 +3125,24 @@ local function RenderLootBrowser(page, width)
                         if query == "" then hit = true
                         elseif hitBoss or matches(row[2]) or matches(pack.name) then hit = true
                         elseif numeric and (tostring(row[1]) == qlow or tostring(row[1]):find(qlow, 1, true) ~= nil) then hit = true end
-                        if hit and #entries < 4500 then
-                            entries[#entries + 1] = {
-                                kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
-                                source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
-                                quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
-                                bossIndex = bi, bossName = bossName,
-                                chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
-                            }
+                        local bisPick = WA.BiS and WA.BiS:PickInfo(row[1]) or nil
+                        if (not b.bis or bisPick) and hit and #entries < 4500 then
+                            local dup = false
+                            if b.bis then
+                                local key = tonumber(row[1]) or row[1]
+                                if seenBis[key] then dup = true else seenBis[key] = true end
+                            end
+                            if not dup then
+                                entries[#entries + 1] = {
+                                    kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
+                                    source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
+                                    quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
+                                    bossIndex = bi, bossName = bossName,
+                                    chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
+                                    bisSlot = bisPick and bisPick.slot or nil,
+                                    bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
+                                }
+                            end
                         end
                     end
                 end
@@ -3107,16 +3151,26 @@ local function RenderLootBrowser(page, width)
     end
     if b.kind == "all" then
         for si, set in ipairs(tierSets) do
-            if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query) then
+            local hasPick, missing = LootBrowserTierSetBis(bisAPI, set)
+            if LootBrowserSetQuality(set, b.quality) and LootBrowserSetHit(set, matches, query)
+                and (not b.bis or hasPick) then
                 entries[#entries + 1] = {
                     kind = "tierset", name = set.name or "Tier set",
                     source = "Tier set \194\183 " .. tostring(set.class or "") .. " \194\183 " .. tostring(set.role or ""),
                     quality = 4, set = set, setIndex = si, chanceText = "Set",
+                    bisOwned = b.bis and missing == 0 or nil,
                 }
             end
         end
     end
     table.sort(entries, function(a, bb)
+        if b.bis then
+            local ao, bo = a.bisOwned == true, bb.bisOwned == true
+            if ao ~= bo then return not ao end
+            local as = (a.bisSlot and bisAPI and bisAPI:SlotOrder(a.bisSlot)) or 999
+            local bs = (bb.bisSlot and bisAPI and bisAPI:SlotOrder(bb.bisSlot)) or 999
+            if as ~= bs then return as < bs end
+        end
         if a.quality ~= bb.quality then return a.quality > bb.quality end
         local an, bn = tostring(a.name or ""), tostring(bb.name or "")
         if an ~= bn then return an < bn end
@@ -3124,16 +3178,36 @@ local function RenderLootBrowser(page, width)
     end)
     local total = #entries
     if total == 0 then
+        if b.bis then
+            return Info(page, y, "No My BiS picks match this search or filter. Open BiS Wishlist to choose picks, or clear the search, kind and quality filters.", width)
+        end
         return Info(page, y, "No items or tier sets match \"" .. query .. "\". Try another word, quality or group filter.", width)
     end
     local showN = math.min(total, 160)
     local rows = math.ceil(showN / 2)
     local cardH = 38 + rows * 24 + 8
     local card = Card(page, y, cardH, M.card, width)
-    local groupName = b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or "ALL GROUPS")
+    local groupName = b.bis and "MY BIS" or (b.kind == "dungeon" and "DUNGEONS" or (b.kind == "raid" and "RAIDS" or "ALL GROUPS"))
     local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  " .. groupName)
     hd:SetPoint("TOPLEFT", 18, -12)
-    local subText = total > showN and ("Showing the first " .. tostring(showN)) or (b.quality == "all" and "Best quality first" or ("Quality: " .. JournalLootFilterName(b.quality)))
+    local ownedCount, pickCount = 0, 0
+    if b.bis then
+        for i = 1, total do
+            if entries[i].kind == "item" then
+                pickCount = pickCount + 1
+                if entries[i].bisOwned then ownedCount = ownedCount + 1 end
+            end
+        end
+    end
+    local subText
+    if total > showN then
+        subText = "Showing the first " .. tostring(showN)
+        if b.bis then subText = subText .. "  \194\183  " .. tostring(pickCount - ownedCount) .. " missing picks" end
+    elseif b.bis then
+        subText = "My BiS picks  \194\183  " .. tostring(ownedCount) .. " owned, " .. tostring(pickCount - ownedCount) .. " missing"
+    else
+        subText = b.quality == "all" and "Best quality first" or ("Quality: " .. JournalLootFilterName(b.quality))
+    end
     local sub = W.FS(card, "body", 10.5, C.dim, subText)
     sub:SetPoint("TOPRIGHT", -18, -12)
     sub:SetJustifyH("RIGHT")
@@ -3173,10 +3247,283 @@ local function RenderLootBrowser(page, width)
     return y
 end
 
+-- Loot Finder ---------------------------------------------------------------
+local FINDER_SLOTS = {
+    ["Head"] = true, ["Neck"] = true, ["Shoulder"] = true, ["Back"] = true, ["Chest"] = true,
+    ["Wrist"] = true, ["Hands"] = true, ["Waist"] = true, ["Legs"] = true, ["Feet"] = true,
+    ["Finger"] = true, ["Trinket"] = true, ["One-Hand"] = true, ["Main Hand"] = true,
+    ["Two-Hand"] = true, ["Off Hand"] = true, ["Shield"] = true, ["Held In Off-hand"] = true,
+    ["Ranged"] = true, ["Relic"] = true, ["Thrown"] = true,
+}
+local FINDER_WEAPON_SLOTS = {
+    ["One-Hand"] = true, ["Main Hand"] = true, ["Two-Hand"] = true, ["Off Hand"] = true,
+    ["Shield"] = true, ["Held In Off-hand"] = true, ["Ranged"] = true, ["Relic"] = true, ["Thrown"] = true,
+}
+local FINDER_INV_SLOT = {
+    [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs",
+    [8] = "Feet", [9] = "Wrist", [10] = "Hands", [11] = "Finger", [12] = "Trinket",
+    [13] = "One-Hand", [14] = "Off Hand", [15] = "Ranged", [16] = "Back", [17] = "Two-Hand",
+    [20] = "Chest", [21] = "Main Hand", [22] = "Off Hand", [23] = "Held In Off-hand",
+    [25] = "Thrown", [26] = "Ranged", [27] = "Relic",
+}
+local LOOT_FINDER_GROUPS = {
+    { key = "slot", kind = "slot", title = "Slot", all = false, hint = "Lists loot that fits any picked slot.", picks = {
+        { key = "head", label = "Head", slots = { Head = true } },
+        { key = "neck", label = "Neck", slots = { Neck = true } },
+        { key = "shoulder", label = "Shoulder", slots = { Shoulder = true } },
+        { key = "back", label = "Cloak", slots = { Back = true } },
+        { key = "chest", label = "Chest", slots = { Chest = true } },
+        { key = "wrist", label = "Wrist", slots = { Wrist = true } },
+        { key = "hands", label = "Hands", slots = { Hands = true } },
+        { key = "waist", label = "Waist", slots = { Waist = true } },
+        { key = "legs", label = "Legs", slots = { Legs = true } },
+        { key = "feet", label = "Feet", slots = { Feet = true } },
+        { key = "finger", label = "Finger", slots = { Finger = true } },
+        { key = "trinket", label = "Trinket", slots = { Trinket = true } },
+        { key = "onehand", label = "One-Hand", slots = { ["One-Hand"] = true, ["Main Hand"] = true } },
+        { key = "twohand", label = "Two-Hand", slots = { ["Two-Hand"] = true } },
+        { key = "offhand", label = "Off Hand / Shield", slots = { ["Off Hand"] = true, ["Shield"] = true, ["Held In Off-hand"] = true } },
+        { key = "ranged", label = "Ranged / Relic", slots = { Ranged = true, Relic = true, Thrown = true } },
+    } },
+    { key = "armor", kind = "armor", title = "Armor", all = false, hint = "Lists armor that fits any picked type. Items without an armor type are included; weapons are left out.", picks = {
+        { key = "cloth", label = "Cloth", armor = "Cloth" },
+        { key = "leather", label = "Leather", armor = "Leather" },
+        { key = "mail", label = "Mail", armor = "Mail" },
+        { key = "plate", label = "Plate", armor = "Plate" },
+    } },
+    { key = "stats", kind = "stat", title = "Stats", all = true, hint = "Lists loot that has every picked stat.", picks = {
+        { key = "strength", label = "Strength", stats = { [4] = true } },
+        { key = "agility", label = "Agility", stats = { [3] = true } },
+        { key = "stamina", label = "Stamina", stats = { [7] = true } },
+        { key = "intellect", label = "Intellect", stats = { [5] = true } },
+        { key = "spirit", label = "Spirit", stats = { [6] = true } },
+        { key = "attack", label = "Attack Power", stats = { [38] = true, [39] = true } },
+        { key = "spell", label = "Spell Power", stats = { [45] = true, [42] = true, [85] = true, [86] = true, [87] = true, [88] = true, [89] = true } },
+        { key = "healing", label = "Healing", stats = { [41] = true, [45] = true } },
+        { key = "crit", label = "Crit", stats = { [32] = true } },
+        { key = "hit", label = "Hit", stats = { [31] = true } },
+        { key = "mana", label = "Mana per 5", stats = { [43] = true } },
+        { key = "defense", label = "Defense", stats = { [12] = true } },
+    } },
+    { key = "resist", kind = "stat", title = "Resistances", all = true, hint = "Lists loot that has every picked resistance.", picks = {
+        { key = "fire", label = "Fire", stats = { [51] = true } },
+        { key = "frost", label = "Frost", stats = { [52] = true } },
+        { key = "nature", label = "Nature", stats = { [55] = true } },
+        { key = "shadow", label = "Shadow", stats = { [54] = true } },
+        { key = "arcane", label = "Arcane", stats = { [56] = true } },
+    } },
+}
+
+local function LootFinderState()
+    local s = info.lootFinder
+    if type(s) ~= "table" then s = { picked = {} }; info.lootFinder = s end
+    if type(s.picked) ~= "table" then s.picked = {} end
+    return s
+end
+
+local function LootFinderSlot(row)
+    local text = type(row[3]) == "string" and row[3] or ""
+    local first, second = text:match("^%s*([^,]+)%s*,%s*(.-)$")
+    if not first then first, second = text, "" end
+    first = tostring(first or ""):match("^%s*(.-)%s*$")
+    second = tostring(second or ""):match("^%s*(.-)%s*$")
+    if FINDER_SLOTS[first] then return first, second end
+    local stats = WA.ItemStats and WA.ItemStats[tonumber(row[1]) or -1]
+    if stats then
+        local mapped = FINDER_INV_SLOT[tonumber(stats[1]) or -1]
+        if mapped then return mapped, "" end
+    end
+    return nil, ""
+end
+
+local function LootFinderGroupFits(chosen, group, slot, armor, stats)
+    if type(chosen) ~= "table" then return true end
+    local any = false
+    for _, pick in ipairs(group.picks) do
+        if chosen[pick.key] then
+            any = true
+            local fit = false
+            if group.kind == "slot" then
+                fit = slot ~= nil and pick.slots[slot] == true
+            elseif group.kind == "armor" then
+                fit = slot ~= nil and not FINDER_WEAPON_SLOTS[slot] and (armor == "" or armor == pick.armor)
+            elseif stats then
+                fit = true
+                for statID in pairs(pick.stats) do
+                    local has = false
+                    for i = 2, #stats do
+                        if stats[i] == statID then has = true; break end
+                    end
+                    if not has then fit = false; break end
+                end
+            end
+            if group.all then
+                if not fit then return false end
+            elseif fit then
+                return true
+            end
+        end
+    end
+    if not any then return true end
+    return group.all == true
+end
+
+local function LootFinderFitsAll(picked, slot, armor, stats)
+    for _, group in ipairs(LOOT_FINDER_GROUPS) do
+        if not LootFinderGroupFits(picked[group.key], group, slot, armor, stats) then return false end
+    end
+    return true
+end
+
+local function RenderLootFinder(page, width)
+    width = width or 800
+    local y = 2
+    local J = WA.JournalData or {}
+    local s = LootFinderState()
+    local activePicks = 0
+    for _, group in ipairs(LOOT_FINDER_GROUPS) do
+        local chosen = s.picked[group.key]
+        if type(chosen) == "table" then
+            for _, on in pairs(chosen) do if on then activePicks = activePicks + 1 end end
+        end
+    end
+    y = Heading(page, y, "Loot Finder", "Find loot by slot, armor type or stats",
+        "Pick any filters, then see every boss, trash and chest drop that fits across all dungeons and raids. Slot and armor picks match any selected choice; stat and resistance picks match items that have every selected stat. Missing BiS picks come first. Click a result to open its source boss in the Boss Journal.", width)
+    if activePicks > 0 then
+        local clear = W.Button(page, "Clear picks", { height = 28, width = 108, fontSize = 11.5, onClick = function()
+            local st = LootFinderState()
+            st.picked = {}
+            if WA.Options and WA.Options.RefreshPage then WA.Options:RefreshPage() end
+        end })
+        clear:SetPoint("TOPRIGHT", -2, -2)
+    end
+    local innerW = width - 36
+    for _, group in ipairs(LOOT_FINDER_GROUPS) do
+        local chosen = s.picked[group.key]
+        if type(chosen) ~= "table" then chosen = {} end
+        local chipH, gapX, gapY = 26, 6, 6
+        local widths, rows, x = {}, 1, 0
+        for i, pick in ipairs(group.picks) do
+            local w = math.max(48, math.min(180, math.floor(#(pick.label or pick.key) * 6.6 + 22)))
+            widths[i] = w
+            if x > 0 and x + w > innerW then rows = rows + 1; x = 0 end
+            x = x + w + gapX
+        end
+        local cardH = 34 + rows * (chipH + gapY) + 8
+        local card = Card(page, y, cardH, M.card, width)
+        local title = W.FS(card, "bodySemi", 11.5, C.text, group.title)
+        title:SetPoint("TOPLEFT", 18, -12)
+        local hint = W.FS(card, "body", 10.5, C.faint, group.hint or "")
+        hint:SetPoint("TOPRIGHT", -18, -12)
+        hint:SetJustifyH("RIGHT")
+        local cx, row = 18, 0
+        for i, pick in ipairs(group.picks) do
+            local w = widths[i]
+            if cx > 18 and cx + w > 18 + innerW then cx = 18; row = row + 1 end
+            local groupKey, pickKey = group.key, pick.key
+            local on = chosen[pickKey] == true
+            local btn = W.Button(card, pick.label or pick.key, {
+                height = chipH, width = w, fontSize = 11, primary = on,
+                onClick = function()
+                    local st = LootFinderState()
+                    local byGroup = st.picked[groupKey]
+                    if type(byGroup) ~= "table" then byGroup = {}; st.picked[groupKey] = byGroup end
+                    byGroup[pickKey] = not byGroup[pickKey] or nil
+                    if WA.Options and WA.Options.RefreshPage then WA.Options:RefreshPage() end
+                end,
+            })
+            btn:SetPoint("TOPLEFT", cx, -(34 + row * (chipH + gapY)))
+            cx = cx + w + gapX
+        end
+        y = y + cardH + 10
+    end
+    if activePicks == 0 then
+        return Info(page, y, "Pick a slot, an armor type or a stat to find loot from every dungeon and raid.", width)
+    end
+    local bisAPI = WA.BiS
+    if bisAPI then bisAPI:RequestAll() end
+    local statsData = WA.ItemStats or {}
+    local entries = {}
+    for _, pack in ipairs(WA.RaidData and WA.RaidData.packs or {}) do
+        local j = J[pack.key]
+        if j then
+            for bi, boss in ipairs(j.bosses or {}) do
+                local bossName = boss.name or "Boss"
+                for _, row in ipairs(boss.loot or {}) do
+                    local slot, armor = LootFinderSlot(row)
+                    if slot then
+                        local stats = statsData[tonumber(row[1]) or -1]
+                        if LootFinderFitsAll(s.picked, slot, armor, stats) then
+                            local bisPick = bisAPI and bisAPI:PickInfo(row[1]) or nil
+                            entries[#entries + 1] = {
+                                kind = "item", name = row[2] or ("Item " .. tostring(row[1])),
+                                source = tostring(pack.name or "") .. " \194\183 " .. tostring(bossName),
+                                quality = tonumber(row[4]) or 1, row = row, packKey = pack.key,
+                                bossIndex = bi, bossName = bossName,
+                                chanceText = row[6] and tostring(JournalChance(row[6], row[8]) or "") or "",
+                                bisSlot = bisPick and bisPick.slot or nil,
+                                bisOwned = bisPick and bisAPI and bisAPI:IsOwned(row[1]) or nil,
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+    table.sort(entries, function(a, b)
+        local ap, bp = a.bisSlot ~= nil, b.bisSlot ~= nil
+        if ap ~= bp then return ap end
+        if ap then
+            local ao, bo = a.bisOwned == true, b.bisOwned == true
+            if ao ~= bo then return not ao end
+        end
+        if a.quality ~= b.quality then return a.quality > b.quality end
+        local ac, bc = tonumber(a.row[6]) or -1, tonumber(b.row[6]) or -1
+        if ac ~= bc then return ac > bc end
+        local an, bn = tostring(a.name or ""), tostring(b.name or "")
+        if an ~= bn then return an < bn end
+        return tostring(a.source or "") < tostring(b.source or "")
+    end)
+    local total = #entries
+    if total == 0 then
+        return Info(page, y, "No loot matches all picked filters. Clear a pick or choose fewer stats.", width)
+    end
+    local showN = math.min(total, 160)
+    local rows = math.ceil(showN / 2)
+    local cardH = 38 + rows * 24 + 8
+    local card = Card(page, y, cardH, M.card, width)
+    local hd = W.FS(card, "bodySemi", 9.5, C.accent, "RESULTS (" .. tostring(total) .. ")  \194\183  LOOT FINDER")
+    hd:SetPoint("TOPLEFT", 18, -12)
+    local subText = total > showN and ("Showing the first " .. tostring(showN)) or "BiS picks first, then quality and drop chance"
+    local sub = W.FS(card, "body", 10.5, C.dim, subText)
+    sub:SetPoint("TOPRIGHT", -18, -12)
+    sub:SetJustifyH("RIGHT")
+    local gap = 14
+    local colW = math.floor((innerW - gap) / 2)
+    for i = 1, showN do
+        local e = entries[i]
+        local col, r
+        if i <= rows then col, r = 0, i - 1 else col, r = 1, i - rows - 1 end
+        local row = LootBrowserDrawItemRow(card, colW, e, function()
+            JournalOpen(e.packKey, "bosses", { boss = e.bossIndex })
+        end)
+        row:SetPoint("TOPLEFT", 18 + col * (colW + gap), -(38 + r * 24))
+    end
+    y = y + cardH + 10
+    if total > showN then
+        y = Info(page, y, "Showing the first " .. tostring(showN) .. " of " .. tostring(total) .. " results. Pick more filters or fewer stats to narrow the list.", width)
+    else
+        y = Info(page, y, "Click an item to open its source boss in the Boss Journal.", width)
+    end
+    return y
+end
+
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
     { key = "boss-journal", label = "Boss Journal", title = "Boss Journal", subtitle = "Journal tips and abilities for every boss.", icon = WA.Icons.sliders, render = RenderJournal },
-    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
+    { key = "boss-loot", label = "Loot Browser", title = "Loot Browser", subtitle = "Search every drop, filter My BiS picks and open its boss in the Boss Journal.", icon = WA.Icons.info, render = RenderLootBrowser },
+    { key = "boss-finder", label = "Loot Finder", title = "Loot Finder", subtitle = "Find loot by slot, armor type or stats across every dungeon and raid.", icon = WA.Icons.info, render = RenderLootFinder },
+    { key = "boss-bis", label = "BiS Wishlist", title = "BiS Wishlist", subtitle = "Ranked BiS picks, owned and missing gear, and Loot Browser and Loot Finder upgrades.", icon = WA.Icons.check, render = function(page, width) if WA.BiS then return WA.BiS:RenderPage(page, width) end return 2 end },
 }
 
 WA.Host:RegisterModule(info)

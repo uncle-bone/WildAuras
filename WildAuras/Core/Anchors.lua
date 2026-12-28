@@ -20,6 +20,7 @@ local GROUP_PAGES = {
     raidCast = "raid-extras", raidPower = "raid-extras", raidShield = "raid-extras", raidBerserk = "raid-extras",
     raidWarn = "raid-extras", raidCircle = "raid-extras", raidIcons = "raid-extras", raidLargeIcons = "raid-extras",
     raidCoTank = "raid-extras", raidCooldowns = "raid-extras", raidKick = "raid-extras", raidRequests = "raid-extras",
+    gearSets = "gear-sets", gearTrinkets = "gear-sets",
 }
 
 function A:Snap(value)
@@ -38,6 +39,8 @@ function A:DisableGroup(key)
     elseif (key == "bossFrames" or key == "bossTip") and WA.BossInfo and WA.BossInfo.SetOption then
         WA.BossInfo:SetOption(key == "bossFrames" and "frames" or "tip", false)
         handled = true
+    elseif (key == "gearSets" or key == "gearTrinkets") and WA.Gear and WA.Gear.DisableGroup then
+        if WA.Gear:DisableGroup(key) then handled = true end
     elseif key == "pullTimer" and WA.PullTimer then
         if WA.PullTimer.Cancel then WA.PullTimer:Cancel() end
         handled = true
