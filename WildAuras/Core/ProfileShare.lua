@@ -479,6 +479,7 @@ local function LayoutDefaults()
     local def = WA.DefaultProfile()
     return {
         anchors = def.anchors,
+        anchorsLocked = def.anchorsLocked,
         groups = def.groups,
         vertical = def.vertical,
         verticalBars = def.verticalBars,
@@ -519,6 +520,7 @@ function ProfileShare:ExtractLayout(profile)
     if type(profile) ~= "table" then return nil, "Could not export this layout." end
     local raw = {
         anchors = profile.anchors,
+        anchorsLocked = profile.anchorsLocked,
         groups = profile.groups,
         vertical = profile.vertical,
         verticalBars = profile.verticalBars,
@@ -543,6 +545,7 @@ function ProfileShare:ApplyLayoutTo(profile, layout)
     local clean = self:SanitizeLayout(layout)
     if not clean then return profile end
     profile.anchors = WA.CopyDefaults(clean.anchors)
+    profile.anchorsLocked = WA.CopyDefaults(clean.anchorsLocked)
     profile.groups = WA.CopyDefaults(clean.groups)
     profile.vertical = clean.vertical == true
     profile.verticalBars = WA.CopyDefaults(clean.verticalBars)
@@ -559,6 +562,7 @@ function ProfileShare:ApplyLayoutTo(profile, layout)
     profile.resource = WA.CopyDefaults(clean.resource)
     profile.hud = type(profile.hud) == "table" and profile.hud or {}
     profile.hud.scale = clean.hud and clean.hud.scale or 1
+    if WA.Anchors and WA.Anchors.RefreshLocks then WA.Anchors:RefreshLocks() end
     return profile
 end
 

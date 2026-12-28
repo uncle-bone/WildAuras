@@ -66,11 +66,24 @@ function U.SpellName(id)
     if not id then return nil end
     if C_Spell and C_Spell.GetSpellName then
         local ok, name = pcall(C_Spell.GetSpellName, id)
-        if ok then return U.Str(name) end
+        if ok then
+            local v = U.Str(name)
+            if v then return v end
+        end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, id)
+        if ok and type(info) == "table" then
+            local v = U.Str(info.name)
+            if v then return v end
+        end
     end
     if GetSpellInfo then
         local ok, name = pcall(GetSpellInfo, id)
-        if ok then return U.Str(name) end
+        if ok then
+            local v = U.Str(name)
+            if v then return v end
+        end
     end
     return nil
 end
@@ -84,12 +97,21 @@ local function TextureValue(tex)
 end
 U.TextureValue = TextureValue
 
+-- Accepts a spell ID or a spell name. Tries the icon list, the full spell info
+-- and the older global so a missing icon on one path does not show a "?".
 function U.SpellTexture(id)
     if not id then return nil end
     if C_Spell and C_Spell.GetSpellTexture then
-        local ok, tex = pcall(C_Spell.GetSpellTexture, id)
+        local ok, a, b, c = pcall(C_Spell.GetSpellTexture, id)
         if ok then
-            local v = TextureValue(tex)
+            local v = TextureValue(a) or TextureValue(b) or TextureValue(c)
+            if v then return v end
+        end
+    end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, id)
+        if ok and type(info) == "table" then
+            local v = TextureValue(info.iconID) or TextureValue(info.originalIconID)
             if v then return v end
         end
     end
@@ -106,7 +128,20 @@ end
 function U.SpellInfo(id)
     local name = U.SpellName(id)
     local icon = U.SpellTexture(id)
+    if not icon and name then icon = U.SpellTexture(name) end
     return name, icon
+end
+
+function U.SpellIdByName(name)
+    if not name then return nil end
+    if C_Spell and C_Spell.GetSpellInfo then
+        local ok, info = pcall(C_Spell.GetSpellInfo, name)
+        if ok and type(info) == "table" then
+            local id = U.Number(info.spellID)
+            if id and id > 0 then return id end
+        end
+    end
+    return nil
 end
 
 local spellBook = {
@@ -145,7 +180,7 @@ end
 -- Read one spellbook slot. Forever exposes the item name through GetSpellBookItemName
 -- while the spell ID may come from several APIs.
 local function ItemInfo(slot, bank)
-    local name, rank, id, passive, offSpec
+    local name, rank, id, passive, offSpec, icon
     if C_SpellBook and C_SpellBook.GetSpellBookItemName then
         local ok, n, sub = pcall(C_SpellBook.GetSpellBookItemName, slot, bank)
         if ok then name = U.Str(n); rank = ParseRank(sub) end
@@ -154,6 +189,7 @@ local function ItemInfo(slot, bank)
         local ok, a, b = pcall(C_SpellBook.GetSpellBookItemInfo, slot, bank)
         if ok and type(a) == "table" then
             id = U.Number(a.spellID)
+            icon = TextureValue(a.iconID)
             if a.isPassive == true then passive = true end
             if a.isOffSpec == true then offSpec = true end
             if not name then name = U.Str(a.name) end
@@ -171,23 +207,24 @@ local function ItemInfo(slot, bank)
         if ok then id = U.Number(b) or U.Number(a) end
     end
     if not name and id then name = U.SpellName(id) end
-    return name, rank, id, passive, offSpec
+    return name, rank, id, passive, offSpec, icon
 end
 
-local function AddKnown(name, rank, id, skip, lineName)
+local function AddKnown(name, rank, id, skip, lineName, icon)
     if skip then return end
     name = U.Str(name)
     if not name then return end
     spellBook.names[name] = true
     local entry = spellBook.entryByName[name]
     if not entry then
-        entry = { name = name, id = id, line = lineName }
+        entry = { name = name, id = id, line = lineName, icon = icon }
         spellBook.entryByName[name] = entry
         spellBook.list[#spellBook.list + 1] = entry
         spellBook.byName[name] = id
         spellBook.rankOf[name] = rank
     elseif id then
         if lineName and not entry.line then entry.line = lineName end
+        if icon and not entry.icon then entry.icon = icon end
         local oldRank = spellBook.rankOf[name]
         local replace = false
         if not entry.id then
@@ -201,6 +238,7 @@ local function AddKnown(name, rank, id, skip, lineName)
         end
         if replace then
             entry.id = id
+            if icon then entry.icon = icon end
             spellBook.byName[name] = id
             if rank then spellBook.rankOf[name] = rank end
         end
@@ -226,10 +264,10 @@ local function ScanSpellBook()
     spellBook.ranksByName = {}
     spellBook.entryByName = {}
     local found = false
-    local add = function(name, rank, id, skip, lineName)
+    local add = function(name, rank, id, skip, lineName, icon)
         if skip then return end
         if name or id then found = true end
-        AddKnown(name, rank, id, false, lineName)
+        AddKnown(name, rank, id, false, lineName, icon)
     end
     local bank = PlayerBank()
     if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines
@@ -254,9 +292,9 @@ local function ScanSpellBook()
                 end
                 for slot = offset + 1, offset + count do
                     if slot > 0 and slot <= 1400 then
-                        local name, rank, id, passive, offSpec = ItemInfo(slot, bank)
+                        local name, rank, id, passive, offSpec, icon = ItemInfo(slot, bank)
                         if name or id then
-                            add(name, rank, id, offSpec or passive, lineName)
+                            add(name, rank, id, offSpec or passive, lineName, icon)
                             scanned = scanned + 1
                         end
                     end
@@ -272,11 +310,11 @@ local function ScanSpellBook()
                 for i = 1, 1400 do
                     local ok, nm, sub = pcall(legacyNames, i, "spell")
                     if not ok or not U.Str(nm) then break end
-                    local id
+                    local id, icon
                     if GetSpellBookItemInfo then
                         local ok2, a, b = pcall(GetSpellBookItemInfo, i, "spell")
                         if ok2 then
-                            if type(a) == "table" then id = U.Number(a.spellID)
+                            if type(a) == "table" then id = U.Number(a.spellID); icon = TextureValue(a.iconID)
                             else id = U.Number(b) or (type(a) == "number" and U.Number(a) or nil) end
                         end
                     end
@@ -284,7 +322,7 @@ local function ScanSpellBook()
                         local okT, ta, tb = pcall(C_SpellBook.GetSpellBookItemType, i, bank)
                         if okT then id = U.Number(tb) or U.Number(ta) end
                     end
-                    add(nm, ParseRank(sub), id, false)
+                    add(nm, ParseRank(sub), id, false, nil, icon)
                 end
             end)
         end

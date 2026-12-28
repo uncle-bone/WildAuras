@@ -1159,7 +1159,7 @@ local function GenericMainDefs()
     local out = {}
     for _, e in ipairs(U.SpellbookList()) do
         if AutoSpellAllowed(e) then
-            out[#out + 1] = { name = e.name, spells = { e.id }, lookup = { e.name }, width = 34, height = 32, autoKnown = true }
+            out[#out + 1] = { name = e.name, spells = { e.id }, lookup = { e.name }, icon = e.icon, width = 34, height = 32, autoKnown = true }
         end
     end
     return out
@@ -1379,7 +1379,7 @@ AutoKnownDefsFor = function(variant)
                 local idKey = "id:" .. tostring(entry.id)
                 if not represented[nameNorm] and not represented[idKey] then
                     defs[#defs + 1] = {
-                        name = entry.name, spells = { entry.id }, lookup = { entry.name },
+                        name = entry.name, spells = { entry.id }, lookup = { entry.name }, icon = entry.icon,
                         width = 34, height = 32, autoKnown = true,
                     }
                 end
@@ -1486,6 +1486,7 @@ local function MakeSlot(groupFrame, def, groupKey, editKey)
     slot.isAdded = def.added == true
     slot.specs = def.specs
     slot.variants = SlotVariants(def)
+    slot.fallbackIcon = def.icon or def.fallbackIcon
     slot.autoKnown = def.autoKnown == true
     local edits = PeekEdits(slot.editKey)
     slot.choiceKey = edits and edits.choice and edits.choice[def.name] or nil
@@ -2317,11 +2318,19 @@ function module:SetMaxPreview(on)
     WA.profile.hud = WA.profile.hud or {}
     WA.profile.hud.previewMax = on
     WA:Print(on and "Level 60 preview on. Every class pack slot shows for layout." or "Level 60 preview off. Only known spells show.")
-    if R then
-        R:RequestRefresh()
-        if R.RefreshNow then R:RefreshNow() end
-    end
-    if self.enabled then self:UpdateAll() end
+    -- Hold reflow for the preview refresh so the sample sizes never move anchors.
+    local anchors = WA.Anchors
+    local guard = anchors and anchors.BeginSuppressReflow and anchors.EndSuppressReflow
+    if guard then anchors:BeginSuppressReflow() end
+    local ok, err = pcall(function()
+        if R then
+            R:RequestRefresh()
+            if R.RefreshNow then R:RefreshNow() end
+        end
+        if self.enabled then self:UpdateAll() end
+    end)
+    if guard then anchors:EndSuppressReflow() end
+    if not ok then error(err, 0) end
     if WA.Click and WA.Click.Refresh then WA.Click:Refresh() end
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
@@ -3232,10 +3241,35 @@ local function UpdateSpellSlot(slot, test)
         return
     end
     slot.currentSpell = chosen
-    local name, icon = U.SpellInfo(chosen)
+    local dataName, icon = U.SpellInfo(chosen)
+    if not icon then icon = slot.fallbackIcon end
+    local name = dataName
     if not name and slot.lookup then
         name = slot.lookup[1]
         if name then name = name:gsub("%s*%[[^%]]*%]%s*$", "") end
+    end
+    if not dataName and name and U.SpellIdByName then
+        -- The stored spell ID has no client data. Find the real ID by its name so
+        -- the slot shows the right icon and click-to-cast can cast it.
+        local realId = U.SpellIdByName(name)
+        if realId and realId ~= chosen then
+            local realName, realIcon = U.SpellInfo(realId)
+            if realName or realIcon then
+                chosen = realId
+                slot.currentSpell = chosen
+                dataName, icon = realName, realIcon or icon
+                if not icon then icon = slot.fallbackIcon end
+            end
+        end
+    end
+    if not icon and name then icon = U.SpellTexture(name) end
+    if not dataName and not icon then
+        -- The client has no name and no icon for this spell ID. Hide the ghost
+        -- slot instead of showing a red question mark on the bar.
+        HideSpellSlot(slot)
+        slot.tooltipSpell = nil
+        slot.currentSpell = nil
+        return
     end
     slot.tooltipSpell = chosen
     slot.tooltipTitle = nil
@@ -4316,22 +4350,37 @@ function module:SetResourcePart(part, on)
     if R then R:RequestRefresh(); if R.RefreshNow then R:RefreshNow() end end
 end
 
+-- The client can return health and power as secret values. Keep them intact
+-- and pass them straight to the bar and text widgets, which accept secrets.
+local function NumOrSecret(v)
+    if U.IsSecret(v) then return v end
+    if type(v) == "number" and v == v then return v end
+    return nil
+end
+
+local function AnySecret(...)
+    for i = 1, select("#", ...) do
+        if U.IsSecret((select(i, ...))) then return true end
+    end
+    return false
+end
+
 local function ReadHP()
     local ok, v = pcall(UnitHealth, "player")
-    local n = ok and U.Number(v) or nil
-    if n then
+    local n = ok and NumOrSecret(v) or nil
+    if n ~= nil then
         local okM, m = pcall(UnitHealthMax, "player")
-        local mx = okM and U.Number(m) or nil
-        if mx then return n, mx, nil end
+        local mx = okM and NumOrSecret(m) or nil
+        if mx ~= nil then return n, mx, nil end
     end
     if UnitHealthPercent then
         local curve = CurveConstants and CurveConstants.ScaleTo100
         local attempts = curve and { { "player", true, curve }, { "player", false, curve } } or { { "player", true }, { "player", false } }
         for _, args in ipairs(attempts) do
             local ok2, p = pcall(UnitHealthPercent, args[1], args[2], args[3])
-            local pn = ok2 and U.Number(p) or nil
-            if pn then
-                if pn <= 1 then pn = pn * 100 end
+            local pn = ok2 and NumOrSecret(p) or nil
+            if pn ~= nil then
+                if not U.IsSecret(pn) and pn <= 1 then pn = pn * 100 end
                 return nil, nil, pn
             end
         end
@@ -4341,27 +4390,27 @@ end
 
 local function ReadPower(ptype)
     local ok, v = pcall(UnitPower, "player", ptype)
-    local n = ok and U.Number(v) or nil
-    if n then
+    local n = ok and NumOrSecret(v) or nil
+    if n ~= nil then
         local okM, m = pcall(UnitPowerMax, "player", ptype)
-        local mx = okM and U.Number(m) or nil
-        if mx then return n, mx, nil end
+        local mx = okM and NumOrSecret(m) or nil
+        if mx ~= nil then return n, mx, nil end
     end
     local ok2, v2 = pcall(UnitPower, "player", ptype, true)
-    local n2 = ok2 and U.Number(v2) or nil
-    if n2 then
+    local n2 = ok2 and NumOrSecret(v2) or nil
+    if n2 ~= nil then
         local okM2, m2 = pcall(UnitPowerMax, "player", ptype, true)
-        local mx2 = okM2 and U.Number(m2) or nil
-        if mx2 then return n2, mx2, nil end
+        local mx2 = okM2 and NumOrSecret(m2) or nil
+        if mx2 ~= nil then return n2, mx2, nil end
     end
     if UnitPowerPercent then
         local curve = CurveConstants and CurveConstants.ScaleTo100
         local attempts = curve and { { "player", ptype, false, curve }, { "player", ptype, true, curve } } or { { "player", ptype, false }, { "player", ptype, true } }
         for _, args in ipairs(attempts) do
             local ok3, p = pcall(UnitPowerPercent, args[1], args[2], args[3], args[4])
-            local pn = ok3 and U.Number(p) or nil
-            if pn then
-                if pn <= 1 then pn = pn * 100 end
+            local pn = ok3 and NumOrSecret(p) or nil
+            if pn ~= nil then
+                if not U.IsSecret(pn) and pn <= 1 then pn = pn * 100 end
                 return nil, nil, pn
             end
         end
@@ -4370,10 +4419,21 @@ local function ReadPower(ptype)
 end
 
 local function ApplyPercentBar(bar, txt, pct)
-    pct = math.max(0, math.min(100, pct or 0))
+    if pct == nil then return end
+    if U.IsSecret(pct) then
+        pcall(bar.SetMinMaxValues, bar, 0, 100)
+        pcall(bar.SetValue, bar, pct)
+        local okTxt = pcall(function()
+            local s = tostring(pct) .. "%"
+            txt:SetText(s)
+        end)
+        if not okTxt then pcall(txt.SetText, txt, "") end
+        return
+    end
+    pct = math.max(0, math.min(100, pct))
     pcall(bar.SetMinMaxValues, bar, 0, 100)
     pcall(bar.SetValue, bar, pct)
-    txt:SetText(string.format("%.0f%%", pct))
+    pcall(txt.SetText, txt, string.format("%.0f%%", pct))
 end
 
 local function RawValue(fn, ...)
@@ -4407,8 +4467,8 @@ local function healthPct()
     if not curve or not UnitHealthPercent then return nil end
     for _, pred in ipairs({ false, true }) do
         local ok, v = pcall(UnitHealthPercent, "player", pred, curve)
-        local n = ok and U.Number(v) or nil
-        if n then return n end
+        local n = ok and NumOrSecret(v) or nil
+        if n ~= nil then return n end
     end
     return nil
 end
@@ -4417,22 +4477,33 @@ local function powerPct(ptype)
     local curve = CurveConstants and CurveConstants.ScaleTo100
     if not curve or not UnitPowerPercent then return nil end
     local ok, v = pcall(UnitPowerPercent, "player", ptype, false, curve)
-    return ok and U.Number(v) or nil
+    return ok and NumOrSecret(v) or nil
 end
 
 local function ApplyStatusBar(bar, txt, cur, max, pct)
     if cur == nil or max == nil then
         pcall(bar.SetValue, bar, 0)
-        txt:SetText("")
+        pcall(txt.SetText, txt, "")
         return
     end
     pcall(bar.SetMinMaxValues, bar, 0, max)
     pcall(bar.SetValue, bar, cur)
+    if AnySecret(cur, max, pct) then
+        -- Secret values cannot use string.format. Concatenate the secret text
+        -- form instead; the client shows the real numbers to the player.
+        local ok = pcall(function()
+            local s = tostring(cur) .. " / " .. tostring(max)
+            if pct ~= nil and not AnySecret(pct) then s = s .. string.format("  (%.0f%%)", pct) end
+            txt:SetText(s)
+        end)
+        if not ok then pcall(txt.SetText, txt, "") end
+        return
+    end
     local ok = false
     if pct ~= nil then ok = pcall(txt.SetFormattedText, txt, "%d / %d  (%.0f%%)", cur, max, pct) end
     if not ok then ok = pcall(txt.SetFormattedText, txt, "%d / %d", cur, max) end
     if not ok then ok = pcall(txt.SetText, txt, cur) end
-    if not ok then txt:SetText("") end
+    if not ok then pcall(txt.SetText, txt, "") end
 end
 
 local function SpellManaCost(spellID, fallbackName)

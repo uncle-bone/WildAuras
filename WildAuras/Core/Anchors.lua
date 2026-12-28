@@ -8,6 +8,7 @@ WA.Anchors = A
 
 local SNAP_STEP = 32
 local ACCENT = { 0.310, 0.706, 1.000 }
+local LOCK_COLOR = { 0.96, 0.78, 0.42 }
 local GROUP_PAGES = {
     main = "class-layout", cooldown = "class-layout", healing = "class-layout", aspects = "class-layout", totems = "class-layout",
     consumables = "class-layout", ranged = "class-layout", melee = "class-layout", resource = "class-layout",
@@ -29,6 +30,34 @@ end
 
 function A:SettingsPageFor(key)
     return GROUP_PAGES[key] or "overview"
+end
+
+-- Per-module lock: a locked module keeps its position. Drag, auto-reflow and
+-- Reset Positions skip it until it is unlocked again with Right Click.
+function A:IsLocked(key)
+    local locked = WA.profile and WA.profile.anchorsLocked
+    return type(locked) == "table" and locked[key] == true
+end
+
+function A:BeginSuppressReflow()
+    self._suppressReflow = (self._suppressReflow or 0) + 1
+end
+
+function A:EndSuppressReflow()
+    local n = (self._suppressReflow or 0) - 1
+    if n < 0 then n = 0 end
+    self._suppressReflow = n
+end
+
+-- Reflow is off in edit mode, test mode, level 60 preview and while a mode
+-- change refreshes the bars, so sample layouts never push saved anchors.
+function A:IsReflowSuppressed()
+    if (self._suppressReflow or 0) > 0 then return true end
+    if WA.IsEditMode and WA:IsEditMode() then return true end
+    local hud = WA.profile and WA.profile.hud
+    if type(hud) == "table" and hud.test == true then return true end
+    if WA.module and WA.module.MaxPreview and WA.module:MaxPreview() then return true end
+    return false
 end
 
 function A:DisableGroup(key)
@@ -141,8 +170,26 @@ function A:RegisterGroup(key, frame, label)
             if GameTooltip then GameTooltip:Hide() end
             self:DisableGroup(key)
             return
+        elseif button == "RightButton" then
+            edit._drag = nil
+            edit:SetScript("OnUpdate", nil)
+            if GameTooltip then GameTooltip:Hide() end
+            local locked = not self:IsLocked(key)
+            self:SetLocked(key, locked)
+            if locked then
+                WA:Print(grp.label .. " locked in place. Right-click it in edit mode to unlock.")
+            else
+                WA:Print(grp.label .. " unlocked. You can move it again.")
+            end
+            return
         end
         if button ~= "LeftButton" then return end
+        if self:IsLocked(key) then
+            edit._drag = nil
+            edit:SetScript("OnUpdate", nil)
+            WA:Print(grp.label .. " is locked in place. Right-click it in edit mode to unlock it first.")
+            return
+        end
         local px, py = GetCursorPosition()
         local anchor = WA.profile.anchors[key]
         edit._drag = { px = px, py = py, x = anchor.x, y = anchor.y, moved = false }
@@ -180,7 +227,13 @@ function A:RegisterGroup(key, frame, label)
         if GameTooltip then
             GameTooltip:SetOwner(edit, "ANCHOR_TOP")
             GameTooltip:AddLine(grp.label, 0.95, 0.97, 1, true)
-            GameTooltip:AddLine("Hold Left Click to move this module. It snaps to the 32 px grid. Positions are saved per character.", 0.62, 0.70, 0.80, true)
+            if self:IsLocked(key) then
+                GameTooltip:AddLine("Locked in place. This module cannot move, and other bars cannot push it.", 0.62, 0.70, 0.80, true)
+                GameTooltip:AddLine("Right Click: unlock this module.", 0.96, 0.78, 0.42, true)
+            else
+                GameTooltip:AddLine("Hold Left Click to move this module. It snaps to the 32 px grid. Positions are saved per character.", 0.62, 0.70, 0.80, true)
+                GameTooltip:AddLine("Right Click: lock this module in place.", 0.96, 0.78, 0.42, true)
+            end
             GameTooltip:AddLine("Shift + Left Click: open settings for this module.", 0.62, 0.70, 0.80, true)
             GameTooltip:AddLine("Shift + Right Click: disable this module.", 0.62, 0.70, 0.80, true)
             GameTooltip:Show()
@@ -189,8 +242,49 @@ function A:RegisterGroup(key, frame, label)
     edit:SetScript("OnLeave", function()
         if GameTooltip then GameTooltip:Hide() end
     end)
+    self:UpdateEditStyle(key)
     self:ApplyGroup(key)
     return grp
+end
+
+function A:UpdateEditStyle(key)
+    local grp = self.groups[key]
+    if not grp then return end
+    local edit = grp.edit
+    local locked = self:IsLocked(key)
+    grp.locked = locked
+    local r, g, b = ACCENT[1], ACCENT[2], ACCENT[3]
+    if locked then r, g, b = LOCK_COLOR[1], LOCK_COLOR[2], LOCK_COLOR[3] end
+    for _, line in ipairs(edit.border or {}) do line:SetVertexColor(r, g, b, 0.95) end
+    if edit.dot then edit.dot:SetVertexColor(r, g, b, 1) end
+    if edit.bar then
+        if locked then edit.bar:SetVertexColor(0.16, 0.11, 0.04, 0.96)
+        else edit.bar:SetVertexColor(0.04, 0.07, 0.11, 0.95) end
+    end
+    if edit.label then
+        local text = locked and (grp.label .. "  (LOCKED)") or grp.label
+        if edit.label:GetText() ~= text then edit.label:SetText(text) end
+    end
+end
+
+function A:SetLocked(key, locked)
+    local grp = self.groups[key]
+    if not grp or not WA.profile then return end
+    locked = locked == true
+    if type(WA.profile.anchorsLocked) ~= "table" then WA.profile.anchorsLocked = {} end
+    if locked then WA.profile.anchorsLocked[key] = true else WA.profile.anchorsLocked[key] = nil end
+    grp.edit._drag = nil
+    grp.edit:SetScript("OnUpdate", nil)
+    self:UpdateEditStyle(key)
+    self:ApplyGroup(key)
+    if WA.Click and WA.Click.RequestRebuild then WA.Click:RequestRebuild() end
+end
+
+function A:RefreshLocks()
+    for key in pairs(self.groups) do
+        self:UpdateEditStyle(key)
+        self:ApplyGroup(key)
+    end
 end
 
 function A:GetAnchor(key)
@@ -275,6 +369,7 @@ local REFLOW_TOUCH = 8
 -- The move continues through the touching chain on that side, and stops there.
 -- Groups on the other side of the screen or without horizontal overlap do not move.
 function A:ReflowAround(key, oldW, oldH, newW, newH)
+    if self:IsReflowSuppressed() then return end
     local anchors = WA.profile and WA.profile.anchors
     local ka = anchors and anchors[key]
     if not ka or type(ka.x) ~= "number" or type(ka.y) ~= "number" then return end
@@ -298,7 +393,7 @@ function A:ReflowAround(key, oldW, oldH, newW, newH)
         qi = qi + 1
         for otherKey, grp in pairs(self.groups) do
             local visible = (not grp.frame) or (not grp.frame.IsShown) or grp.frame:IsShown()
-            if not moved[otherKey] and grp.enabled and grp.boundsReady and visible then
+            if not moved[otherKey] and grp.enabled and grp.boundsReady and visible and not self:IsLocked(otherKey) then
                 local oa = anchors[otherKey]
                 if oa and type(oa.x) == "number" and type(oa.y) == "number" then
                     local l = oa.x - grp.w * scale / 2
@@ -350,7 +445,7 @@ function A:SetBounds(key, width, height, reflow)
     local oldW, oldH = grp.w, grp.h
     local first = not grp.boundsReady
     grp.boundsReady = true
-    if reflow and not first then
+    if reflow and not first and not self:IsReflowSuppressed() then
         self:ReflowAround(key, oldW, oldH, width, height)
     end
     grp.w, grp.h = width, height
@@ -360,7 +455,7 @@ end
 function A:ResetPositions()
     local def = WA.DefaultProfile().anchors
     for key in pairs(self.groups) do
-        if def[key] then
+        if def[key] and not self:IsLocked(key) then
             WA.profile.anchors[key] = { x = def[key].x, y = def[key].y }
         end
     end
@@ -372,7 +467,7 @@ end
 function A:EnsureBanner()
     if self.banner then return self.banner end
     local b = CreateFrame("Frame", "WildAurasEditBanner", UIParent)
-    b:SetSize(460, 46)
+    b:SetSize(560, 46)
     b:SetPoint("TOP", UIParent, "TOP", 0, -64)
     b:SetFrameStrata("MEDIUM")
     b:SetFrameLevel(120)
@@ -387,7 +482,7 @@ function A:EnsureBanner()
     dot:SetVertexColor(0.31, 0.71, 1, 1)
     local title = W.FS(b, "displaySemi", 14, C.text, "EDIT MODE")
     title:SetPoint("LEFT", 32, 0)
-    local desc = W.FS(b, "body", 12, C.dim, "· Drag a module to move it · snaps to 32 px grid")
+    local desc = W.FS(b, "body", 12, C.dim, "· Drag: move · Right click: lock / unlock · 32 px grid")
     desc:SetPoint("LEFT", title, "RIGHT", 8, 0)
     local done = W.Button(b, "Done", { primary = true, height = 28, fontSize = 12, onClick = function()
         WA:SetEditMode(false)
@@ -475,6 +570,7 @@ function A:SetEditMode(on)
     for key in pairs(self.groups) do
         local grp = self.groups[key]
         if on then
+            self:UpdateEditStyle(key)
             self:ApplyGroup(key)
             if self:IsGroupEnabled(key) then
                 grp.edit:Show()

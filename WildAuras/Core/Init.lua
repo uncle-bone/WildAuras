@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "1.2.1"
+WA.version = "1.2.2"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -151,6 +151,7 @@ local function DefaultProfile()
             pet = { x = 0, y = 268 },
             saowidget = { x = 0, y = 0 },
         },
+        anchorsLocked = {},
         groups = { main = true, buffs = true, cooldown = true, healing = true, aspects = true, totems = true, consumables = true, ranged = true, melee = true, resource = true, cast = true, targetcast = true, pet = true, procglow = true },
         click = { enabled = false, main = true, cooldown = true, healing = true, aspects = true, ranged = true, consumables = true, totems = true, pet = true },
         bars = {},
@@ -570,8 +571,15 @@ function WA:SetTest(on, silent)
     on = on == true
     self.profile.hud.test = on
     self.testExpires = on and (GetTime() + 15) or nil
-    if self.module and self.module.SetTest then self.module:SetTest(on) end
-    if self.SAO and self.SAO.Preview then self.SAO:Preview(on) end
+    local anchors = self.Anchors
+    local guard = anchors and anchors.BeginSuppressReflow and anchors.EndSuppressReflow
+    if guard then anchors:BeginSuppressReflow() end
+    local ok, err = pcall(function()
+        if self.module and self.module.SetTest then self.module:SetTest(on) end
+        if self.SAO and self.SAO.Preview then self.SAO:Preview(on) end
+    end)
+    if guard then anchors:EndSuppressReflow() end
+    if not ok then error(err, 0) end
     if not silent then
         WA:Print(on and "Test mode on. All trackers show sample icons for 15 seconds." or "Test mode off.")
     end
@@ -613,9 +621,18 @@ function WA:SetEditMode(on)
         self.editReturnPage = self.Options.currentPage
     end
     self.editMode = on
-    if self.module and self.module.SetEditMode then self.module:SetEditMode(on) end
-    if self.SAO and self.SAO.SetEditMode then self.SAO:SetEditMode(on) end
-    if self.Gear and self.Gear.SetEditMode then self.Gear:SetEditMode(on) end
+    -- Sample sizes change on enter and on exit. Hold reflow for the whole toggle
+    -- so saved anchors never move when edit mode opens or closes.
+    local anchors = self.Anchors
+    local guard = anchors and anchors.BeginSuppressReflow and anchors.EndSuppressReflow
+    if guard then anchors:BeginSuppressReflow() end
+    local ok, err = pcall(function()
+        if self.module and self.module.SetEditMode then self.module:SetEditMode(on) end
+        if self.SAO and self.SAO.SetEditMode then self.SAO:SetEditMode(on) end
+        if self.Gear and self.Gear.SetEditMode then self.Gear:SetEditMode(on) end
+    end)
+    if guard then anchors:EndSuppressReflow() end
+    if not ok then error(err, 0) end
     if self.Hud then self.Hud:RefreshClickState() end
     if not on then
         if self.db then self.db.global.editMode = nil end

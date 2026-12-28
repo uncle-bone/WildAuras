@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 1.2.1 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.1/WildAuras-1.2.1.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.1))
+> **[Download WildAuras 1.2.2 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.2/WildAuras-1.2.2.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.2))
 
-**Latest stable release: 1.2.1 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 1.2.2 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, Boss & Dungeon Info with a full Boss Journal, Loot Browser and BiS Wishlist, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -27,7 +27,7 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 - **Settings import and export:** export your character settings as a WAS1 code and import a code to Character, Spec, Class or Account scope. Spec, class and account imports also become the starting settings for new characters. Invalid or damaged codes are rejected, and import needs two clicks to confirm. The Profiles page also has **Export layout**, which creates a WAL1 layout-only code with anchors, HUD scale, bar direction and bar sizes, group visibility, vertical bars, swing options and style, bar text and resource bar parts. Paste a WAL1 code and press Import settings twice to apply that layout to every character and to new characters of any class, without changing class bars, click options, raid settings or tools.
 - **Buffs & Procs extras:** Watch any buff on you or debuff on your target by name or spell ID. Hide single auras by name or spell ID without hiding a whole category.
 - **Spell Activation Overlay:** Spell alert icons, glowing action buttons and spell alert sounds, with its own options page. The overlay files are in `WildAuras/SpellActivationOverlay`. Turn off a separate SpellActivationOverlay add-on when you use this one.
-- **Edit mode and auto-positioning:** Move every group and snap it to a grid. Hover a group to see the controls: hold left click to move, Shift + Left Click opens that module's settings page and exits edit mode, and Shift + Right Click disables the module on the spot without opening settings. Done returns to the settings page where edit mode started. Sounds are muted in edit mode. Test mode shows sample icons for every group. When a bar changes height (for example when you turn the health part of the resource bar on or off), groups that directly touch it move to make room, and the shift continues only through groups that touch each other. Other groups do not move.
+- **Edit mode, locks and auto-positioning:** Move every group and snap it to a grid. Hover a group to see the controls: hold left click to move, **Right Click locks or unlocks that module in place**, Shift + Left Click opens that module's settings page and exits edit mode, and Shift + Right Click disables the module on the spot without opening settings. A locked module shows an amber box and `(LOCKED)` on its name chip. It cannot be dragged, Reset Positions skips it, and automatic reflow does not push it. Right-click it again in edit mode to unlock it. Done returns to the settings page where edit mode started. Sounds are muted in edit mode. Test mode shows sample icons for every group. Opening edit mode, test mode or the level 60 preview never moves saved anchors, and the refresh when they close does not move them either. During normal play, when a bar changes size (for example when you turn the health part of the resource bar on or off), groups that directly touch it move to make room, the shift continues only through groups that touch each other, and locked groups never move. Other groups do not move.
 - **Settings search and window placement:** Search shows matching settings with their page and section. Click a result to open that page, scroll it to the setting, and show a blue glow around the setting for about 2 seconds. The settings window always stays inside the screen, and an old off-screen saved position moves back on screen.
 - **Minimap button:** Left click opens settings, right click turns click-to-cast on or off. Hold the left mouse button and drag it around the minimap ring. The minimap buttons group of EllesmereUI also picks it up. You can also open WildAuras from the add-on list at the minimap.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 1.2.1](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.1/WildAuras-1.2.1.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.1)
+- [WildAuras 1.2.2](https://github.com/uncle-bone/WildAuras/releases/download/v1.2.2/WildAuras-1.2.2.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v1.2.2)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,14 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 1.2.2
+
+- **Edit mode no longer moves your bars:** sample icons change bar sizes in edit mode, test mode and the level 60 preview. Those size changes no longer run the auto-position reflow while the mode is on or while the bars refresh as the mode opens or closes, so saved anchors stay where you put them.
+- **Right-click lock for every module in edit mode:** right-click a module box to lock it in place. A locked module has an amber border and a `(LOCKED)` name chip. It cannot be dragged, Reset Positions skips it, and auto-positioning never pushes it. Right-click it again to unlock it. Lock state is saved per character and included in layout codes.
+- **Health and mana bar values show again:** the client can report player health and power as secret values. The resource bar now passes those values straight to the bar and text widgets instead of dropping them, so the bars fill and show `current / max` text again.
+- **No more `?` icons on class bars:** spell icons now fall back to the spell name, the full spell info and the spellbook's own icon, and auto-known spells keep the spellbook icon. A spell ID with no client name and no icon is hidden instead of showing a red question mark.
+- Lua 5.1 syntax check, reference check, focused mock tests for edit-mode reflow, module locks, secret resource values and icon fallbacks, and banned-name scan passed. Live in-game behavior was not tested.
 
 ## What's new in 1.2.1
 
