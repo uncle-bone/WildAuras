@@ -2459,6 +2459,7 @@ function module:SetBarTooltips(on)
         R:RequestRefresh()
         if R.RefreshNow then R:RefreshNow() end
     end
+    if WA.Click then WA.Click:RefreshClickState() end
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
 

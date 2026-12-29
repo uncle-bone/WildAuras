@@ -227,11 +227,24 @@ local function NumOrSecret(v)
     return U.Number(v)
 end
 
--- Health of hostile units is secret on Forever (UnitHealth is always secret and
--- UnitHealthMax is secret for units other than the player). Keep the raw values
--- so the status bar can draw them directly, and return the readable fraction
--- and text when the client gives them.
+-- UnitHealth is always secret on Forever and UnitHealthMax can be secret too,
+-- so raw values cannot set a bar's range. UnitHealthPercent evaluates the
+-- percentage on the client and returns a 0-100 result that status bars and
+-- formatted text accept directly, even when the result is secret.
 local function UnitHealthFrac(unit)
+    if UnitHealthPercent then
+        local curve = CurveConstants and CurveConstants.ScaleTo100
+        local pct = UnitHealthPercent(unit, true, curve)
+        if U.IsSecret(pct) then
+            return nil, "", nil, nil, pct
+        end
+        local pn = U.Number(pct)
+        if pn then
+            if not curve and pn <= 1 then pn = pn * 100 end
+            pn = math.max(0, math.min(100, pn))
+            return pn / 100, tostring(math.floor(pn + 0.5)) .. "%", nil, nil, pn
+        end
+    end
     local hpOk, hp = pcall(UnitHealth, unit)
     local maxOk, max = pcall(UnitHealthMax, unit)
     local hpRaw = hpOk and NumOrSecret(hp) or nil
@@ -240,24 +253,8 @@ local function UnitHealthFrac(unit)
     local maxN = maxOk and U.Number(max) or nil
     if hpN and maxN and maxN > 0 then
         local frac = math.max(0, math.min(1, hpN / maxN))
-        return frac, tostring(math.floor(frac * 100 + 0.5)) .. "%", hpRaw, maxRaw, nil
-    end
-    if UnitHealthPercent then
-        local curve = CurveConstants and CurveConstants.ScaleTo100
-        local attempts = curve and { { unit, true, curve }, { unit, false, curve } } or { { unit, true }, { unit, false } }
-        for _, args in ipairs(attempts) do
-            local ok, pct = pcall(UnitHealthPercent, args[1], args[2], args[3])
-            if ok then
-                local pn = U.Number(pct)
-                if pn then
-                    if pn > 1 then pn = pn / 100 end
-                    pn = math.max(0, math.min(1, pn))
-                    return pn, tostring(math.floor(pn * 100 + 0.5)) .. "%", hpRaw, maxRaw, nil
-                elseif U.IsSecret(pct) then
-                    return 0, "", hpRaw, maxRaw, pct
-                end
-            end
-        end
+        local pn = frac * 100
+        return frac, tostring(math.floor(pn + 0.5)) .. "%", nil, nil, pn
     end
     if hpRaw ~= nil and maxRaw ~= nil then
         return 0, "", hpRaw, maxRaw, nil
@@ -907,9 +904,58 @@ function info:LiveEntries(enc, pack, now)
             isTarget = UnitIsTargetSafe(unit),
         }
     end
+    local function UnitIsElite(unit)
+        if not UnitClassification then return false end
+        local ok, cls = pcall(UnitClassification, unit)
+        if not ok or U.IsSecret(cls) then return false end
+        return cls == "worldboss" or cls == "elite" or cls == "rareelite"
+    end
+
+    local function Hostility(unit)
+        if not UnitCanAttack then return true end
+        local ok, can = pcall(UnitCanAttack, "player", unit)
+        if not ok or U.IsSecret(can) then return nil end
+        return U.Truthy(can) == true
+    end
+
+    -- Fallback for dungeons whose boss has no boss1-boss5 token: show the
+    -- player's hostile target, or an elite hostile nameplate, even when the
+    -- client hides the unit's name or GUID.
+    local function AddLoose(unit, requireElite)
+        if #entries >= MAX_BOSSES then return end
+        if not UnitExistsSafe(unit) then return end
+        if UnitIsPlayerSafe(unit) or UnitIsDeadSafe(unit) then return end
+        local hostile = Hostility(unit)
+        if hostile == false then return end
+        -- A secret UnitCanAttack result still lets the player's own target
+        -- show, but a nameplate fallback must stay a known hostile elite.
+        if hostile == nil and (requireElite or unit ~= "target") then return end
+        if requireElite and not UnitIsElite(unit) then return end
+        local npc, guid = UnitNPC(unit)
+        local name = UnitNameSafe(unit)
+        if not name then name = (enc and enc.name) or FallbackName(unit, npc) end
+        local key = guid or name:lower()
+        if seen[key] then return end
+        seen[key] = true
+        entries[#entries + 1] = {
+            unit = unit, name = name, npc = npc, enc = enc, pack = pack,
+            isTarget = UnitIsTargetSafe(unit),
+        }
+    end
+
     for i = 1, 5 do Add("boss" .. i, true) end
     for _, unit in ipairs(UNIT_TOKENS) do Add(unit, false) end
     for i = 1, 8 do Add("nameplate" .. i, false) end
+    if #entries == 0 and enc then
+        AddLoose("target", false)
+        if #entries == 0 then
+            for i = 1, 8 do
+                local before = #entries
+                AddLoose("nameplate" .. i, true)
+                if #entries > before then break end
+            end
+        end
+    end
     for _, entry in ipairs(entries) do
         if entry.unit then
             entry.hpFrac, entry.hpText, entry.hpCur, entry.hpMax, entry.hpPct = UnitHealthFrac(entry.unit)
@@ -937,21 +983,20 @@ function info:RenderBossFrames(entries, now)
         local slot = self.slots[i]
         local entry = entries[i]
         if i <= count and entry then
-            -- Status bars accept secret values from add-on code. Pass UnitHealth
-            -- and UnitHealthMax straight to the bar so boss health fills even
-            -- when the client hides the numbers.
-            local barSet = false
-            if entry.hpCur ~= nil and entry.hpMax ~= nil then
+            -- Status bars take secret percent values directly. Keep the range
+            -- at 0-100 and pass UnitHealthPercent's result without a pcall so
+            -- the widget keeps the value's capability.
+            if entry.hpPct ~= nil then
+                slot.hpBar:SetMinMaxValues(0, 100)
+                slot.hpBar:SetValue(entry.hpPct)
+            elseif entry.hpCur ~= nil and entry.hpMax ~= nil then
                 local okMax = pcall(slot.hpBar.SetMinMaxValues, slot.hpBar, 0, entry.hpMax)
                 local okVal = okMax and pcall(slot.hpBar.SetValue, slot.hpBar, entry.hpCur)
-                barSet = okMax and okVal
-            end
-            if not barSet and entry.hpPct ~= nil and U.IsSecret(entry.hpPct) then
-                local okMax = pcall(slot.hpBar.SetMinMaxValues, slot.hpBar, 0, 100)
-                local okVal = okMax and pcall(slot.hpBar.SetValue, slot.hpBar, entry.hpPct)
-                barSet = okMax and okVal
-            end
-            if not barSet then
+                if not okVal then
+                    slot.hpBar:SetMinMaxValues(0, 1)
+                    slot.hpBar:SetValue(entry.hpFrac or 0)
+                end
+            else
                 slot.hpBar:SetMinMaxValues(0, 1)
                 slot.hpBar:SetValue(entry.hpFrac or 0)
             end
@@ -964,8 +1009,7 @@ function info:RenderBossFrames(entries, now)
             if entry.hpText and entry.hpText ~= "" then
                 slot.pct:SetText(entry.hpText)
             elseif entry.hpPct ~= nil then
-                local okTxt = pcall(function() slot.pct:SetText(tostring(entry.hpPct) .. "%") end)
-                if not okTxt then pcall(slot.pct.SetText, slot.pct, entry.hpPct) end
+                slot.pct:SetFormattedText("%d%%", entry.hpPct)
             else
                 slot.pct:SetText("")
             end
@@ -3849,9 +3893,9 @@ end
 
 info.pages = {
     { key = "boss-info", label = "Boss Info", title = "Boss & Dungeon Info", subtitle = "Journal tips, spell tooltips and boss frames.", icon = WA.Icons.info, render = RenderSettings },
-    { key = "boss-journal", label = "Journal", title = "WildAuras Journal", subtitle = "Every dungeon and raid: bosses, abilities, drops and quests.", icon = WA.Icons.sliders, render = function(page, width) return WA.Library and WA.Library.RenderJournal(page, width) or 60 end },
-    { key = "boss-loot", label = "Loot Codex", title = "WildAuras Codex", subtitle = "Dungeons, raids, reputations, PvP, vendors, world bosses, item sets and wishlist, all searchable.", icon = WA.Icons.info, render = function(page, width) return WA.Library and WA.Library.RenderCodex(page, width) or 60 end },
-    { key = "boss-bis", label = "BiS Manager", title = "WildAuras BiS Manager", subtitle = "Gear plans for your character and leveling lists for every class and spec.", icon = WA.Icons.check, render = function(page, width) return WA.Library and WA.Library.RenderBiS(page, width) or 60 end },
+    { key = "boss-journal", label = "Journal", title = "WildAuras Journal", subtitle = "Every dungeon and raid: bosses, abilities, drops and quests.", icon = WA.Icons.sliders, searchTitleOnly = true, render = function(page, width) return WA.Library and WA.Library.RenderJournal(page, width) or 60 end },
+    { key = "boss-loot", label = "Loot Codex", title = "WildAuras Codex", subtitle = "Dungeons, raids, reputations, PvP, vendors, world bosses, item sets and wishlist, all searchable.", icon = WA.Icons.info, searchTitleOnly = true, render = function(page, width) return WA.Library and WA.Library.RenderCodex(page, width) or 60 end },
+    { key = "boss-bis", label = "BiS Manager", title = "WildAuras BiS Manager", subtitle = "Gear plans for your character and leveling lists for every class and spec.", icon = WA.Icons.check, searchTitleOnly = true, render = function(page, width) return WA.Library and WA.Library.RenderBiS(page, width) or 60 end },
 }
 
 WA.Host:RegisterModule(info)

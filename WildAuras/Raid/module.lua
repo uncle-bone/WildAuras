@@ -27,8 +27,8 @@ WA.Host:RegisterModule(raid)
 
 local BAR_W, BAR_H, BAR_GAP = 300, 32, 4
 local TIMER_POOL = 10
-local ALERT_W, ALERT_H = 440, 36
-local ALERT_TEXT_W, ALERT_TEXT_H = 420, 22
+local ALERT_MIN_W, ALERT_MAX_W, ALERT_H = 170, 340, 26
+local ALERT_TEXT_W, ALERT_TEXT_H = 320, 20
 local PREWARN_W, PREWARN_H = BAR_W, BAR_H
 local SOUND_DIR = "Interface\\AddOns\\WildAuras\\Sounds\\"
 local AUDIO_SET_COUNT = 4
@@ -387,6 +387,7 @@ function raid:StartEncounter(enc, now, test)
     self.testRestartAt = nil
     self.pullTime = now
     self.resume = nil
+    self.cleuStarted = {}
     local bosses = Prof().bosses or {}
     local maxFirst = 0
     for _, td in ipairs(enc.timers or {}) do
@@ -403,16 +404,22 @@ function raid:StartEncounter(enc, now, test)
                 def.cast = math.max(def.cast or 1.5, 1.5)
                 if first <= 60 and first > maxFirst then maxFirst = first end
             elseif td.noAuto then
-                -- Forever hides other units' casts, so a cast-triggered alert
-                -- can never start by itself. Run a pull schedule for these
-                -- timers so boss abilities still show bars and warnings.
-                local first = td.first or (6 + (#self.timers) * 4)
-                def.phase = "cd"
-                def.nextAt = now + first
-                def.fullDur = math.max(first, 1)
-                def.cd = def.cd or 24
-                def.cast = math.max(def.cast or 1.5, 0.5)
-                if first <= 60 and first > maxFirst then maxFirst = first end
+                if td.first then
+                    -- A known first cast gets a real countdown. Actual casts
+                    -- from the combat log reset the timer after that.
+                    local first = rnd(td.first)
+                    def.phase = "cd"
+                    def.nextAt = now + first
+                    def.fullDur = math.max(first, 1)
+                    def.cast = math.max(def.cast or 1.5, 0.5)
+                    if first <= 60 and first > maxFirst then maxFirst = first end
+                else
+                    -- Do not invent a repeating pull schedule. Wait for the
+                    -- boss cast from the combat log and alert when it happens.
+                    def.phase = "wait"
+                    def.nextAt = nil
+                    def.fullDur = math.max(def.cast or 1.5, 0.5)
+                end
             else
                 local first
                 if td.script then
@@ -461,6 +468,7 @@ function raid:StopEncounter()
     self.prewarnCurrent = nil
     self.testRestartAt = nil
     self.resume = nil
+    self.cleuStarted = nil
     self.sonyaState = nil
     self.delState = nil
     self.onyxiaStage = nil
@@ -532,6 +540,7 @@ function raid:StepTimer(def, now)
     end
     if def.phase == "cd" and def.nextAt and now >= def.nextAt then
         triggerAt = def.nextAt
+        def.triggerStamp = triggerAt
         def.count = (def.count or 0) + 1
         if def.alerts then
             alerted = def.alerts[((def.count - 1) % #def.alerts) + 1]
@@ -917,22 +926,22 @@ function raid:CreateFrames()
     abg:SetAllPoints(af)
     abg:SetTexture(M.pill)
     W.Slice(abg, 12)
-    abg:SetVertexColor(0.05, 0.07, 0.10, 0.96)
+    abg:SetVertexColor(0.05, 0.07, 0.10, 0.58)
     local aaccent = af:CreateTexture(nil, "ARTWORK")
     aaccent:SetTexture(M.white)
-    aaccent:SetSize(5, ALERT_H - 14)
-    aaccent:SetPoint("LEFT", 8, 0)
+    aaccent:SetSize(3, ALERT_H - 14)
+    aaccent:SetPoint("LEFT", 6, 0)
     aaccent:SetVertexColor(0.96, 0.78, 0.42, 1)
     local aicon = af:CreateTexture(nil, "ARTWORK")
-    aicon:SetSize(24, 24)
-    aicon:SetPoint("LEFT", 20, 0)
+    aicon:SetSize(16, 16)
+    aicon:SetPoint("LEFT", 15, 0)
     aicon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     aicon:SetTexture(self.fallbackIcon)
-    local atext = W.FS(af, "bodySemi", 14, C.white, "", "OUTLINE")
-    atext:SetPoint("LEFT", 52, 0)
-    atext:SetPoint("RIGHT", -12, 0)
+    local atext = W.FS(af, "bodySemi", 12, C.white, "", "OUTLINE")
+    atext:SetPoint("LEFT", 37, 0)
+    atext:SetPoint("RIGHT", -9, 0)
     atext:SetJustifyH("LEFT")
-    af:SetSize(ALERT_W, ALERT_H)
+    af:SetSize(ALERT_MAX_W, ALERT_H)
     af:Hide()
     self.alertBg, self.alertAccent, self.alertIcon, self.alertText = abg, aaccent, aicon, atext
 
@@ -1095,7 +1104,7 @@ function raid:UpdateAlerts(now, prof)
     local col = ALERT_COLORS[cur.kind] or ALERT_COLORS.warn
     self.alertText:ClearAllPoints()
     if barStyle then
-        af:SetSize(ALERT_W, ALERT_H)
+        af:SetSize(ALERT_MAX_W, ALERT_H)
         self.alertBg:Show()
         self.alertAccent:Show()
         self.alertAccent:SetVertexColor(col[1], col[2], col[3], 1)
@@ -1103,8 +1112,8 @@ function raid:UpdateAlerts(now, prof)
         local icon = U.TextureValue(cur.icon) or self.fallbackIcon
         self.alertIcon:SetTexture(icon)
         self.alertText:SetTextColor(1, 1, 1)
-        self.alertText:SetPoint("LEFT", 52, 0)
-        self.alertText:SetPoint("RIGHT", -12, 0)
+        self.alertText:SetPoint("LEFT", 37, 0)
+        self.alertText:SetPoint("RIGHT", -9, 0)
         self.alertText:SetJustifyH("LEFT")
     else
         af:SetSize(ALERT_TEXT_W, ALERT_TEXT_H)
@@ -1117,10 +1126,21 @@ function raid:UpdateAlerts(now, prof)
         self.alertText:SetJustifyH("CENTER")
     end
     self.alertText:SetText(cur.text or "")
+    if barStyle then
+        local width = ALERT_MAX_W
+        if self.alertText.GetStringWidth then
+            local okW, tw = pcall(self.alertText.GetStringWidth, self.alertText)
+            tw = okW and U.Number(tw) or nil
+            if tw and tw > 0 then
+                width = math.max(ALERT_MIN_W, math.min(ALERT_MAX_W, math.ceil(tw) + 50))
+            end
+        end
+        af:SetSize(width, ALERT_H)
+    end
     local left = cur.endsAt - now
     af:SetAlpha(left < 0.35 and math.max(0, left / 0.35) or 1)
     if not af:IsShown() then af:Show() end
-    WA.Anchors:SetBounds("raidAlerts", af:GetWidth() or ALERT_W, af:GetHeight() or ALERT_H)
+    WA.Anchors:SetBounds("raidAlerts", af:GetWidth() or ALERT_MAX_W, af:GetHeight() or ALERT_H)
 end
 
 function raid:UpdatePrewarns(now, prof)
@@ -1251,6 +1271,43 @@ function raid:Update()
     self:LayoutTimers(active, prof)
 end
 
+function raid:OnCombatLogEvent()
+    if self.testOn or not self.current then return end
+    if type(CombatLogGetCurrentEventInfo) ~= "function" then return end
+    local ok, _, subevent, _, srcGUID, _, _, _, _, _, _, _, spellID = pcall(CombatLogGetCurrentEventInfo)
+    if not ok then return end
+    if subevent ~= "SPELL_CAST_START" and subevent ~= "SPELL_CAST_SUCCESS" then return end
+    local guid = U.Str(srcGUID)
+    if not guid or not guid:find("^Creature%-") then return end
+    local id = U.Number(spellID)
+    if not id then return end
+    local now = GetTime()
+    self.cleuStarted = self.cleuStarted or {}
+    if subevent == "SPELL_CAST_START" then
+        self.cleuStarted[id] = now
+        self:OnSpecialSpell("COMBAT_LOG_EVENT_UNFILTERED", id, now)
+        return
+    end
+    self:ResetTimersFor(id, now)
+    local started = self.cleuStarted[id]
+    if started then
+        self.cleuStarted[id] = nil
+        local window = 4.0
+        for _, d in ipairs(self.timers or {}) do
+            if d.triggerOn then
+                for _, tid in ipairs(d.triggerOn) do
+                    if tid == id then
+                        window = math.max((d.cast or 1.5) + 2.0, 4.0)
+                        break
+                    end
+                end
+            end
+        end
+        if (now - started) <= window then return end
+    end
+    self:OnSpecialSpell("COMBAT_LOG_EVENT_UNFILTERED", id, now)
+end
+
 function raid:OnEvent(event, a1, a2, a3)
     local prof = Prof()
     if event == "ENCOUNTER_START" then
@@ -1316,6 +1373,18 @@ function raid:TryEnable()
     R:Hook(function(event, a1, a2, a3, a4)
         self:OnEvent(event, a1, a2, a3, a4)
     end)
+    -- Boss cast events can be hidden for other units. The combat log still
+    -- reports creature casts, so listen to it on a small dedicated frame.
+    if not self.cleuFrame then
+        local cf = CreateFrame("Frame")
+        self.cleuFrame = cf
+        pcall(cf.RegisterEvent, cf, "COMBAT_LOG_EVENT_UNFILTERED")
+        cf:SetScript("OnEvent", function(_, event, _, subevent)
+            if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then return end
+            if subevent ~= nil and subevent ~= "SPELL_CAST_START" and subevent ~= "SPELL_CAST_SUCCESS" then return end
+            self:OnCombatLogEvent()
+        end)
+    end
     local ticker = CreateFrame("Frame", nil, UIParent)
     ticker:SetScript("OnUpdate", function(_, elapsed)
         self._acc = (self._acc or 0) + elapsed

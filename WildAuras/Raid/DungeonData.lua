@@ -1718,8 +1718,8 @@ addPack({
             key = "sunken_Morphaz", name = "Morphaz", npc = "5719",
             aliases = { "Morphaz" },
             timers = {
-                { key = "spell_12884", spellNameID = 12884, ids = { 12884 }, noAuto = true, triggerOn = { 12884 }, cast = 1.5, kind = "warn" },
-                { key = "spell_12882", spellNameID = 12882, ids = { 12882 }, noAuto = true, triggerOn = { 12882 }, cast = 1.5, kind = "warn" },
+                { key = "spell_12884", spellNameID = 12884, ids = { 12884 }, noAuto = true, triggerOn = { 12884 }, first = 4.7, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_12882", spellNameID = 12882, ids = { 12882 }, noAuto = true, triggerOn = { 12882 }, first = 10.8, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2418,10 +2418,10 @@ addPack({
             key = "blackmaw_Blackmaw_Behemoth", name = "Blackmaw Behemoth", npc = "247207", encounterID = 3323,
             aliases = { "Blackmaw Behemoth" },
             timers = {
-                { key = "spell_1245095", spellNameID = 1245095, ids = { 1245095 }, noAuto = true, triggerOn = { 1245095 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1245095", spellNameID = 1245095, ids = { 1245095 }, noAuto = true, triggerOn = { 1245095 }, first = 36.3, pw = 2, cast = 1.5, kind = "warn" },
                 { key = "spell_1245119", spellNameID = 1245119, ids = { 1245119 }, noAuto = true, triggerOn = { 1245119 }, cast = 1.5, kind = "warn" },
                 { key = "spell_1244482", spellNameID = 1244482, ids = { 1244482 }, noAuto = true, triggerOn = { 1244482 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1245154", spellNameID = 1245154, ids = { 1245154 }, noAuto = true, triggerOn = { 1245154 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1245154", spellNameID = 1245154, ids = { 1245154 }, noAuto = true, triggerOn = { 1245154 }, first = 40.7, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2439,10 +2439,10 @@ addPack({
             aliases = { "Varrox Bleakhoof" },
             tip = "Plan for Fear. Save a group heal for Shadow Bolt Volley.",
             timers = {
-                { key = "spell_1247087", spellNameID = 1247087, ids = { 1247087 }, noAuto = true, triggerOn = { 1247087 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1247087", spellNameID = 1247087, ids = { 1247087 }, noAuto = true, triggerOn = { 1247087 }, first = 23.6, pw = 2, cast = 1.5, kind = "warn" },
                 { key = "spell_9081", spellNameID = 9081, ids = { 9081 }, noAuto = true, triggerOn = { 9081 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1246362", spellNameID = 1246362, ids = { 1246362 }, noAuto = true, triggerOn = { 1246362 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1246456", spellNameID = 1246456, ids = { 1246456 }, noAuto = true, triggerOn = { 1246456 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1246362", spellNameID = 1246362, ids = { 1246362 }, noAuto = true, triggerOn = { 1246362 }, first = 13.2, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1246456", spellNameID = 1246456, ids = { 1246456 }, noAuto = true, triggerOn = { 1246456 }, first = 15.6, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2480,7 +2480,7 @@ addPack({
             aliases = { "Titanosaur" },
             tip = "Approach the west end of the path to draw out the Titanosaur. Make room for Terrifying Roar.",
             timers = {
-                { key = "spell_1294313", spellNameID = 1294313, ids = { 1294313 }, noAuto = true, triggerOn = { 1294313 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1294313", spellNameID = 1294313, ids = { 1294313 }, noAuto = true, triggerOn = { 1294313 }, first = 17.2, pw = 2, cast = 1.5, kind = "warn" },
                 { key = "spell_1294312", spellNameID = 1294312, ids = { 1294312 }, noAuto = true, triggerOn = { 1294312 }, cast = 1.5, kind = "warn" },
             },
         },
@@ -2500,10 +2500,10 @@ addPack({
             tip = "Spread out for Chain Lightning. Move Thunderhoof out of the cloud above the tank.",
             timers = {
                 { key = "spell_1244981", spellNameID = 1244981, ids = { 1244981 }, noAuto = true, triggerOn = { 1244981 }, cast = 1.5, kind = "warn" },
-                { key = "spell_12553", spellNameID = 12553, ids = { 12553 }, noAuto = true, triggerOn = { 12553 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1310513", spellNameID = 1310513, ids = { 1310513 }, noAuto = true, triggerOn = { 1310513 }, cast = 1.5, kind = "warn" },
-                { key = "spell_8078", spellNameID = 8078, ids = { 8078 }, noAuto = true, triggerOn = { 8078 }, cast = 1.5, kind = "warn" },
-                { key = "spell_6535", spellNameID = 6535, ids = { 6535 }, noAuto = true, triggerOn = { 6535 }, cast = 1.5, kind = "warn" },
+                { key = "spell_12553", spellNameID = 12553, ids = { 12553 }, noAuto = true, triggerOn = { 12553 }, first = 6.3, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1310513", spellNameID = 1310513, ids = { 1310513 }, noAuto = true, triggerOn = { 1310513 }, first = 8.8, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_8078", spellNameID = 8078, ids = { 8078 }, noAuto = true, triggerOn = { 8078 }, first = 11.2, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_6535", spellNameID = 6535, ids = { 6535 }, noAuto = true, triggerOn = { 6535 }, first = 40.6, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2511,8 +2511,8 @@ addPack({
             aliases = { "Venomridge" },
             tip = "Cleanse the poison from Poison Bolt Volley first. Tendon Rip slows the tank.",
             timers = {
-                { key = "spell_1310365", spellNameID = 1310365, ids = { 1310365 }, noAuto = true, triggerOn = { 1310365 }, cast = 1.5, kind = "warn" },
-                { key = "spell_3604", spellNameID = 3604, ids = { 3604 }, noAuto = true, triggerOn = { 3604 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1310365", spellNameID = 1310365, ids = { 1310365 }, noAuto = true, triggerOn = { 1310365 }, first = 6.7, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_3604", spellNameID = 3604, ids = { 3604 }, noAuto = true, triggerOn = { 3604 }, first = 14.7, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2520,9 +2520,9 @@ addPack({
             aliases = { "Direhorn Matriarch" },
             tip = "Stack at the flanks in melee range to avoid the charge and Tail Lash.",
             timers = {
-                { key = "spell_1287886", spellNameID = 1287886, ids = { 1287886 }, noAuto = true, triggerOn = { 1287886 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1287872", spellNameID = 1287872, ids = { 1287872 }, noAuto = true, triggerOn = { 1287872 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1287876", spellNameID = 1287876, ids = { 1287876 }, noAuto = true, triggerOn = { 1287876 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1287886", spellNameID = 1287886, ids = { 1287886 }, noAuto = true, triggerOn = { 1287886 }, first = 11.6, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1287872", spellNameID = 1287872, ids = { 1287872 }, noAuto = true, triggerOn = { 1287872 }, first = 14.6, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1287876", spellNameID = 1287876, ids = { 1287876 }, noAuto = true, triggerOn = { 1287876 }, first = 16.7, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2530,7 +2530,7 @@ addPack({
             aliases = { "Cinder" },
             tip = "Offer 15 Red Power Crystals at the console. Watch the next player on threat during Conflagration.",
             timers = {
-                { key = "spell_1310512", spellNameID = 1310512, ids = { 1310512 }, noAuto = true, triggerOn = { 1310512 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1310512", spellNameID = 1310512, ids = { 1310512 }, noAuto = true, triggerOn = { 1310512 }, first = 14.6, pw = 2, cast = 1.5, kind = "warn" },
                 { key = "spell_1289610", spellNameID = 1289610, ids = { 1289610 }, noAuto = true, triggerOn = { 1289610 }, cast = 1.5, kind = "warn" },
                 { key = "spell_1310267", spellNameID = 1310267, ids = { 1310267 }, noAuto = true, triggerOn = { 1310267 }, cast = 1.5, kind = "warn" },
             },
@@ -2547,8 +2547,8 @@ addPack({
             aliases = { "Snowtalon" },
             tip = "Offer 15 Blue Power Crystals at the console. Ranged players should stay clear of Frost Nova.",
             timers = {
-                { key = "spell_1310354", spellNameID = 1310354, ids = { 1310354 }, noAuto = true, triggerOn = { 1310354 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1310514", spellNameID = 1310514, ids = { 1310514 }, noAuto = true, triggerOn = { 1310514 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1310354", spellNameID = 1310354, ids = { 1310354 }, noAuto = true, triggerOn = { 1310354 }, first = 8.1, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1310514", spellNameID = 1310514, ids = { 1310514 }, noAuto = true, triggerOn = { 1310514 }, first = 3.3, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2556,8 +2556,8 @@ addPack({
             aliases = { "Bolt" },
             tip = "Offer 15 Yellow Power Crystals at the console. Spread out for Chain Lightning.",
             timers = {
-                { key = "spell_1310513", spellNameID = 1310513, ids = { 1310513 }, noAuto = true, triggerOn = { 1310513 }, cast = 1.5, kind = "warn" },
-                { key = "spell_15588", spellNameID = 15588, ids = { 15588 }, noAuto = true, triggerOn = { 15588 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1310513", spellNameID = 1310513, ids = { 1310513 }, noAuto = true, triggerOn = { 1310513 }, first = 4.9, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_15588", spellNameID = 15588, ids = { 15588 }, noAuto = true, triggerOn = { 15588 }, first = 7.3, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2565,8 +2565,8 @@ addPack({
             aliases = { "Vitrix" },
             tip = "Offer 15 Green Power Crystals at the console. Cleanse Leech Poison quickly.",
             timers = {
-                { key = "spell_1312870", spellNameID = 1312870, ids = { 1312870 }, noAuto = true, triggerOn = { 1312870 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1312869", spellNameID = 1312869, ids = { 1312869 }, noAuto = true, triggerOn = { 1312869 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1312870", spellNameID = 1312870, ids = { 1312870 }, noAuto = true, triggerOn = { 1312870 }, first = 6.2, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1312869", spellNameID = 1312869, ids = { 1312869 }, noAuto = true, triggerOn = { 1312869 }, first = 7.4, pw = 2, cast = 1.5, kind = "warn" },
             },
         },
         {
@@ -2576,10 +2576,10 @@ addPack({
             timers = {
                 { key = "spell_1291301", spellNameID = 1291301, ids = { 1291301 }, noAuto = true, triggerOn = { 1291301 }, cast = 1.5, kind = "warn" },
                 { key = "spell_1291176", spellNameID = 1291176, ids = { 1291176 }, noAuto = true, triggerOn = { 1291176 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1291380", spellNameID = 1291380, ids = { 1291380 }, noAuto = true, triggerOn = { 1291380 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1291167", spellNameID = 1291167, ids = { 1291167 }, noAuto = true, triggerOn = { 1291167 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1290464", spellNameID = 1290464, ids = { 1290464 }, noAuto = true, triggerOn = { 1290464 }, cast = 1.5, kind = "warn" },
-                { key = "spell_1290463", spellNameID = 1290463, ids = { 1290463 }, noAuto = true, triggerOn = { 1290463 }, cast = 1.5, kind = "warn" },
+                { key = "spell_1291380", spellNameID = 1291380, ids = { 1291380 }, noAuto = true, triggerOn = { 1291380 }, first = 22.2, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1291167", spellNameID = 1291167, ids = { 1291167 }, noAuto = true, triggerOn = { 1291167 }, first = 44.9, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1290464", spellNameID = 1290464, ids = { 1290464 }, noAuto = true, triggerOn = { 1290464 }, first = 6.9, pw = 2, cast = 1.5, kind = "warn" },
+                { key = "spell_1290463", spellNameID = 1290463, ids = { 1290463 }, noAuto = true, triggerOn = { 1290463 }, first = 52.3, pw = 2, cast = 1.5, kind = "warn" },
                 { key = "spell_1291274", spellNameID = 1291274, ids = { 1291274 }, noAuto = true, triggerOn = { 1291274 }, cast = 1.5, kind = "warn" },
             },
         },

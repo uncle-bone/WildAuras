@@ -30,6 +30,8 @@ local DRINK_ICON = "Interface\\Icons\\INV_Drink_07"
 local RIGHTEOUS_FURY = 25780
 local TANK_FORMS = { [5] = true, [8] = true, [18] = true }
 local CC_MAX_ANNOUNCE = 2
+local CC_GENERIC_MIN_GAP = 1.5
+local CC_PRIME_GRACE = 0.75
 
 local CLASS_FALLBACK = {
     WARRIOR = { 0.78, 0.61, 0.43 },
@@ -699,7 +701,10 @@ end
 
 function groupTools:StyleTankRow(row, name, nameSecret, col, pct, dead, offline, secretBar)
     local bar = row.bar
-    if pct then
+    if Secret(pct) then
+        bar:SetMinMaxValues(0, 100)
+        bar:SetValue(pct)
+    elseif pct then
         pcall(bar.SetMinMaxValues, bar, 0, 100)
         pcall(bar.SetValue, bar, math.max(0, math.min(100, pct)))
     elseif secretBar then
@@ -743,22 +748,40 @@ function groupTools:UpdateCoTankRows()
             local offline = UnitOffline(unit)
             local pct, secretBar
             if not dead and not offline then
-                local curRaw, maxRaw
-                if type(UnitHealth) == "function" then
-                    local ok, v = pcall(UnitHealth, unit)
-                    if ok then curRaw = v end
+                local havePct = false
+                if type(UnitHealthPercent) == "function" then
+                    local curve = CurveConstants and CurveConstants.ScaleTo100
+                    local ok, v = pcall(UnitHealthPercent, unit, true, curve)
+                    if ok and v ~= nil then
+                        if Secret(v) then
+                            pct, havePct = v, true
+                        else
+                            local pn = U.Number(v)
+                            if pn then
+                                if not curve and pn <= 1 then pn = pn * 100 end
+                                pct, havePct = math.max(0, math.min(100, pn)), true
+                            end
+                        end
+                    end
                 end
-                if type(UnitHealthMax) == "function" then
-                    local ok, v = pcall(UnitHealthMax, unit)
-                    if ok then maxRaw = v end
-                end
-                local cur, max = U.Number(curRaw), U.Number(maxRaw)
-                if cur and max and max > 0 then
-                    pct = cur / max * 100
-                elseif curRaw ~= nil and maxRaw ~= nil and (Secret(curRaw) or Secret(maxRaw)) then
-                    secretBar = { cur = curRaw, max = maxRaw }
-                else
-                    pct = 0
+                if not havePct then
+                    local curRaw, maxRaw
+                    if type(UnitHealth) == "function" then
+                        local ok, v = pcall(UnitHealth, unit)
+                        if ok then curRaw = v end
+                    end
+                    if type(UnitHealthMax) == "function" then
+                        local ok, v = pcall(UnitHealthMax, unit)
+                        if ok then maxRaw = v end
+                    end
+                    local cur, max = U.Number(curRaw), U.Number(maxRaw)
+                    if cur and max and max > 0 then
+                        pct = cur / max * 100
+                    elseif curRaw ~= nil and maxRaw ~= nil and (Secret(curRaw) or Secret(maxRaw)) then
+                        secretBar = { cur = curRaw, max = maxRaw }
+                    else
+                        pct = 0
+                    end
                 end
             end
             self:StyleTankRow(row, name, nameSecret, col, pct, dead, offline, secretBar)
@@ -880,9 +903,11 @@ function groupTools:PrimeCC()
     for _, info in ipairs(active) do seen[CCKey(info)] = true end
     self.ccSeen = seen
     self.ccPrimed = true
+    self.ccPrimedAt = (type(GetTime) == "function" and GetTime()) or 0
 end
 
 local function FormatCCMessage(info, now)
+    if info.generic then return "I'm CC'd." end
     local ability
     local spellID = info.spellID
     if spellID and spellID > 0 then
@@ -962,12 +987,14 @@ function groupTools:HandleLossOfControl(event, rawIndex)
     if not self.ccPrimed then
         self.ccSeen = activeKeys
         self.ccPrimed = true
+        self.ccPrimedAt = now
         return
     end
 
     local candidates = {}
-    if event == "LOSS_OF_CONTROL_ADDED" and type(rawIndex) == "number" then
-        local idx = math.floor(rawIndex)
+    local idx
+    if type(rawIndex) == "number" then idx = math.floor(rawIndex) end
+    if event == "LOSS_OF_CONTROL_ADDED" and idx then
         for _, info in ipairs(active) do
             if info.index == idx and IsAllowedCC(info) then
                 candidates[#candidates + 1] = info
@@ -993,6 +1020,25 @@ function groupTools:HandleLossOfControl(event, rawIndex)
             end
         end
     end
+
+    -- The client can mark loss-of-control fields as secret. When there is
+    -- no readable entry for a new effect, send a short generic message so
+    -- the group still knows that the player cannot act.
+    if event == "LOSS_OF_CONTROL_ADDED" and canAnnounce and announced == 0 then
+        local readableForIndex = false
+        if idx then
+            for _, info in ipairs(active) do
+                if info.index == idx then readableForIndex = true; break end
+            end
+        else
+            readableForIndex = #active > 0
+        end
+        local fresh = (now - (self.ccPrimedAt or 0)) >= CC_PRIME_GRACE
+        local gapOk = not self.lastCC or (now - (self.lastCC.at or 0)) >= CC_GENERIC_MIN_GAP
+        if not readableForIndex and fresh and gapOk then
+            self:AnnounceCC({ generic = true }, now)
+        end
+    end
     self.ccSeen = activeKeys
 end
 
@@ -1006,8 +1052,8 @@ end
 function groupTools:OnEvent(event, a1, a2)
     if event == "LOSS_OF_CONTROL_ADDED" or event == "LOSS_OF_CONTROL_UPDATE" then
         if not self.ccUnitFiltered then
-            if Secret(a1) then return end
-            if a1 ~= nil and a1 ~= "player" then return end
+            local unit = U.Str(a1)
+            if unit ~= nil and unit ~= "player" then return end
         end
         self:HandleLossOfControl(event, a2)
     elseif event == "PLAYER_ENTERING_WORLD" then

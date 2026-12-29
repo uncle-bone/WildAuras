@@ -623,34 +623,38 @@ function Options:EnsureSearchIndex()
             local label = (pageDef and (pageDef.label or pageDef.title)) or entry.label or key
             local subtitle = (pageDef and pageDef.subtitle) or ""
             local lines = {}
-            local page = CreateFrame("Frame", nil, self.searchTrash)
-            page:SetSize(CONTENT_W, 10)
-            page:Hide()
-            local savedJournal = WA.BossInfo and WA.BossInfo.journal
-            local savedJournalHome = WA.BossInfo and WA.BossInfo.journalHome
-            local savedLootBrowser = WA.BossInfo and WA.BossInfo.lootBrowser
-            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil; WA.BossInfo.journalHome = nil end
-            if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
-            W._capture = lines
-            local ok, err = pcall(function()
-                if key == "overview" then
-                    self:RenderHome(page)
-                elseif key == "profiles" then
-                    self:RenderProfiles(page)
-                elseif key == "about" then
-                    self:RenderAbout(page)
-                elseif pageDef and pageDef.render then
-                    pageDef.render(page, CONTENT_W)
+            -- Large library pages set searchTitleOnly so their full pages are
+            -- not rendered during a settings search.
+            if not (pageDef and pageDef.searchTitleOnly) then
+                local page = CreateFrame("Frame", nil, self.searchTrash)
+                page:SetSize(CONTENT_W, 10)
+                page:Hide()
+                local savedJournal = WA.BossInfo and WA.BossInfo.journal
+                local savedJournalHome = WA.BossInfo and WA.BossInfo.journalHome
+                local savedLootBrowser = WA.BossInfo and WA.BossInfo.lootBrowser
+                if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil; WA.BossInfo.journalHome = nil end
+                if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
+                W._capture = lines
+                local ok, err = pcall(function()
+                    if key == "overview" then
+                        self:RenderHome(page)
+                    elseif key == "profiles" then
+                        self:RenderProfiles(page)
+                    elseif key == "about" then
+                        self:RenderAbout(page)
+                    elseif pageDef and pageDef.render then
+                        pageDef.render(page, CONTENT_W)
+                    end
+                end)
+                W._capture = nil
+                if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = savedJournal; WA.BossInfo.journalHome = savedJournalHome end
+                if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = savedLootBrowser end
+                if not ok then
+                    self.searchScanErrors = self.searchScanErrors or {}
+                    self.searchScanErrors[#self.searchScanErrors + 1] = tostring(key) .. ": " .. tostring(err)
                 end
-            end)
-            W._capture = nil
-            if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = savedJournal; WA.BossInfo.journalHome = savedJournalHome end
-            if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = savedLootBrowser end
-            if not ok then
-                self.searchScanErrors = self.searchScanErrors or {}
-                self.searchScanErrors[#self.searchScanErrors + 1] = tostring(key) .. ": " .. tostring(err)
+                page:Hide()
             end
-            page:Hide()
             if label and label ~= "" then lines[#lines + 1] = label end
             if subtitle and subtitle ~= "" then lines[#lines + 1] = subtitle end
             local seen, clean = {}, {}

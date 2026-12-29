@@ -14,6 +14,16 @@ local function StateDriver(btn, value)
     end
 end
 
+local function ParseVisibility(macro)
+    if type(SecureCmdOptionParse) ~= "function" then return nil end
+    local ok, result = pcall(SecureCmdOptionParse, macro)
+    if not ok or type(result) ~= "string" then return nil end
+    result = result:lower():match("^%s*(%S+)")
+    if result == "show" then return true end
+    if result == "hide" then return false end
+    return nil
+end
+
 function Click:Register(slot, groupKey, opts)
     local entry = {
         slot = slot,
@@ -159,6 +169,10 @@ function Click:Refresh()
                     btn._vis = wantVis
                     StateDriver(btn, entry.visibility)
                 end
+                -- Refresh runs out of combat: apply the current form or
+                -- stance visibility now as well as through the state driver.
+                local shown = ParseVisibility(entry.visibility)
+                if shown == false then btn:Hide() else btn:Show() end
             else
                 btn:Show()
                 btn:EnableMouse(true)

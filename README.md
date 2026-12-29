@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.18 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.18/WildAuras-2.1.18.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.18))
+> **[Download WildAuras 2.1.19 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.19/WildAuras-2.1.19.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.19))
 
-**Latest stable release: 2.1.18 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.19 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -71,6 +71,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.19
+
+- **Dungeon boss frame health fix:** Boss frames in dungeon encounters now fill their health bar and show the health percent. WildAuras now reads the client's percent health value for the bar and text, because raw health values are secret and cannot set a bar range. If a dungeon boss has no boss unit token, the frame now uses your hostile target or an elite nameplate so the bar is not empty. The co-tank frame uses the same percent value for its health bars.
+- **Crowd control announce fix:** When the client hides loss-of-control details, WildAuras now sends `I'm CC'd.` to your group. Readable details still include the ability and time left. Solo, chat lockdown and startup checks still apply, and generic messages have a short rate limit.
+- **Dungeon timer fix:** Dungeon timers no longer run an invented repeating schedule. Abilities without reference timings alert from real creature casts in the combat log. Many dungeon bosses now start with a real first-cast countdown from known timings, and an actual cast resets the timer.
+- **Click-to-cast with bar tooltips off:** Form and stance buttons on the Main Bar now stay visible and armed when bar tooltips are off. Changing the bar tooltip switch also refreshes the click overlay.
+- **Settings search freeze fix:** Typing in settings search no longer stops with `script ran too long`. The Journal, Loot Codex and BiS Manager are indexed by title and subtitle only, so their large pages are not built during search.
+- **Raid alert bar rework:** The raid alert bar is now shorter, mostly transparent and sizes to its text. Compact yellow text callouts are narrower too.
 
 ## What's new in 2.1.18
 
