@@ -2472,6 +2472,8 @@ local function TimerIconFor(raid, def)
     return M.hunter
 end
 
+local function TimerEarlier(a, b) return a.rem < b.rem end
+
 local function ActiveTimers(raid, now)
     local out = {}
     for _, def in ipairs((raid and raid.timers) or {}) do
@@ -2485,7 +2487,7 @@ local function ActiveTimers(raid, now)
             out[#out + 1] = { def = def, rem = rem, dur = dur, isCast = isCast, label = TimerLabel(raid, def) }
         end
     end
-    table.sort(out, function(a, b) return a.rem < b.rem end)
+    if #out > 1 then table.sort(out, TimerEarlier) end
     return out
 end
 
@@ -2638,31 +2640,31 @@ end
 local function CircleDebuffPick(raid, now)
     local enc = raid and raid.current
     if not enc or (enc.key ~= CIRCLE_DEBUFF_ENCOUNTER and enc.encounterID ~= CIRCLE_DEBUFF_ENCOUNTER_ID) then return nil end
-    if not U.CollectAuras then return nil end
-    local ok, list = pcall(U.CollectAuras, "player", "HARMFUL")
-    if not ok or type(list) ~= "table" then return nil end
+    if not U.GetAuraMap then return nil end
+    local map = U.GetAuraMap("player", "HARMFUL")
     local best
-    for _, aura in ipairs(list) do
-        local id = tonumber(aura and aura.spellId)
-        local meta = id and CIRCLE_MOVE_OUT_DEBUFFS[id]
+    for id, entries in pairs(map) do
+        local meta = CIRCLE_MOVE_OUT_DEBUFFS[id]
         if meta then
-            local expires = tonumber(aura.expirationTime) or 0
-            local rem = expires - now
-            if expires > 0 and expires <= now + 86400 * 30 and rem > 0 then
-                local dur = tonumber(aura.duration) or 0
-                if dur <= 0 then dur = CIRCLE_DEBUFF_FALLBACK_DURATION end
-                if dur < rem then dur = rem end
-                if not best or expires < best.expires then
-                    best = {
-                        key = "debuff:" .. tostring(id),
-                        text = meta.text,
-                        ringColor = meta.ringColor,
-                        textColor = meta.textColor,
-                        rem = rem,
-                        dur = dur,
-                        startAt = expires - dur,
-                        expires = expires,
-                    }
+            for _, aura in ipairs(entries) do
+                local expires = tonumber(aura.expirationTime) or 0
+                local rem = expires - now
+                if expires > 0 and expires <= now + 86400 * 30 and rem > 0 then
+                    local dur = tonumber(aura.duration) or 0
+                    if dur <= 0 then dur = CIRCLE_DEBUFF_FALLBACK_DURATION end
+                    if dur < rem then dur = rem end
+                    if not best or expires < best.expires then
+                        best = {
+                            key = "debuff:" .. tostring(id),
+                            text = meta.text,
+                            ringColor = meta.ringColor,
+                            textColor = meta.textColor,
+                            rem = rem,
+                            dur = dur,
+                            startAt = expires - dur,
+                            expires = expires,
+                        }
+                    end
                 end
             end
         end
@@ -2877,9 +2879,6 @@ end
 
 function tools:UpdateRaidDebuffs(now)
     if not self.debuffIconsFrame then return end
-    self._debuffAcc = (self._debuffAcc or 0) + 0.05
-    if self._debuffAcc < 0.2 then return end
-    self._debuffAcc = 0
     local p, raid = Prof(), WA.Raid
     local base = p.enabled ~= false and raid and raid.enabled and raid.current
     local testing = raid and raid.testing
@@ -2911,22 +2910,36 @@ function tools:UpdateRaidDebuffs(now)
     end
 end
 
-function tools:Update(now)
+function tools:Update(now, elapsed)
     if not self.enabled then return end
+    elapsed = tonumber(elapsed) or 0.05
+    now = tonumber(now) or Now()
+    -- The cast bar needs the full tick rate; the other panels need less.
+    self:UpdateCast(now)
+    self:UpdateRequests(now)
+    self._slowAcc = (self._slowAcc or 0) + elapsed
+    if self._slowAcc < 0.1 then return end
+    self._slowAcc = 0
     self:UpdateBreak(now)
     self:UpdateReady(now)
-    self:UpdateCast(now)
     self:UpdatePower(now)
     self:UpdateShield(now)
     self:UpdateBerserk(now)
     self:UpdateBerserkBar(now)
-    self:UpdateRaidReminder(now)
     self:UpdateRaidWarn(now)
     self:UpdateRaidCircle(now)
-    self:UpdateRaidDebuffs(now)
     self:UpdateCooldowns(now)
     self:UpdateKick()
-    self:UpdateRequests(now)
+    self._reminderAcc = (self._reminderAcc or 0) + 0.1
+    if self._reminderAcc >= 0.2 then
+        self._reminderAcc = 0
+        self:UpdateRaidReminder(now)
+    end
+    self._debuffAcc = (self._debuffAcc or 0) + 0.1
+    if self._debuffAcc >= 0.2 then
+        self._debuffAcc = 0
+        self:UpdateRaidDebuffs(now)
+    end
     if self.barDirty and not (InCombatLockdown and InCombatLockdown()) then
         self.barDirty = false
         self:RefreshBar()
@@ -2937,7 +2950,7 @@ function tools:Update(now)
         self.markersWanted = nil
         if want ~= nil and want ~= (self.markersOpen == true) then self:ToggleMarkers() end
     end
-    self._markAcc = (self._markAcc or 0) + 0.05
+    self._markAcc = (self._markAcc or 0) + 0.1
     if self._markAcc >= 0.25 then
         self._markAcc = 0
         self:RefreshMarkers()
@@ -2993,8 +3006,10 @@ function tools:TryEnable()
     ticker:SetScript("OnUpdate", function(_, elapsed)
         self._acc = (self._acc or 0) + elapsed
         if self._acc < 0.05 then return end
-        self._acc = 0
-        self:Update(GetTime())
+        local step = self._acc
+        self._acc = self._acc - 0.05
+        if self._acc > 0.05 then self._acc = 0 end
+        self:Update(GetTime(), step)
     end)
     self.ticker = ticker
     self:RefreshBar()

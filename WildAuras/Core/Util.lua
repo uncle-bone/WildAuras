@@ -81,6 +81,18 @@ local spellNameCache = {}
 local spellNameMiss = {}
 local RESTRICTED_RETRY = 30
 local MISS_RETRY = 300
+-- A tooltip build allocates a full tooltip table. In combat a hidden spell name
+-- can need one, but never more than a few per second.
+local TOOLTIP_MAX_PER_SEC = 4
+local tooltipWindowStart, tooltipWindowCount = 0, 0
+local function TakeTooltipSlot(now)
+    if now - tooltipWindowStart >= 1 then
+        tooltipWindowStart, tooltipWindowCount = now, 0
+    end
+    if tooltipWindowCount >= TOOLTIP_MAX_PER_SEC then return false end
+    tooltipWindowCount = tooltipWindowCount + 1
+    return true
+end
 
 -- True in combat lockdown, when the client can hide spell data.
 local function InCombatNow()
@@ -123,15 +135,20 @@ function U.SpellName(id)
     -- Building a tooltip allocates a full tooltip table. Ask for it only when
     -- the spell info functions hide their answer (combat), never for a plain
     -- miss such as an item ID in a buff list.
-    if hidden or InCombatNow() then
-        local tipName = TooltipSpellName(id)
-        if tipName then spellNameCache[id] = tipName; return tipName end
-        -- Try again later: a spell ID can become readable after the fight.
-        spellNameMiss[id] = now + RESTRICTED_RETRY
+    if hidden then
+        if TakeTooltipSlot(now) then
+            local tipName = TooltipSpellName(id)
+            if tipName then spellNameCache[id] = tipName; return tipName end
+            -- Try again later: a spell ID can become readable after the fight.
+            spellNameMiss[id] = now + RESTRICTED_RETRY
+            return nil
+        end
+        -- The tooltip budget for this second is used up: check again shortly.
+        spellNameMiss[id] = now + 1
         return nil
     end
-    -- Out of combat a miss never builds a tooltip. Check again much later in
-    -- case the ID becomes known, for example a spell learned after this call.
+    -- A plain miss never builds a tooltip. Check again much later in case the
+    -- ID becomes known, for example a spell learned after this call.
     spellNameMiss[id] = now + MISS_RETRY
     return nil
 end
@@ -313,8 +330,13 @@ local function AddKnown(name, rank, id, skip, lineName, icon)
     end
 end
 
+-- Expanded rank lists per spell ID, valid for one spellbook epoch.
+local expandCache = {}
 local function ScanSpellBook()
     if not spellBook.dirty then return end
+    -- A spellbook scan in combat is costly and can read hidden data. Keep the
+    -- last known spellbook until the fight ends.
+    if spellBookEpoch > 0 and InCombatNow() then return end
     spellBook.dirty = false
     spellBook.byName = {}
     spellBook.rankOf = {}
@@ -388,6 +410,12 @@ local function ScanSpellBook()
         end
     end
     spellBookEpoch = spellBookEpoch + 1
+    expandCache = {}
+end
+
+-- Run a pending spellbook scan now when combat allows it.
+function U.ScanSpellBookNow()
+    ScanSpellBook()
 end
 
 local function DirectSpellKnown(id)
@@ -491,16 +519,30 @@ end
 
 function U.ExpandSpellIds(ids)
     if spellBook.dirty then ScanSpellBook() end
+    local epoch = spellBookEpoch
     local out, seen = {}, {}
-    local function add(id)
-        if id and not seen[id] then seen[id] = true; out[#out + 1] = id end
-    end
     for _, id in ipairs(ids or {}) do
-        add(id)
-        local name = U.SpellName(id)
-        if name then
-            local ranks = spellBook.ranksByName[name]
-            if ranks then for _, rid in ipairs(ranks) do add(rid) end end
+        if id and not seen[id] then
+            local entry = expandCache[id]
+            -- A name that was not readable yet is not remembered: build it
+            -- again once the name cache has it.
+            if not entry or entry.epoch ~= epoch or (not entry.final and spellNameCache[id]) then
+                local list = { id }
+                local name = spellNameCache[id] or U.SpellName(id)
+                if name then
+                    local ranks = spellBook.ranksByName[name]
+                    if ranks then
+                        for _, rid in ipairs(ranks) do
+                            if rid ~= id then list[#list + 1] = rid end
+                        end
+                    end
+                end
+                entry = { epoch = epoch, ids = list, final = name ~= nil }
+                expandCache[id] = entry
+            end
+            for _, rid in ipairs(entry.ids) do
+                if not seen[rid] then seen[rid] = true; out[#out + 1] = rid end
+            end
         end
     end
     return out
@@ -533,6 +575,7 @@ function U.FitText(fs, text, maxWidth)
     if secret(maxWidth) then
         fs._waFitCache = nil
         if fs.SetText then pcall(fs.SetText, fs, text or "") end
+        fs._waFitShown = text or ""
         return text
     end
     if secret(text) then
@@ -548,15 +591,25 @@ function U.FitText(fs, text, maxWidth)
     end
     if not maxWidth or maxWidth <= 0 then
         if fs.SetText then pcall(fs.SetText, fs, text) end
+        fs._waFitShown = text
         return text
     end
     local cache = fs._waFitCache
     if cache and not secret(cache.raw) and cache.raw == text and cache.max == maxWidth then
-        if fs.SetText then pcall(fs.SetText, fs, cache.out) end
+        -- Truncated text is written again because the same FontString can also
+        -- be filled by SetFormattedText. Plain text is written only when needed.
+        if cache.out ~= cache.raw then
+            if fs.SetText then pcall(fs.SetText, fs, cache.out) end
+            fs._waFitShown = cache.out
+        elseif fs.SetText and fs._waFitShown ~= cache.out then
+            pcall(fs.SetText, fs, cache.out)
+            fs._waFitShown = cache.out
+        end
         return cache.out
     end
     if not fs.SetText then return text end
     pcall(fs.SetText, fs, text)
+    fs._waFitShown = text
     local okW, sw = pcall(fs.GetStringWidth, fs)
     if secret(sw) then
         fs._waFitCache = nil
@@ -588,6 +641,7 @@ function U.FitText(fs, text, maxWidth)
     end
     if ellipsisWidth > maxWidth then
         pcall(fs.SetText, fs, "")
+        fs._waFitShown = ""
         fs._waFitCache = { raw = text, max = maxWidth, out = "" }
         return ""
     end
@@ -604,6 +658,7 @@ function U.FitText(fs, text, maxWidth)
     end
     local out = text:sub(1, lo):gsub("%s+$", "") .. ellipsis
     pcall(fs.SetText, fs, out)
+    fs._waFitShown = out
     fs._waFitCache = { raw = text, max = maxWidth, out = out }
     return out
 end
@@ -634,26 +689,29 @@ function U.Cooldown(id, fallbackName)
     local blocked = false
     -- "blocked" means the modern call returned hidden numbers; the name retry
     -- and the older globals would only repeat that hidden answer.
-    local function readInfo(arg)
-        if not (C_Spell and C_Spell.GetSpellCooldown) then return false end
-        local ok, cd = pcall(C_Spell.GetSpellCooldown, arg)
-        if not ok or type(cd) ~= "table" then return false end
-        if issecrettable and issecrettable(cd) then blocked = true; return false end
-        if secret(cd.startTime) or secret(cd.duration) then blocked = true; return false end
-        local s0, d0 = U.Number(cd.startTime), U.Number(cd.duration)
-        if d0 and d0 > 0 then
-            start, dur = s0 or 0, d0
-            enabled = U.Bool(cd.isEnabled) or enabled
-            modRate = U.Number(cd.modRate) or modRate
-            return true
+    if C_Spell and C_Spell.GetSpellCooldown then
+        for pass = 1, 2 do
+            local arg = (pass == 1) and id or name
+            if not arg or (pass == 2 and blocked) then break end
+            local ok, cd = pcall(C_Spell.GetSpellCooldown, arg)
+            if ok and type(cd) == "table" then
+                if issecrettable and issecrettable(cd) then
+                    blocked = true
+                elseif secret(cd.startTime) or secret(cd.duration) then
+                    blocked = true
+                else
+                    local s0, d0 = U.Number(cd.startTime), U.Number(cd.duration)
+                    if d0 and d0 > 0 then
+                        start, dur = s0 or 0, d0
+                        enabled = U.Bool(cd.isEnabled) or enabled
+                        modRate = U.Number(cd.modRate) or modRate
+                        break
+                    end
+                end
+            end
         end
-        return false
     end
-    -- When the modern call answers with secret numbers, the name retry and the
-    -- older globals give the same hidden answer, so skip them until the fight ends.
-    local found = readInfo(id)
-    if not found and not blocked and name then readInfo(name) end
-    if not found and not blocked and dur == 0 and GetSpellCooldown then
+    if dur == 0 and not blocked and GetSpellCooldown then
         local ok, s0, d0, e0, r0 = pcall(GetSpellCooldown, id)
         if ok then
             start = U.Number(s0) or start
@@ -681,16 +739,17 @@ function U.Cooldown(id, fallbackName)
     -- duration object for the swipe. In combat the numbers are secret, so ask
     -- for the object there too.
     if C_Spell and C_Spell.GetSpellCooldownDuration and (dur <= 1.5 or blocked) then
-        local function readObj(arg)
+        for pass = 1, 2 do
+            local arg = (pass == 1) and id or name
+            if not arg then break end
             local okD, o = pcall(C_Spell.GetSpellCooldownDuration, arg, true)
-            if not (okD and o) then return nil end
-            local running = true
-            local okZ, z = pcall(function() return o:IsZero() end)
-            if okZ and not secret(z) then running = (z == false) end
-            return running and o or nil
+            if okD and o then
+                local running = true
+                local okZ, z = pcall(o.IsZero, o)
+                if okZ and not secret(z) then running = (z == false) end
+                if running then obj = o; break end
+            end
         end
-        obj = readObj(id)
-        if not obj and name then obj = readObj(name) end
     end
     return start, dur, enabled, remaining, modRate, obj
 end
@@ -746,11 +805,14 @@ function U.SpellDuration(id)
         local defaults = { [1978] = 15, [3043] = 15, [3044] = 15, [3045] = 15, [14269] = 15 }
         secs = defaults[id]
     end
-    -- Do not remember a failed combat read for long; try again after a pause.
-    if secs or not (InCombatLockdown and InCombatLockdown()) then
-        durationCache[id] = secs or false
-    else
+    -- Only a real duration is cached. A miss is checked again later, because
+    -- spell data can still load after this call.
+    if secs then
+        durationCache[id] = secs
+    elseif InCombatLockdown and InCombatLockdown() then
         durationMiss[id] = now + RESTRICTED_RETRY
+    else
+        durationMiss[id] = now + MISS_RETRY
     end
     return secs
 end
@@ -779,24 +841,27 @@ function U.Charges(id, fallbackName)
     local charges, maxCharges, start, dur
     local name = U.SpellName(id) or fallbackName
     local blocked = false
-    local function read(arg)
-        if not (C_Spell and C_Spell.GetSpellCharges) then return false end
-        local ok, tbl = pcall(C_Spell.GetSpellCharges, arg)
-        if not ok or type(tbl) ~= "table" then return false end
-        if issecrettable and issecrettable(tbl) then blocked = true; return false end
-        if secret(tbl.currentCharges) or secret(tbl.maxCharges)
-            or secret(tbl.cooldownStartTime) or secret(tbl.cooldownDuration) then
-            blocked = true
-            return false
+    if C_Spell and C_Spell.GetSpellCharges then
+        for pass = 1, 2 do
+            local arg = (pass == 1) and id or name
+            if not arg or (pass == 2 and blocked) then break end
+            local ok, tbl = pcall(C_Spell.GetSpellCharges, arg)
+            if ok and type(tbl) == "table" then
+                if issecrettable and issecrettable(tbl) then
+                    blocked = true
+                elseif secret(tbl.currentCharges) or secret(tbl.maxCharges)
+                    or secret(tbl.cooldownStartTime) or secret(tbl.cooldownDuration) then
+                    blocked = true
+                else
+                    charges = U.Number(tbl.currentCharges)
+                    maxCharges = U.Number(tbl.maxCharges)
+                    start = U.Number(tbl.cooldownStartTime)
+                    dur = U.Number(tbl.cooldownDuration)
+                    if charges ~= nil then break end
+                end
+            end
         end
-        charges = U.Number(tbl.currentCharges)
-        maxCharges = U.Number(tbl.maxCharges)
-        start = U.Number(tbl.cooldownStartTime)
-        dur = U.Number(tbl.cooldownDuration)
-        return charges ~= nil
     end
-    local found = read(id)
-    if not found and not blocked and name then read(name) end
     if charges == nil and not blocked and GetSpellCharges then
         local ok, c, m, s, d = pcall(GetSpellCharges, id)
         if ok then
@@ -959,63 +1024,72 @@ end
 
 function U.IsUsable(id, fallbackName)
     local name = U.SpellName(id) or fallbackName
-    -- Returns usable, noMana, answered. "answered" means the client gave a
-    -- secret value, so asking again by name or through the older global
-    -- cannot help.
-    local function attempt(arg)
-        if C_Spell and C_Spell.IsSpellUsable then
-            local ok, usable, noMana = pcall(C_Spell.IsSpellUsable, arg)
-            if ok then
-                if secret(usable) or secret(noMana) then return nil, nil, true end
-                local u = U.Bool(usable)
-                if u ~= nil then return u, U.Bool(noMana), true end
+    -- An answered secret value means asking again by name or through the older
+    -- global cannot help.
+    for pass = 1, 2 do
+        local arg = (pass == 1) and id or name
+        if arg then
+            local answered = false
+            if C_Spell and C_Spell.IsSpellUsable then
+                local ok, usable, noMana = pcall(C_Spell.IsSpellUsable, arg)
+                if ok then
+                    if secret(usable) or secret(noMana) then
+                        answered = true
+                    else
+                        local u = U.Bool(usable)
+                        if u ~= nil then return u, U.Bool(noMana) end
+                    end
+                end
             end
-        end
-        if IsUsableSpell then
-            local ok, usable, noMana = pcall(IsUsableSpell, arg)
-            if ok then
-                if secret(usable) or secret(noMana) then return nil, nil, true end
-                local u = U.Bool(usable)
-                if u ~= nil then return u, U.Bool(noMana), true end
+            if not answered and IsUsableSpell then
+                local ok, usable, noMana = pcall(IsUsableSpell, arg)
+                if ok then
+                    if secret(usable) or secret(noMana) then
+                        answered = true
+                    else
+                        local u = U.Bool(usable)
+                        if u ~= nil then return u, U.Bool(noMana) end
+                    end
+                end
             end
+            if answered then return true, false end
         end
-        return nil, nil, false
-    end
-    local u, nm, answered = attempt(id)
-    if u ~= nil then return u, nm end
-    if answered then return true, false end
-    if name then
-        u, nm = attempt(name)
-        if u ~= nil then return u, nm end
     end
     return true, false
 end
 
 function U.InRange(id, fallbackName)
     local name = U.SpellName(id) or fallbackName
-    local function attempt(arg)
-        if C_Spell and C_Spell.IsSpellInRange then
-            local ok, res = pcall(C_Spell.IsSpellInRange, arg, "target")
-            if ok then
-                if secret(res) then return nil, true end
-                local value = U.Bool(res)
-                if value ~= nil then return value, true end
+    for pass = 1, 2 do
+        local arg = (pass == 1) and id or name
+        if arg then
+            local answered = false
+            if C_Spell and C_Spell.IsSpellInRange then
+                local ok, res = pcall(C_Spell.IsSpellInRange, arg, "target")
+                if ok then
+                    if secret(res) then
+                        answered = true
+                    else
+                        local value = U.Bool(res)
+                        if value ~= nil then return value end
+                    end
+                end
             end
-        end
-        if IsSpellInRange then
-            local ok, res = pcall(IsSpellInRange, arg, "target")
-            if ok then
-                if secret(res) then return nil, true end
-                local value = U.Bool(res)
-                if value ~= nil then return value, true end
+            if not answered and IsSpellInRange then
+                local ok, res = pcall(IsSpellInRange, arg, "target")
+                if ok then
+                    if secret(res) then
+                        answered = true
+                    else
+                        local value = U.Bool(res)
+                        if value ~= nil then return value end
+                    end
+                end
             end
+            if answered then return nil end
         end
-        return nil, false
     end
-    local value, answered = attempt(id)
-    if value ~= nil or answered then return value end
-    if name then value = attempt(name) end
-    return value
+    return nil
 end
 
 function U.HasTarget()
@@ -1119,6 +1193,7 @@ end
 
 -- True when the raw aura list contains fields that cannot be read in combat.
 -- In that state a missing match cannot prove that a buff is absent.
+local AURA_SECRET_FIELDS = { "spellId", "name", "icon", "expirationTime", "duration", "applications", "charges", "sourceUnit" }
 function U.AuraFieldsSecret(unit, filter)
     local key = tostring(unit) .. "|" .. tostring(filter)
     if rawSecret[key] then return true end
@@ -1127,7 +1202,7 @@ function U.AuraFieldsSecret(unit, filter)
     for _, aura in ipairs(raw) do
         if type(aura) == "table" then
             if (issecrettable and issecrettable(aura)) or secret(aura) then return true end
-            for _, field in ipairs({ "spellId", "name", "icon", "expirationTime", "duration", "applications", "charges", "sourceUnit" }) do
+            for _, field in ipairs(AURA_SECRET_FIELDS) do
                 if secret(aura[field]) then return true end
             end
             local sid = aura.spellId
@@ -1193,6 +1268,13 @@ function U.ResetAuraCache()
     rawSecret = {}
 end
 
+local function AuraEarlier(a, b)
+    local ea = a.expirationTime > 0 and a.expirationTime or math.huge
+    local eb = b.expirationTime > 0 and b.expirationTime or math.huge
+    if ea ~= eb then return ea < eb end
+    return (a.spellId or 0) < (b.spellId or 0)
+end
+
 function U.GetAuraMap(unit, filter)
     local key = tostring(unit) .. "|" .. tostring(filter)
     local map = auraCache[key]
@@ -1211,12 +1293,7 @@ function U.GetAuraMap(unit, filter)
         end
     end
     for _, entries in pairs(map) do
-        table.sort(entries, function(a, b)
-            local ea = a.expirationTime > 0 and a.expirationTime or math.huge
-            local eb = b.expirationTime > 0 and b.expirationTime or math.huge
-            if ea ~= eb then return ea < eb end
-            return (a.spellId or 0) < (b.spellId or 0)
-        end)
+        if #entries > 1 then table.sort(entries, AuraEarlier) end
     end
     auraCache[key] = map
     return map

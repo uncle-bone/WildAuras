@@ -716,10 +716,10 @@ function reminders:SampleIcon(classToken, spec)
 end
 
 function reminders:MissingEntries(now)
-    EnsureCastMemory()
-    RefreshRemembered()
     local out, seen = {}, {}
     if not self:ShouldShow() then return out end
+    EnsureCastMemory()
+    RefreshRemembered()
     local p = Prof()
     local classToken = WA.module and WA.module.classToken
     local spec = CurrentSpec()

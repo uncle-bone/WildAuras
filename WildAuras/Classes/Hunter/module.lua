@@ -903,7 +903,7 @@ local function SpecializationAPI(classToken, names)
     return nil, nil
 end
 
-local function DetectSpec(classToken)
+local function DetectSpecNow(classToken)
     local names = SPEC_NAMES_BY_CLASS[classToken] or SPEC_NAMES
     local idx, nm = TalentTabSpec(classToken)
     if idx then return idx, nm or names[idx] or ("Spec " .. tostring(idx)) end
@@ -920,6 +920,19 @@ local function DetectSpec(classToken)
     idx, nm = SpecializationAPI(classToken, names)
     if idx then return idx, nm end
     return nil, nil
+end
+
+-- Spec detection reads talent tabs and spell signatures. The result is cached
+-- for two seconds so a 10 Hz refresh does not repeat those calls.
+local specCache = {}
+local SPEC_CACHE_SECONDS = 2
+local function DetectSpec(classToken)
+    local now = (GetTime and GetTime()) or 0
+    local cached = specCache[classToken]
+    if cached and (now - cached.at) < SPEC_CACHE_SECONDS then return cached.idx, cached.name end
+    local idx, nm = DetectSpecNow(classToken)
+    specCache[classToken] = { at = now, idx = idx, name = nm }
+    return idx, nm
 end
 
 local function PlayerClassToken()
@@ -1741,6 +1754,7 @@ function module:ApplyCastLook()
         WA.Anchors:SetBounds("cast", look.width, look.height, self._reflowCast == true)
     end
     self._reflowCast = false
+    c._shownName = nil
     if c.active then self:UpdateCast() end
     self:ApplyBarText()
 end
@@ -1752,7 +1766,8 @@ function module:UpdateCast()
         if c.box:IsShown() then c.box:Hide() end
         return
     end
-    local rem = c.start + c.dur - GetTime()
+    local now = GetTime()
+    local rem = c.start + c.dur - now
     if rem <= 0 then
         c.active = false
         c.box:Hide()
@@ -1763,9 +1778,16 @@ function module:UpdateCast()
     local pct = math.max(0, math.min(1, rem / c.dur))
     if not c.channel then pct = 1 - pct end
     c.fill:SetWidth(math.max(0, pct) * look.width)
-    U.FitText(c.nameText, c.name or "", math.max(20, look.width - 108))
-    c.time:SetText(U.FormatDuration(rem))
-    if c.iconTex then c.icon:SetTexture(c.iconTex) end
+    if c._shownName ~= c.name then
+        c._shownName = c.name
+        U.FitText(c.nameText, c.name or "", math.max(20, look.width - 108))
+    end
+    if not c._textAt or now - c._textAt >= 0.05 then
+        c._textAt = now
+        local text = U.FormatDuration(rem)
+        if c._shownTime ~= text then c._shownTime = text; c.time:SetText(text) end
+    end
+    if c.iconTex and c._shownIcon ~= c.iconTex then c._shownIcon = c.iconTex; c.icon:SetTexture(c.iconTex) end
 end
 
 function module:StartCast(channel, fallbackSpell)
@@ -1944,6 +1966,7 @@ function module:ApplyTargetCastLook()
         WA.Anchors:SetBounds("targetcast", look.width, look.height, self._reflowTarget == true)
     end
     self._reflowTarget = false
+    tc._shownName = nil
     if tc.active then self:UpdateTargetCast() end
 end
 
@@ -1954,7 +1977,8 @@ function module:UpdateTargetCast()
         if tc.box:IsShown() then tc.box:Hide() end
         return
     end
-    local rem = tc.start + tc.dur - GetTime()
+    local now = GetTime()
+    local rem = tc.start + tc.dur - now
     if rem <= 0 then
         tc.active = false
         if tc.box:IsShown() then tc.box:Hide() end
@@ -1965,9 +1989,16 @@ function module:UpdateTargetCast()
     local pct = math.max(0, math.min(1, rem / tc.dur))
     if not tc.channel then pct = 1 - pct end
     tc.fill:SetWidth(math.max(0, pct) * look.width)
-    U.FitText(tc.nameText, tc.name or "", math.max(20, look.width - 96))
-    tc.time:SetText(U.FormatDuration(rem))
-    if tc.iconTex then tc.icon:SetTexture(tc.iconTex) end
+    if tc._shownName ~= tc.name then
+        tc._shownName = tc.name
+        U.FitText(tc.nameText, tc.name or "", math.max(20, look.width - 96))
+    end
+    if not tc._textAt or now - tc._textAt >= 0.05 then
+        tc._textAt = now
+        local text = U.FormatDuration(rem)
+        if tc._shownTime ~= text then tc._shownTime = text; tc.time:SetText(text) end
+    end
+    if tc.iconTex and tc._shownIcon ~= tc.iconTex then tc._shownIcon = tc.iconTex; tc.icon:SetTexture(tc.iconTex) end
 end
 
 -- Poll UnitCastingInfo / UnitChannelInfo so tradeskill casts (Skinning, gathering, opening) also show.
@@ -2625,7 +2656,6 @@ function module:CreateDisplays()
             "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED",
             "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE",
             "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_TARGET_CHANGED",
-            "UNIT_HEALTH", "UNIT_POWER_UPDATE", "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
             "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
         }) do R:AddEvent(ev) end
         R:Hook(function(event, a1, a2)
@@ -2670,6 +2700,10 @@ function module:RebuildSpellBars()
             end
         end
     end
+    -- Free the replaced frames and drop them from the runtime list.
+    for slot in pairs(cleaned) do R:ReleaseSlot(slot) end
+    R:CompactSlots()
+    module._barGen = (module._barGen or 0) + 1
     -- Move Main Bar edits from older profiles to each stance and form list once.
     if not self.generic and (self.classToken == "WARRIOR" or self.classToken == "DRUID") then
         local legacy = PeekEdits("main")
@@ -2965,6 +2999,7 @@ end
 -- Auras in combat --------------------------------------------------------------
 -- The client can make aura names, spell IDs and timers secret in combat. Keep a
 -- readable snapshot from out of combat and use cast memory to track changes.
+local AURA_SNAP_COMBOS = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" } }
 function module:UpdateAuraSnapshots()
     self._auraSnap = self._auraSnap or {}
     self._spellNames = self._spellNames or {}
@@ -2981,65 +3016,89 @@ function module:UpdateAuraSnapshots()
         end
         self._primedSpellNames = true
     end
-    local combos = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" } }
-    for _, pair in ipairs(combos) do
+    local hasTarget = U.HasTarget()
+    self._snapIndex = self._snapIndex or {}
+    for _, pair in ipairs(AURA_SNAP_COMBOS) do
         local unit, filter = pair[1], pair[2]
-        local snap = {}
-        -- One cached read per unit and filter. The same map feeds the target
-        -- and buff lookups for the rest of this refresh pass.
-        local map = U.GetAuraMap(unit, filter)
-        for id, entries in pairs(map) do
-            for _, aura in ipairs(entries) do
-                local sid = aura.spellId or id
-                if sid then
-                    snap[#snap + 1] = aura
-                    if aura.name then self._spellNames[sid] = aura.name end
+        if unit ~= "target" or hasTarget then
+            local snap, byId, byName = {}, {}, {}
+            -- One cached read per unit and filter. The same map feeds the target
+            -- and buff lookups for the rest of this refresh pass.
+            local map = U.GetAuraMap(unit, filter)
+            for id, entries in pairs(map) do
+                for _, aura in ipairs(entries) do
+                    local sid = aura.spellId or id
+                    if sid then
+                        snap[#snap + 1] = aura
+                        if not byId[sid] then byId[sid] = aura end
+                        if aura.name then
+                            self._spellNames[sid] = aura.name
+                            local low = aura.name:lower()
+                            if not byName[low] then byName[low] = aura end
+                        end
+                    end
                 end
             end
-        end
-        if unit == "target" and filter == "HARMFUL" then
-            for _, a in ipairs(snap) do
-                if a.name then self._harmfulNames[a.name:lower()] = true end
+            if unit == "target" and filter == "HARMFUL" then
+                for low in pairs(byName) do self._harmfulNames[low] = true end
+            elseif unit == "player" and filter == "HELPFUL" then
+                for low in pairs(byName) do self._helpfulNames[low] = true end
             end
-        elseif unit == "player" and filter == "HELPFUL" then
-            for _, a in ipairs(snap) do
-                if a.name then self._helpfulNames[a.name:lower()] = true end
+            local key = unit .. "|" .. filter
+            local old = self._auraSnap[key]
+            if inCombat and #snap == 0 and old and #old > 0 then
+                -- Combat can return an empty aura list. Keep the readable
+                -- pre-combat snapshot; its expiry check drops old buffs.
+            else
+                self._auraSnap[key] = snap
+                self._snapIndex[key] = { byId = byId, byName = byName }
             end
-        end
-        local key = unit .. "|" .. filter
-        local old = self._auraSnap[key]
-        if inCombat and #snap == 0 and old and #old > 0 then
-            -- Combat can return an empty aura list. Keep the readable
-            -- pre-combat snapshot; its expiry check drops old buffs.
-        else
-            self._auraSnap[key] = snap
         end
     end
 end
 
 function module:GetSnapshotAura(unit, filter, id, names)
-    local snap = self._auraSnap and self._auraSnap[tostring(unit) .. "|" .. tostring(filter)]
+    local key = tostring(unit) .. "|" .. tostring(filter)
+    local snap = self._auraSnap and self._auraSnap[key]
     if not snap then return nil end
     local now = GetTime()
-    local wantedName = id and self._spellNames and self._spellNames[id] or nil
-    if wantedName then wantedName = wantedName:lower() end
-    for _, a in ipairs(snap) do
-        local live = (not a.expirationTime or a.expirationTime <= 0 or a.expirationTime > now)
-        if live then
-            local nm = a.name and a.name:lower() or nil
-            local match = (id ~= nil and a.spellId == id)
-                or (wantedName ~= nil and nm ~= nil and nm == wantedName)
-                or (id == nil and names ~= nil and nm ~= nil and names[nm] == true)
-            if match then
-                -- Use the snapshot's own spell ID: a name match for one tracked
-                -- rank must not relabel the aura with another tracked spell.
-                return {
-                    spellId = a.spellId or id, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
-                    expirationTime = a.expirationTime or 0, duration = a.duration or 0,
-                    stacks = a.stacks or 1, sourceUnit = a.sourceUnit, isHelpful = a.isHelpful, synthetic = true,
-                }
+    local idx = self._snapIndex and self._snapIndex[key]
+    local found
+    if idx then
+        if id ~= nil then
+            found = idx.byId[id]
+            if not found then
+                local wantedName = self._spellNames and self._spellNames[id]
+                if wantedName then found = idx.byName[wantedName:lower()] end
+            end
+        elseif names then
+            for nm in pairs(names) do
+                found = idx.byName[nm]
+                if found then break end
             end
         end
+    else
+        local wantedName = id and self._spellNames and self._spellNames[id] or nil
+        if wantedName then wantedName = wantedName:lower() end
+        for _, a in ipairs(snap) do
+            local live = (not a.expirationTime or a.expirationTime <= 0 or a.expirationTime > now)
+            if live then
+                local nm = a.name and a.name:lower() or nil
+                local match = (id ~= nil and a.spellId == id)
+                    or (wantedName ~= nil and nm ~= nil and nm == wantedName)
+                    or (id == nil and names ~= nil and nm ~= nil and names[nm] == true)
+                if match then found = a; break end
+            end
+        end
+    end
+    if found and (not found.expirationTime or found.expirationTime <= 0 or found.expirationTime > now) then
+        -- Use the snapshot's own spell ID: a name match for one tracked
+        -- rank must not relabel the aura with another tracked spell.
+        return {
+            spellId = found.spellId or id, snapshotSpellId = found.spellId, name = found.name, icon = found.icon,
+            expirationTime = found.expirationTime or 0, duration = found.duration or 0,
+            stacks = found.stacks or 1, sourceUnit = found.sourceUnit, isHelpful = found.isHelpful, synthetic = true,
+        }
     end
     return nil
 end
@@ -3068,7 +3127,7 @@ local function IsAspectActive(slot)
             if nm and names[nm:lower()] then return true end
         end
     end
-    if U.AuraFieldsSecret("player", "HELPFUL") or (InCombatLockdown and InCombatLockdown()) then
+    if (InCombatLockdown and InCombatLockdown()) or U.AuraFieldsSecret("player", "HELPFUL") then
         for _, id in ipairs(ids) do
             local mem = module.buffMemory and module.buffMemory[id]
             if mem and GetTime() < mem.exp then return true end
@@ -3193,18 +3252,24 @@ function module:HookDebuffMemory()
     self.pendingCasts = self.pendingCasts or {}
     R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
     R:AddEvent("UNIT_AURA")
+    local buffIdsCache
     local function trackedBuffIds()
+        if buffIdsCache then return buffIdsCache end
         local out = {}
         for _, cat in ipairs(data.buffs or {}) do
             if (cat.unit or "player") == "player" then
                 for _, id in ipairs(cat.ids or {}) do out[#out + 1] = id end
             end
         end
+        buffIdsCache = out
         return out
     end
     -- Every main bar spell can put a debuff on the target, not only the class
     -- pack debuff list. Track harmful casts and readable target auras by ID and name.
+    local trackedCache, trackedCacheKey
     local function trackedDebuffIds()
+        local cacheKey = tostring(U.SpellBookEpoch and U.SpellBookEpoch() or 0) .. ":" .. tostring(module._barGen or 0)
+        if trackedCache and trackedCacheKey == cacheKey then return trackedCache end
         local out, seen = {}, {}
         local function add(id)
             id = tonumber(id)
@@ -3227,6 +3292,7 @@ function module:HookDebuffMemory()
                 for _, id in ipairs(slot.spells or {}) do add(id) end
             end
         end
+        trackedCache, trackedCacheKey = out, cacheKey
         return out
     end
     local buffIds = trackedBuffIds()
@@ -3263,8 +3329,12 @@ function module:HookDebuffMemory()
         for i = pos, stop do
             local id = queue[i]
             if id then
-                U.SpellName(id); U.SpellDuration(id); U.SpellTexture(id)
-                done[id] = true
+                local nm = U.SpellName(id)
+                -- Item IDs have no spell name and no duration: skip the tooltip read.
+                local dur = nm and U.SpellDuration(id) or nil
+                local tex = U.SpellTexture(id)
+                -- Keep unresolved IDs for the next spellbook scan.
+                if nm or dur or tex then done[id] = true end
             end
         end
         self._warmPos = stop + 1
@@ -3392,6 +3462,10 @@ function module:HookDebuffMemory()
             if module._auraSnap then
                 module._auraSnap["target|HARMFUL"] = {}
                 module._auraSnap["target|HELPFUL"] = {}
+            end
+            if module._snapIndex then
+                module._snapIndex["target|HARMFUL"] = nil
+                module._snapIndex["target|HELPFUL"] = nil
             end
         end
     end)
@@ -3705,137 +3779,147 @@ local function AuraFilterFor(cat)
     return cat.filter or "HELPFUL"
 end
 
+local function AuraEarlier(a, b)
+    local ea = (a.expirationTime and a.expirationTime > 0) and a.expirationTime or math.huge
+    local eb = (b.expirationTime and b.expirationTime > 0) and b.expirationTime or math.huge
+    if ea ~= eb then return ea < eb end
+    return (a.spellId or 0) < (b.spellId or 0)
+end
+
 local function GatherCategoryAuras(cat, test)
     local unit = cat.unit or "player"
     local filter = AuraFilterFor(cat)
     local map = U.GetAuraMap(unit, filter)
     local out, seen = {}, {}
-    local rawList, rawScanned = nil, false
-    local rawAsked = {}
     local epoch = U.SpellBookEpoch()
-    local idList, namesMap, idSet
     local inCombatNow = (InCombatLockdown and InCombatLockdown()) and true or false
-    if cat._expanded and cat._expandedEpoch == epoch and cat._nameMap and cat._idSet and not U.IsSpellBookDirty()
+    local idList, namesMap, idSet, nameOf
+    if cat._expanded and cat._expandedEpoch == epoch and cat._nameMap and cat._idSet
         and (not cat._nameMapPartial or inCombatNow) then
         idList = cat._expanded
         namesMap = cat._nameMap
         idSet = cat._idSet
+        nameOf = cat._nameOf or {}
     else
         -- Names and known ranks are fixed per spellbook. Build them once, not
         -- on every refresh: buff lists hold hundreds of item IDs with no name.
         -- In combat build the map from saved names only, so a shapeshift does
         -- not read a tooltip for every nameless ID; finish it after combat.
         idList = U.ExpandSpellIds(cat.ids)
-        namesMap = {}
+        namesMap, nameOf = {}, {}
         for _, id in ipairs(idList) do
             local nm = (module._spellNames and module._spellNames[id]) or (not inCombatNow and U.SpellName(id)) or nil
-            if nm then namesMap[nm:lower()] = true end
+            if nm then namesMap[nm:lower()] = true; nameOf[id] = nm end
         end
         idSet = {}
-        for _, id in ipairs(cat.ids or {}) do idSet[id] = true end
+        for _, id in ipairs(idList) do idSet[id] = true end
         cat._expanded = idList
         cat._expandedEpoch = epoch
         cat._nameMap = namesMap
         cat._nameMapPartial = inCombatNow
         cat._idSet = idSet
+        cat._nameOf = nameOf
     end
     -- Name match on the raw aura list (fields can be secret in combat).
-    -- Ask once per spell name, not once per known rank.
+    -- The raw list is indexed once per refresh by lower name and spell name.
+    local rawIndex, rawScanned = nil, false
     local function RawMatch(want, fallbackId)
         if not want then return nil end
-        if rawAsked[want] ~= nil then return rawAsked[want] or nil end
-        rawAsked[want] = false
         if not rawScanned then
             rawScanned = true
-            rawList = U.GetRawAuras(unit, filter)
-        end
-        if not rawList then return nil end
-        for _, raw in ipairs(rawList) do
-            if type(raw) == "table" then
-                local nm = U.Str(raw.name)
-                local matched = (nm == want) or (nm ~= nil and nm:lower() == want:lower())
-                local rid = nil
-                if not U.IsSecret(raw.spellId) then rid = U.Number(raw.spellId) end
-                if not matched and rid then matched = (U.SpellName(rid) == want) end
-                if matched then
-                    local durObj = nil
-                    if C_UnitAuras and C_UnitAuras.GetAuraDuration then
-                        local inst = U.Number(raw.auraInstanceID)
-                        if inst then
-                            local okD, o = pcall(C_UnitAuras.GetAuraDuration, unit, inst)
-                            if okD and o then durObj = o end
+            local rawList = U.GetRawAuras(unit, filter)
+            if type(rawList) == "table" then
+                rawIndex = {}
+                for _, raw in ipairs(rawList) do
+                    if type(raw) == "table" then
+                        local nm = U.Str(raw.name)
+                        if nm then
+                            local low = nm:lower()
+                            if not rawIndex[low] then rawIndex[low] = raw end
+                        end
+                        local rid = nil
+                        if not U.IsSecret(raw.spellId) then rid = U.Number(raw.spellId) end
+                        if rid then
+                            local sname = U.SpellName(rid)
+                            if type(sname) == "string" then
+                                local low = sname:lower()
+                                if not rawIndex[low] then rawIndex[low] = raw end
+                            end
                         end
                     end
-                    rawAsked[want] = { {
-                        spellId = rid or fallbackId,
-                        expirationTime = U.Number(raw.expirationTime) or 0,
-                        duration = U.Number(raw.duration) or 0,
-                        durationObject = durObj,
-                        stacks = U.Number(raw.applications) or 1,
-                        icon = U.TextureValue(raw.icon),
-                        sourceUnit = U.Str(raw.sourceUnit),
-                        name = nm,
-                    } }
-                    return rawAsked[want]
                 end
             end
         end
-        return nil
+        local raw = rawIndex and rawIndex[want:lower()]
+        if not raw then return nil end
+        local exp = U.Number(raw.expirationTime) or 0
+        local dur = U.Number(raw.duration) or 0
+        local durObj = nil
+        if exp <= 0 and dur <= 0 and C_UnitAuras and C_UnitAuras.GetAuraDuration then
+            local inst = U.Number(raw.auraInstanceID)
+            if inst then
+                local okD, o = pcall(C_UnitAuras.GetAuraDuration, unit, inst)
+                if okD and o then durObj = o end
+            end
+        end
+        local rid = nil
+        if not U.IsSecret(raw.spellId) then rid = U.Number(raw.spellId) end
+        return { {
+            spellId = rid or fallbackId,
+            expirationTime = exp,
+            duration = dur,
+            durationObject = durObj,
+            stacks = U.Number(raw.applications) or 1,
+            icon = U.TextureValue(raw.icon),
+            sourceUnit = U.Str(raw.sourceUnit),
+            name = U.Str(raw.name) or want,
+        } }
     end
-    local function AuraKey(aura)
-        local nm = U.Str(aura.name)
-        return (nm or ("id:" .. tostring(aura.spellId))) .. "|" .. tostring(aura.expirationTime or 0)
-    end
-    local secretNow = U.AuraFieldsSecret(unit, filter) or (InCombatLockdown and InCombatLockdown())
+    local secretNow = inCombatNow or U.AuraFieldsSecret(unit, filter)
+    local now = GetTime()
+    local hasTarget = (unit ~= "target") or U.HasTarget()
     for _, id in ipairs(idList) do
         local entries = map[id]
-        local nmId = (module._spellNames and module._spellNames[id]) or U.SpellName(id)
+        local nmId = (module._spellNames and module._spellNames[id]) or nameOf[id]
         -- Item IDs in buff lists have no name and no tracked ID. Skip every
         -- lookup for them; only a live aura map entry can match.
-        local trackedId = nmId ~= nil or (idSet and idSet[id]) or MAIN_DEBUFF_IDS[id] or false
         if not entries and nmId then
             entries = RawMatch(nmId, id)
         end
-        if not entries and secretNow and trackedId then
+        if not entries and secretNow then
             if unit == "target" then
-                local memId = nil
-                if MAIN_DEBUFF_IDS[id] then memId = id end
-                if not memId then memId = U.MatchTrackedId(id, cat.ids) end
-                local mem = memId and module.debuffMemory and module.debuffMemory[memId]
+                local mem = module.debuffMemory and module.debuffMemory[id]
                 if not mem and nmId and module.debuffMemoryName then
-                    mem = module.debuffMemoryName[nmId:lower()]; memId = memId or id
+                    mem = module.debuffMemoryName[nmId:lower()]
                 end
-                local memOk = mem and GetTime() < mem.exp and U.HasTarget()
+                local memOk = mem and now < mem.exp and U.HasTarget()
                 if memOk then
                     local okG, raw = pcall(UnitGUID, "target")
                     local guid = okG and U.Str(raw) or nil
                     if not ((not mem.guid) or (guid ~= nil and mem.guid == guid)) then memOk = false end
                 end
                 if memOk then
-                    entries = { { spellId = memId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[memId]) or U.SpellName(memId) or nmId } }
+                    entries = { { spellId = id, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[id]) or nmId } }
                 end
             elseif unit == "player" then
                 -- Cast memory covers buffs cast in combat when the client hides aura data.
-                local memId
-                if nmId then memId = U.MatchTrackedId(id, cat.ids) elseif idSet and idSet[id] then memId = id end
-                local mem = memId and module.buffMemory and module.buffMemory[memId]
+                local mem = module.buffMemory and module.buffMemory[id]
                 if not mem and nmId and module.buffMemoryName then
-                    mem = module.buffMemoryName[nmId:lower()]; memId = memId or id
+                    mem = module.buffMemoryName[nmId:lower()]
                 end
-                if mem and GetTime() < mem.exp then
-                    entries = { { spellId = memId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[memId]) or U.SpellName(memId) or nmId } }
+                if mem and now < mem.exp then
+                    entries = { { spellId = id, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[id]) or nmId } }
                 end
             end
         end
-        if not entries and secretNow and trackedId then
-            if unit ~= "target" or U.HasTarget() then
-                local snap = module:GetSnapshotAura(unit, filter, id, namesMap)
-                if snap then entries = { snap } end
-            end
+        if not entries and secretNow and hasTarget then
+            local snap = module:GetSnapshotAura(unit, filter, id, nil)
+            if snap then entries = { snap } end
         end
         if entries then
             for _, aura in ipairs(entries) do
-                local key = AuraKey(aura)
+                local nm = U.Str(aura.name)
+                local key = (nm or ("id:" .. tostring(aura.spellId))) .. "|" .. tostring(aura.expirationTime or 0)
                 if not seen[key] then
                     seen[key] = true
                     out[#out + 1] = aura
@@ -3843,12 +3927,7 @@ local function GatherCategoryAuras(cat, test)
             end
         end
     end
-    table.sort(out, function(a, b)
-        local ea = (a.expirationTime and a.expirationTime > 0) and a.expirationTime or math.huge
-        local eb = (b.expirationTime and b.expirationTime > 0) and b.expirationTime or math.huge
-        if ea ~= eb then return ea < eb end
-        return (a.spellId or 0) < (b.spellId or 0)
-    end)
+    if #out > 1 then table.sort(out, AuraEarlier) end
     local limit = math.min(cat.max or 8, #out)
     local result = {}
     for i = 1, limit do result[i] = out[i] end
@@ -3881,9 +3960,7 @@ local function DisplayAuraSlot(slot, aura, test)
     slot.tooltipTitle = nil
     slot.aura = aura
     R:SetSlotVisible(slot, true)
-    if aura.durationObject and R.SetSlotCooldownObject and R:SetSlotCooldownObject(slot, aura.durationObject) then
-        slot.cdEnd = 0
-    elseif aura.expirationTime and aura.expirationTime > 0 and aura.duration and aura.duration > 0 then
+    if aura.expirationTime and aura.expirationTime > 0 and aura.duration and aura.duration > 0 then
         slot.cdObject = nil
         local start = aura.expirationTime - aura.duration
         local text = U.FormatDuration(math.max(0, aura.expirationTime - GetTime()))
@@ -3893,6 +3970,8 @@ local function DisplayAuraSlot(slot, aura, test)
         elseif slot.cooldown and slot.cooldown.SetCooldown then
             pcall(slot.cooldown.SetCooldown, slot.cooldown, start, aura.duration)
         end
+        slot.cdEnd = 0
+    elseif aura.durationObject and R.SetSlotCooldownObject and R:SetSlotCooldownObject(slot, aura.durationObject) then
         slot.cdEnd = 0
     else
         if R.ApplySlotCooldown then
@@ -3984,13 +4063,8 @@ local function GatherWatchedName(name, kind, test)
             end
         end
     end
-    table.sort(out, function(a, b)
-        local ea = (a.expirationTime and a.expirationTime > 0) and a.expirationTime or math.huge
-        local eb = (b.expirationTime and b.expirationTime > 0) and b.expirationTime or math.huge
-        if ea ~= eb then return ea < eb end
-        return (a.spellId or 0) < (b.spellId or 0)
-    end)
-    if #out == 0 and (U.AuraFieldsSecret(unit, filter) or (InCombatLockdown and InCombatLockdown())) then
+    if #out > 1 then table.sort(out, AuraEarlier) end
+    if #out == 0 and ((InCombatLockdown and InCombatLockdown()) or U.AuraFieldsSecret(unit, filter)) then
         if unit ~= "target" or U.HasTarget() then
             local snap = module:GetSnapshotAura(unit, filter, nil, { [want] = true })
             if snap then out[1] = snap end
@@ -4186,10 +4260,11 @@ local function GetProcAuras(test)
         local map = U.GetAuraMap("player", "HELPFUL")
         local now = GetTime()
         local epoch = U.SpellBookEpoch()
+        local secretNow = (InCombatLockdown and InCombatLockdown()) or U.AuraFieldsSecret("player", "HELPFUL")
         for ci, cat in ipairs(data.buffs) do
             if ci <= 2 and (cat.unit or "player") == "player" then
                 local ids
-                if cat._expanded and cat._expandedEpoch == epoch and not U.IsSpellBookDirty() then
+                if cat._expanded and cat._expandedEpoch == epoch then
                     ids = cat._expanded
                 else
                     ids = U.ExpandSpellIds(cat.ids)
@@ -4198,19 +4273,16 @@ local function GetProcAuras(test)
                 end
                 for _, id in ipairs(ids) do
                     local entries = map[id]
-                    if not entries then
-                        local nm = module._spellNames and module._spellNames[id]
-                        local names = nm and { [nm:lower()] = true } or nil
-                        if U.AuraFieldsSecret("player", "HELPFUL") or (InCombatLockdown and InCombatLockdown()) then
-                            local snap = module:GetSnapshotAura("player", "HELPFUL", id, names)
-                            if snap then entries = { snap } end
-                            if not entries then
-                                local mid = U.MatchTrackedId(id, cat.ids)
-                                local mem = mid and module.buffMemory and module.buffMemory[mid]
-                                if mem and GetTime() < mem.exp then
-                                    entries = { { spellId = mid, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
-                                        name = (module._spellNames and module._spellNames[mid]) or U.SpellName(mid) } }
-                                end
+                    if not entries and secretNow then
+                        local snap = module:GetSnapshotAura("player", "HELPFUL", id, nil)
+                        if snap then entries = { snap } end
+                        if not entries then
+                            local nm = module._spellNames and module._spellNames[id]
+                            local mem = module.buffMemory and module.buffMemory[id]
+                            if not mem and nm and module.buffMemoryName then mem = module.buffMemoryName[nm:lower()] end
+                            if mem and now < mem.exp then
+                                entries = { { spellId = id, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
+                                    name = nm or U.SpellName(id) } }
                             end
                         end
                     end
@@ -4235,7 +4307,7 @@ local function GetProcAuras(test)
             end
         end
     end
-    table.sort(out, function(a, b) return a.rem < b.rem end)
+    if #out > 1 then table.sort(out, function(a, b) return a.rem < b.rem end) end
     if test and #out == 0 then
         local cat = data and data.buffs and data.buffs[1]
         local id = cat and cat.ids and cat.ids[1] or 3045
@@ -5006,7 +5078,7 @@ function module:UpdateAll()
             if self.PrepareCastMemory then self:PrepareCastMemory() end
         end
         -- Warm a few spell tooltips per refresh instead of all at once.
-        if self.PrewarmStep then self:PrewarmStep(8) end
+        if self.PrewarmStep then self:PrewarmStep(4) end
     end
     SyncDefaultCastBar()
     if self.generic and #(self.mainNormal or {}) == 0 and #U.SpellbookList() > 0 then

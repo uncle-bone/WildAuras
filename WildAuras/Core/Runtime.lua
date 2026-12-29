@@ -153,8 +153,10 @@ function R:SetSlotIcon(slot, iconTexture, tint)
     end
     if tint then
         slot.icon:SetVertexColor(tint[1], tint[2], tint[3], 1)
-    else
+        slot._iconTinted = true
+    elseif slot._iconTinted then
         slot.icon:SetVertexColor(1, 1, 1, 1)
+        slot._iconTinted = false
     end
 end
 
@@ -195,6 +197,31 @@ function R:FlushPendingVisibility()
             end
         end
     end
+end
+
+-- Free a slot that a bar rebuild has replaced. The frame leaves its parent and
+-- the slot leaves the runtime list, so rebuilds do not leak frames.
+function R:ReleaseSlot(slot)
+    if not slot or slot.released then return end
+    slot.released = true
+    slot.shown = false
+    slot.pendingVisible = nil
+    slot.aura = nil
+    if WA.Click and WA.Click.Unregister then WA.Click:Unregister(slot) end
+    local f = slot.frame
+    if f then
+        if f.Hide then f:Hide() end
+        if f.ClearAllPoints then f:ClearAllPoints() end
+        if f.SetParent then pcall(f.SetParent, f, nil) end
+    end
+end
+
+function R:CompactSlots()
+    local out = {}
+    for _, slot in ipairs(self.slots) do
+        if not slot.released then out[#out + 1] = slot end
+    end
+    self.slots = out
 end
 
 function R:SetSlotCooldownObject(slot, obj)
@@ -249,8 +276,11 @@ function R:SetSlotCooldown(slot, start, duration)
 end
 
 function R:SetSlotStack(slot, count, max)
-    if count and count > 1 then
-        slot.stack:SetText(tostring(count))
+    local n = (count and count > 1) and count or 0
+    if slot._stackCount == n then return end
+    slot._stackCount = n
+    if n > 0 then
+        slot.stack:SetText(tostring(n))
     else
         slot.stack:SetText("")
     end
@@ -538,16 +568,14 @@ end
 local eventFrame = CreateFrame("Frame")
 local dirty = true
 local refreshAcc = 0
-local tickAcc = 0
 local nextFullRefresh = 0
 
 local EVENTS = {
     "PLAYER_ENTERING_WORLD", "PLAYER_LOGIN", "PLAYER_SPEC_CHANGED", "PLAYER_TALENT_UPDATE",
-    "ACTIVE_TALENT_GROUP_CHANGED", "SPELLS_CHANGED", "SPELL_UPDATE_COOLDOWN",
-    "SPELL_UPDATE_CHARGES", "UNIT_AURA", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_SWING", "PLAYER_SWING_RANGE_UPDATE", "WEAPON_SLOT_CHANGED",
-    "UNIT_HEALTH", "UNIT_HEALTH_FREQUENT", "UNIT_MAXHEALTH", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER",
+    "ACTIVE_TALENT_GROUP_CHANGED", "SPELLS_CHANGED",
+    "UNIT_AURA", "PLAYER_TARGET_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_SWING", "PLAYER_SWING_RANGE_UPDATE", "WEAPON_SLOT_CHANGED",
     "PLAYER_REGEN_DISABLED", "UNIT_SPELLCAST_SUCCEEDED", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS",
-    "BAG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
+    "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
 }
 for _, ev in ipairs(EVENTS) do
     pcall(eventFrame.RegisterEvent, eventFrame, ev)
@@ -563,13 +591,14 @@ end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
     local a1, a2, a3, a4 = ...
-    for _, fn in ipairs(R.handlers) do pcall(fn, event, a1, a2, a3, a4) end
     if event == "UNIT_AURA" then
         -- In combat the unit token can be hidden. A hidden token is not a
-        -- reason to drop the event.
+        -- reason to drop the event. Other units are not used by any hook.
         local unit = U.Str(a1)
         if unit ~= nil and unit ~= "player" and unit ~= "target" and unit ~= "pet" then return end
-    elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    end
+    for _, fn in ipairs(R.handlers) do pcall(fn, event, a1, a2, a3, a4) end
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
         local unit = U.Str(a1)
         if unit == nil or unit == "player" then R:RecordCast(U.Number(a3) or a2) end
     elseif event == "SPELLS_CHANGED" or event == "PLAYER_SPEC_CHANGED" or event == "PLAYER_TALENT_UPDATE"
@@ -588,6 +617,8 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         -- Combat is over: ask for auras again, and retry cooldown widget calls
         -- that were skipped or blocked while fighting.
         if U.ResetAuraBlind then U.ResetAuraBlind() end
+        -- A spellbook scan or bar rebuild that was blocked by combat runs now.
+        if U.ScanSpellBookNow then U.ScanSpellBookNow() end
         for _, slot in ipairs(R.slots) do
             slot._cdKey = nil
             slot._cdObjShown = nil
@@ -600,7 +631,6 @@ end)
 eventFrame:SetScript("OnUpdate", function(_, elapsed)
     if not WA.module or not WA.module.enabled then return end
     refreshAcc = refreshAcc + elapsed
-    tickAcc = tickAcc + elapsed
     if WA.testExpires and GetTime() > WA.testExpires then
         WA.testExpires = nil
         if WA.profile and WA.profile.hud.test then WA:SetTest(false, true) end
@@ -612,10 +642,6 @@ eventFrame:SetScript("OnUpdate", function(_, elapsed)
         dirty = false
         R._dirty = false
         R:RefreshAll()
-    end
-    if tickAcc >= 0.1 then
-        tickAcc = 0
-        R:TickTimers()
     end
 end)
 

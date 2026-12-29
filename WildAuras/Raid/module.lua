@@ -971,7 +971,7 @@ function raid:LayoutTimers(active, prof)
         self:HideTimers()
         return
     end
-    table.sort(active, function(a, b) return a.rem < b.rem end)
+    if #active > 1 then table.sort(active, function(a, b) return a.rem < b.rem end) end
     local now = GetTime()
     local shownCount = math.min(#active, TIMER_POOL)
     local total = shownCount * BAR_H + math.max(0, shownCount - 1) * BAR_GAP
@@ -984,34 +984,46 @@ function raid:LayoutTimers(active, prof)
             local emph = def.emphasize and entry.rem <= (def.emphasizeAt or 10)
             local col = emph and BAR_EMPH_COLOR or (BAR_COLORS[def.kind] or BAR_COLORS.warn)
             local frac = math.max(0, math.min(1, entry.rem / entry.dur))
-            slot.bar:SetStatusBarColor(col[1], col[2], col[3], entry.isCast and 0.94 or 0.84)
+            local isCast = entry.isCast
             slot.bar:SetValue(frac)
-            slot.accent:SetVertexColor(col[1], col[2], col[3], 1)
-            slot.icon:SetTexture(self:TimerIcon(def))
+            if slot._col ~= col or slot._emph ~= emph or slot._cast ~= isCast then
+                slot._col, slot._emph, slot._cast = col, emph, isCast
+                slot.bar:SetStatusBarColor(col[1], col[2], col[3], isCast and 0.94 or 0.84)
+                slot.accent:SetVertexColor(col[1], col[2], col[3], 1)
+                if isCast then
+                    slot.time:SetTextColor(1.0, 0.94, 0.78)
+                elseif emph then
+                    slot.time:SetTextColor(1.0, 0.62, 0.56)
+                else
+                    slot.time:SetTextColor(1, 1, 1)
+                end
+            end
+            local icon = self:TimerIcon(def)
+            if slot._icon ~= icon then slot._icon = icon; slot.icon:SetTexture(icon) end
             local label = def.name or (def.spellNameID and self:SpellNameFor(def)) or "Boss ability"
+            if slot._label ~= label then slot._label = label; slot.name:SetText(label) end
             slot.frame.bossDef, slot.frame.bossEnc, slot.frame.bossPack = def, self.current, self.currentPack
-            slot.name:SetText(label)
+            local timeText
             if entry.rem >= 10 then
-                slot.time:SetText(string.format("%d", math.floor(entry.rem + 0.5)))
+                timeText = string.format("%d", math.floor(entry.rem + 0.5))
             else
-                slot.time:SetText(string.format("%.1f", math.max(0, entry.rem)))
+                timeText = string.format("%.1f", math.max(0, entry.rem))
             end
-            if entry.isCast then
-                slot.time:SetTextColor(1.0, 0.94, 0.78)
-            elseif emph then
-                slot.time:SetTextColor(1.0, 0.62, 0.56)
-            else
-                slot.time:SetTextColor(1, 1, 1)
+            if slot._timeText ~= timeText then slot._timeText = timeText; slot.time:SetText(timeText) end
+            if slot._topY ~= topY then
+                slot._topY = topY
+                slot.frame:SetSize(BAR_W, BAR_H)
+                slot.frame:ClearAllPoints()
+                slot.frame:SetPoint("TOPLEFT", tf, "CENTER", -BAR_W / 2, topY)
             end
-            slot.frame:SetSize(BAR_W, BAR_H)
-            slot.frame:ClearAllPoints()
-            slot.frame:SetPoint("TOPLEFT", tf, "CENTER", -BAR_W / 2, topY)
-            slot.frame:SetAlpha(entry.isCast and (0.85 + 0.15 * math.abs(math.sin(now * 6))) or 1)
+            local alpha = isCast and (0.85 + 0.15 * math.abs(math.sin(now * 6))) or 1
+            if slot._alpha ~= alpha then slot._alpha = alpha; slot.frame:SetAlpha(alpha) end
             if not slot.shown then slot.frame:Show(); slot.shown = true end
             topY = topY - BAR_H - BAR_GAP
         elseif slot.shown then
             slot.frame:Hide()
             slot.shown = false
+            slot._topY = nil
         end
     end
     if not tf:IsShown() then tf:Show() end
@@ -1257,8 +1269,9 @@ function raid:TryEnable()
     local ticker = CreateFrame("Frame", nil, UIParent)
     ticker:SetScript("OnUpdate", function(_, elapsed)
         self._acc = (self._acc or 0) + elapsed
-        if self._acc < 0.05 then return end
-        self._acc = 0
+        if self._acc < 0.1 then return end
+        self._acc = self._acc - 0.1
+        if self._acc > 0.1 then self._acc = 0 end
         self:Update()
     end)
     self.ticker = ticker

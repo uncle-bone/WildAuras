@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.12 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.12/WildAuras-2.1.12.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.12))
+> **[Download WildAuras 2.1.13 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.13/WildAuras-2.1.13.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.13))
 
-**Latest stable release: 2.1.12 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.13 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.12](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.12/WildAuras-2.1.12.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.12)
+- [WildAuras 2.1.13](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.13/WildAuras-2.1.13.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.13)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,15 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.13
+
+- **Long-fight tooltip stutter fixed:** in combat, a buff list item ID that has no spell name no longer builds a spell tooltip after 5 minutes. Tooltip name lookups in combat are limited to 4 per second and run only when the client hides the name, so a long boss fight does not get a burst of tooltip builds.
+- **Bar rebuilds no longer leak frames:** a spellbook change, shapeshift or bar edit rebuilds the spell bars. Old slot frames are now released and removed from the runtime list instead of staying hidden in memory. Rebuilding the bars 5 times keeps the slot count and the HUD frame count the same.
+- **Combat refresh is lighter:** spellbook scans wait until combat ends, rank lists are cached per spellbook, spec detection is cached for 2 seconds, aura snapshots use lookup tables, and the raw aura list is indexed once per refresh instead of scanned for every buff ID. Cast bar and target cast bar timer text and names are written only when they change, not every frame.
+- **Timer text with a duration object:** buff slots with readable start and duration now show the countdown text instead of a blank timer. The duration object is used only when the numeric time is missing.
+- **Raid Tools, Raid Reminder and Raid timers:** panel updates run at 10 per second instead of 20, Raid Reminder is checked 5 times per second and only when it is shown, and raid timer rows write only changed text, colors and positions. The cast bar stays at the full tick rate.
+- **Unused global events removed:** WildAuras no longer registers health, power, bag and cooldown update events that no feature used, so those events cost nothing in combat.
 
 ## What's new in 2.1.12
 
