@@ -13,7 +13,7 @@ local Pins = FDJ.Pins
 local InstanceMap = {}
 FDJ.InstanceMap = InstanceMap
 
-local frame, chart, pick, toggle, chooser, title, cover, routesBtn, rbar, hintStrip
+local frame, chart, pick, title, cover, routesBtn, rbar, hintStrip
 local routeMode = false
 local chartMode = false
 local editWidgets = {}
@@ -132,13 +132,7 @@ end
 local function pickerState(owner, open)
     if not owner then return end
     K.DropTip(owner)
-    if owner == toggle then
-        K.DropTip(chooser)
-        chooser.expanded = open
-        chooser:Paint()
-    elseif owner.SetPickerOpen then
-        owner:SetPickerOpen(open)
-    end
+    if owner.SetPickerOpen then owner:SetPickerOpen(open) end
 end
 
 local function pickerRow(i)
@@ -308,7 +302,7 @@ local function dungeonMenu(anchor, current, onPick)
     box:ClearAllPoints()
     local ax = anchor:GetCenter()
     if ax and ax * anchor:GetEffectiveScale() > UIParent:GetWidth() * UIParent:GetEffectiveScale() / 2 then
-        box:SetPoint("TOPRIGHT", anchor == toggle and chooser or anchor, "BOTTOMRIGHT", 0, -4)
+        box:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
     else
         box:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
     end
@@ -378,19 +372,15 @@ local function ensureRoute()
 end
 
 -- The dock moves inside the map if maximized or too close to the screen edge.
-local dockInset, lastInset, lastMap = 0
+local dockInset, lastInset = 0, nil
 local function placeButtons()
     if not routesBtn then return end
-    local showMap = FDJ:Option("mapButton") ~= false
-    if lastInset == dockInset and lastMap == showMap then return end
-    lastInset, lastMap = dockInset, showMap
+    if lastInset == dockInset then return end
+    lastInset = dockInset
     local scroll = WorldMapFrame.ScrollContainer
     local x = -50 - dockInset
-    chooser:ClearAllPoints()
-    chooser:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", x, -8)
     routesBtn:ClearAllPoints()
-    if showMap then routesBtn:SetPoint("RIGHT", toggle, "LEFT", -6, 0)
-    else routesBtn:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", x, -8) end
+    routesBtn:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", x, -8)
     frame.float:ClearAllPoints()
     frame.float:SetPoint("TOPRIGHT", x, -8)
 end
@@ -610,26 +600,6 @@ local function build()
     mapPlate(editBtn, worldBtn, float:GetFrameLevel())
     frame.float = float
 
-    local function targetDungeon()
-        return FDJ.CurrentMapInstance() or chosen or (FDJ.Dock and FDJ.Dock.Dungeon and FDJ.Dock.Dungeon())
-    end
-    chooser = mapHalf(WorldMapFrame, "down", nil, function()
-        dungeonMenu(toggle, targetDungeon(), function(d) InstanceMap.ShowDungeon(d) end)
-    end, L.CHOOSE_DUNGEON)
-    chooser:SetFrameLevel(9950)
-    chooser:Hide()
-    toggle = mapHalf(WorldMapFrame, "map", L.DUNGEON_MAP, function(self)
-        local d = targetDungeon()
-        if d then
-            InstanceMap.ShowDungeon(d)
-        else
-            dungeonMenu(self, nil, function(pickd) InstanceMap.ShowDungeon(pickd) end)
-        end
-    end, L.DUNGEON_MAP, L.DUNGEON_MAP_TIP)
-    toggle:SetFrameLevel(9950)
-    toggle:SetPoint("RIGHT", chooser, "LEFT", 0, 0)
-    mapPlate(toggle, chooser, 9949)
-    toggle:Hide()
     routesBtn = mapHalf(WorldMapFrame, "route", L.ROUTES, function()
         InstanceMap.RouteMode(true)
     end, L.ROUTES, L.ROUTES_WORLD_BTN_TIP)
@@ -902,8 +872,6 @@ function InstanceMap.Update()
     if FDJ.off then
         if frame then
             frame:Hide()
-            toggle:Hide()
-            chooser:Hide()
             routesBtn:Hide()
             if rbar then rbar:Hide() end
             if hintStrip then hintStrip:Hide() end
@@ -918,8 +886,6 @@ function InstanceMap.Update()
     local d = chosen or here
     if not d then
         frame:Hide()
-        toggle:SetShown(not routeMode and FDJ:Option("mapButton") ~= false)
-        chooser:SetShown(not routeMode and FDJ:Option("mapButton") ~= false)
         routesBtn:SetShown(not routeMode and FDJ:Option("routesButton") ~= false)
         InstanceMap.SyncRouteBar()
         InstanceMap.Cover(false)
@@ -940,8 +906,6 @@ function InstanceMap.Update()
     if cover.titleBtn then cover.titleBtn:SetWidth(title:GetStringWidth() + 30) end
     frame:SetShown(not hidden)
     if not hidden and routeMode then routeMode = false end
-    toggle:SetShown(hidden and not routeMode and FDJ:Option("mapButton") ~= false)
-    chooser:SetShown(hidden and not routeMode and FDJ:Option("mapButton") ~= false)
     routesBtn:SetShown(hidden and not routeMode and FDJ:Option("routesButton") ~= false)
     InstanceMap.SyncRouteBar()
     if FDJ.WorldLayer and FDJ.WorldLayer.Refresh then FDJ.WorldLayer.Refresh() end
@@ -966,7 +930,7 @@ end
 local function raiseCover()
     local top = cover:GetFrameLevel()
     local function consider(f)
-        if f and f.GetFrameLevel and f ~= cover and f ~= frame and f ~= toggle then
+        if f and f.GetFrameLevel and f ~= cover and f ~= frame then
             local lv = f:GetFrameLevel()
             if lv >= top then top = lv + 1 end
         end
@@ -1021,5 +985,5 @@ function InstanceMap.Init()
     end
     FDJ:On("FDJ_ENTERED", refresh)
     FDJ:On("ZONE_CHANGED_NEW_AREA", refresh)
-    FDJ:On("FDJ_OPTION", function(key) if key == "instanceMap" or key == "mapButton" or key == "routesButton" then refresh() end end)
+    FDJ:On("FDJ_OPTION", function(key) if key == "instanceMap" or key == "routesButton" then refresh() end end)
 end

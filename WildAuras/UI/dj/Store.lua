@@ -32,7 +32,6 @@ local ACCOUNT_DEFAULTS = {
         mapClick = true,
         instanceMap = true,
         entrances = true,
-        mapButton = true,
         routesButton = false,
         pocket = true,
         pocketWhen = "dungeon",
@@ -260,6 +259,11 @@ function FDJ:LoadStore()
         self.opt.dock, self.opt.dockOpen, self.opt.dockFollow = false, false, false
         self.opt.routesButton = false
         self.db.dockDefaultOff = true
+    end
+    -- the world map dungeon button was removed; drop its saved option once
+    if not self.db.mapButtonRemoved then
+        self.opt.mapButton = nil
+        self.db.mapButtonRemoved = true
     end
     -- the minimap herb and ore finder is opt-in now; switch it off once for everyone
     if not self.db.nodesDefaultOff then

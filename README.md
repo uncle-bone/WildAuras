@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.15 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.15/WildAuras-2.1.15.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.15))
+> **[Download WildAuras 2.1.16 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.16/WildAuras-2.1.16.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.16))
 
-**Latest stable release: 2.1.15 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.16 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -70,6 +70,10 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.16
+
+- **World map dungeon button removed:** WildAuras no longer adds the Dungeon map button and its dropdown to the top of the world map. The Dungeon Journal pages inside the WildAuras window are unchanged.
 
 ## What's new in 2.1.15
 

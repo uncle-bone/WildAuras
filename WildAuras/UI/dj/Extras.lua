@@ -94,7 +94,7 @@ function FDJ:Enabled()
     return not self.off and not (self.db and self.db.options.enabled == false)
 end
 
-local MAP_KEYS = { "entrances", "instanceMap", "mapButton", "routesButton", "dock" }
+local MAP_KEYS = { "entrances", "instanceMap", "routesButton", "dock" }
 function FDJ:MapOff()
     for _, key in ipairs(MAP_KEYS) do self:SetOption(key, false) end
     if self.Dock and self.Dock.Close then pcall(self.Dock.Close) end
@@ -399,7 +399,6 @@ function Addon.CreateDungeonJournalPage(page, UI)
     g:Button("Hide everything WildAuras adds to the map", "Hide all", function() FDJ:MapOff() end, 120, nil, "icon-eye")
     g:Column()
     g:Toggle("Show the dungeon map inside dungeons", opt("instanceMap"), setOpt("instanceMap"))
-    g:Toggle("Show the dungeon map button", opt("mapButton"), setOpt("mapButton"))
     g:Toggle("Show the routes button", opt("routesButton"), setOpt("routesButton"))
 
     g:Section("Popout bar")
