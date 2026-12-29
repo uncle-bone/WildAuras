@@ -387,7 +387,7 @@ function raid:StartEncounter(enc, now, test)
     self.testRestartAt = nil
     self.pullTime = now
     self.resume = nil
-    self.cleuStarted = {}
+    self.unitStarted = {}
     local bosses = Prof().bosses or {}
     local maxFirst = 0
     for _, td in ipairs(enc.timers or {}) do
@@ -406,7 +406,7 @@ function raid:StartEncounter(enc, now, test)
             elseif td.noAuto then
                 if td.first then
                     -- A known first cast gets a real countdown. Actual casts
-                    -- from the combat log reset the timer after that.
+                    -- from unit cast events reset the timer after that.
                     local first = rnd(td.first)
                     def.phase = "cd"
                     def.nextAt = now + first
@@ -415,7 +415,7 @@ function raid:StartEncounter(enc, now, test)
                     if first <= 60 and first > maxFirst then maxFirst = first end
                 else
                     -- Do not invent a repeating pull schedule. Wait for the
-                    -- boss cast from the combat log and alert when it happens.
+                    -- boss cast from unit cast events and alert when it happens.
                     def.phase = "wait"
                     def.nextAt = nil
                     def.fullDur = math.max(def.cast or 1.5, 0.5)
@@ -468,7 +468,7 @@ function raid:StopEncounter()
     self.prewarnCurrent = nil
     self.testRestartAt = nil
     self.resume = nil
-    self.cleuStarted = nil
+    self.unitStarted = nil
     self.sonyaState = nil
     self.delState = nil
     self.onyxiaStage = nil
@@ -1271,43 +1271,6 @@ function raid:Update()
     self:LayoutTimers(active, prof)
 end
 
-function raid:OnCombatLogEvent()
-    if self.testOn or not self.current then return end
-    if type(CombatLogGetCurrentEventInfo) ~= "function" then return end
-    local ok, _, subevent, _, srcGUID, _, _, _, _, _, _, _, spellID = pcall(CombatLogGetCurrentEventInfo)
-    if not ok then return end
-    if subevent ~= "SPELL_CAST_START" and subevent ~= "SPELL_CAST_SUCCESS" then return end
-    local guid = U.Str(srcGUID)
-    if not guid or not guid:find("^Creature%-") then return end
-    local id = U.Number(spellID)
-    if not id then return end
-    local now = GetTime()
-    self.cleuStarted = self.cleuStarted or {}
-    if subevent == "SPELL_CAST_START" then
-        self.cleuStarted[id] = now
-        self:OnSpecialSpell("COMBAT_LOG_EVENT_UNFILTERED", id, now)
-        return
-    end
-    self:ResetTimersFor(id, now)
-    local started = self.cleuStarted[id]
-    if started then
-        self.cleuStarted[id] = nil
-        local window = 4.0
-        for _, d in ipairs(self.timers or {}) do
-            if d.triggerOn then
-                for _, tid in ipairs(d.triggerOn) do
-                    if tid == id then
-                        window = math.max((d.cast or 1.5) + 2.0, 4.0)
-                        break
-                    end
-                end
-            end
-        end
-        if (now - started) <= window then return end
-    end
-    self:OnSpecialSpell("COMBAT_LOG_EVENT_UNFILTERED", id, now)
-end
-
 function raid:OnEvent(event, a1, a2, a3)
     local prof = Prof()
     if event == "ENCOUNTER_START" then
@@ -1351,13 +1314,36 @@ function raid:OnEvent(event, a1, a2, a3)
             local id = U.Number(a3) or U.Number(a2)
             if id then
                 self:ResetTimersFor(id, now)
-                self:OnSpecialSpell(event, id, now)
+                self.unitStarted = self.unitStarted or {}
+                local started = self.unitStarted[id]
+                local skip = false
+                if started then
+                    self.unitStarted[id] = nil
+                    local window = 4.0
+                    for _, d in ipairs(self.timers or {}) do
+                        if d.triggerOn then
+                            for _, tid in ipairs(d.triggerOn) do
+                                if tid == id then
+                                    window = math.max((d.cast or 1.5) + 2.0, 4.0)
+                                    break
+                                end
+                            end
+                        end
+                    end
+                    if (now - started) <= window then skip = true end
+                end
+                if not skip then self:OnSpecialSpell(event, id, now) end
             end
         end
     elseif event == "UNIT_SPELLCAST_START" then
         if self.current and not self.testOn then
             local id = U.Number(a3) or U.Number(a2)
-            if id then self:OnSpecialSpell(event, id, GetTime()) end
+            if id then
+                local now = GetTime()
+                self.unitStarted = self.unitStarted or {}
+                self.unitStarted[id] = now
+                self:OnSpecialSpell(event, id, now)
+            end
         end
     end
 end
@@ -1373,18 +1359,8 @@ function raid:TryEnable()
     R:Hook(function(event, a1, a2, a3, a4)
         self:OnEvent(event, a1, a2, a3, a4)
     end)
-    -- Boss cast events can be hidden for other units. The combat log still
-    -- reports creature casts, so listen to it on a small dedicated frame.
-    if not self.cleuFrame then
-        local cf = CreateFrame("Frame")
-        self.cleuFrame = cf
-        pcall(cf.RegisterEvent, cf, "COMBAT_LOG_EVENT_UNFILTERED")
-        cf:SetScript("OnEvent", function(_, event, _, subevent)
-            if event ~= "COMBAT_LOG_EVENT_UNFILTERED" then return end
-            if subevent ~= nil and subevent ~= "SPELL_CAST_START" and subevent ~= "SPELL_CAST_SUCCESS" then return end
-            self:OnCombatLogEvent()
-        end)
-    end
+    -- This client forbids combat log event registration for add-ons.
+    -- Creature casts arrive through the unit cast events above.
     local ticker = CreateFrame("Frame", nil, UIParent)
     ticker:SetScript("OnUpdate", function(_, elapsed)
         self._acc = (self._acc or 0) + elapsed

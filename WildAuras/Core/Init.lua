@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.19"
+WA.version = "2.1.20"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}
@@ -707,26 +707,27 @@ function WA:Init()
     if self.Host then self.Host:Init() end
     if self.Minimap then self.Minimap:Init() end
     if self.SAO and self.SAO.Init then self.SAO:Init() end
-    C_Timer.After(0, function()
-        local starters = {
-            { name = "class HUD", obj = self.module },
-            { name = "raid packs", obj = WA.Raid },
-            { name = "pull timer", obj = WA.PullTimer },
-            { name = "raid tools", obj = WA.RaidTools },
-            { name = "raid extras", obj = WA.RaidExtras },
-            { name = "group tools", obj = WA.GroupTools },
-            { name = "boss info", obj = WA.BossInfo },
-            { name = "gear", obj = WA.Gear },
-        }
-        -- One broken module must not stop raid timers or the other modules from starting.
-        for _, starter in ipairs(starters) do
-            local obj = starter.obj
-            if obj and obj.TryEnable then
+    local starters = {
+        { name = "class HUD", obj = self.module },
+        { name = "raid packs", obj = WA.Raid },
+        { name = "pull timer", obj = WA.PullTimer },
+        { name = "raid tools", obj = WA.RaidTools },
+        { name = "raid extras", obj = WA.RaidExtras },
+        { name = "group tools", obj = WA.GroupTools },
+        { name = "boss info", obj = WA.BossInfo },
+        { name = "gear", obj = WA.Gear },
+    }
+    -- Give each module its own timer callback so a blocked call in one
+    -- module cannot stop the modules after it.
+    for _, starter in ipairs(starters) do
+        local obj = starter.obj
+        if obj and obj.TryEnable then
+            C_Timer.After(0, function()
                 local ok, err = pcall(obj.TryEnable, obj)
                 if not ok then self:Print("Startup error (" .. starter.name .. "): " .. tostring(err)) end
-            end
+            end)
         end
-    end)
+    end
 end
 
 eventFrame:RegisterEvent("ADDON_LOADED")

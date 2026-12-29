@@ -106,21 +106,52 @@ local function CallBool(fn, ...)
 end
 
 local function InRaid()
-    return CallBool(IsInRaid) == true
+    if CallBool(IsInRaid) == true then return true end
+    local category = LE_PARTY_CATEGORY_INSTANCE
+    if category == nil then category = 2 end
+    return CallBool(IsInRaid, category) == true
 end
 
 local function InGroupRaw()
     return CallBool(IsInGroup) == true
 end
 
-local function InGroupNow()
-    return InGroupRaw() or InRaid()
-end
-
 local function InInstanceGroup()
     local category = LE_PARTY_CATEGORY_INSTANCE
     if category == nil then category = 2 end
     return CallBool(IsInGroup, category) == true
+end
+
+local function CallNumber(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, v = pcall(fn, ...)
+    if not ok or Secret(v) then return nil end
+    return U.Number(v)
+end
+
+local function UnitExistsSafe(unit)
+    return CallBool(UnitExists, unit) == true
+end
+
+local function GroupMemberCount()
+    local best = 0
+    local total = CallNumber(GetNumGroupMembers)
+    if total and total > best then best = total end
+    local category = LE_PARTY_CATEGORY_INSTANCE
+    if category ~= nil then
+        total = CallNumber(GetNumGroupMembers, category)
+        if total and total > best then best = total end
+    end
+    local sub = CallNumber(GetNumSubgroupMembers)
+    if sub and sub > 0 and (sub + 1) > best then best = sub + 1 end
+    if best > 0 then return best end
+    return nil
+end
+
+local function InGroupNow()
+    if InGroupRaw() or InRaid() or InInstanceGroup() then return true end
+    local n = GroupMemberCount()
+    return n ~= nil and n > 1
 end
 
 local function PreviewState()
@@ -155,14 +186,35 @@ local function ClassColor(classFile)
     return C.text
 end
 
+local classCache = {}
+local roleCache = {}
+
+local function ClearUnitCache(clearClass, clearRole)
+    if clearClass then
+        for k in pairs(classCache) do classCache[k] = nil end
+    end
+    if clearRole then
+        for k in pairs(roleCache) do roleCache[k] = nil end
+    end
+end
+
 local function UnitClassFile(unit)
+    if type(unit) ~= "string" then return nil end
     if type(UnitClass) == "function" then
         local ok, _, classFile = pcall(UnitClass, unit)
-        if ok and type(classFile) == "string" and not Secret(classFile) and classFile ~= "" then
+        if ok and not Secret(classFile) and type(classFile) == "string" and classFile ~= "" then
+            classCache[unit] = classFile
             return classFile
         end
     end
-    return nil
+    if type(UnitClassBase) == "function" then
+        local ok, classFile = pcall(UnitClassBase, unit)
+        if ok and not Secret(classFile) and type(classFile) == "string" and classFile ~= "" then
+            classCache[unit] = classFile
+            return classFile
+        end
+    end
+    return classCache[unit]
 end
 
 local function UnitDisplayName(unit)
@@ -288,12 +340,51 @@ local function ReadMana(unit)
     return nil, false
 end
 
-local function IsHealerUnit(unit)
-    local role
+local function UnitRole(unit)
     if type(UnitGroupRolesAssigned) == "function" then
         local ok, r = pcall(UnitGroupRolesAssigned, unit)
-        if ok and not Secret(r) and type(r) == "string" then role = r end
+        if ok and not Secret(r) and type(r) == "string" and r ~= "" then
+            if r == "HEALER" or r == "TANK" or r == "DAMAGER" or r == "NONE" then
+                roleCache[unit] = r
+            end
+            return r
+        end
     end
+    return roleCache[unit]
+end
+
+local function GroupUnits(includeSelf)
+    local list = {}
+    if InRaid() then
+        local n = GroupMemberCount() or 0
+        if n <= 1 then
+            for i = 1, 40 do
+                if UnitExistsSafe("raid" .. i) then n = math.max(n, i) end
+            end
+        end
+        for i = 1, n do
+            local unit = "raid" .. i
+            if includeSelf or not IsPlayerUnit(unit) then list[#list + 1] = unit end
+        end
+        return list
+    end
+    local total = GroupMemberCount()
+    local sub = CallNumber(GetNumSubgroupMembers)
+    local partyN = 0
+    if sub and sub > 0 then partyN = sub end
+    if total and total > 1 then partyN = math.max(partyN, total - 1) end
+    -- Party tokens are cheap to check and cover stale group counts.
+    for i = 1, 4 do
+        if UnitExistsSafe("party" .. i) then partyN = math.max(partyN, i) end
+    end
+    if partyN > 4 then partyN = 4 end
+    for i = 1, partyN do list[#list + 1] = "party" .. i end
+    if includeSelf then list[#list + 1] = "player" end
+    return list
+end
+
+local function IsHealerUnit(unit)
+    local role = UnitRole(unit)
     if role == "HEALER" then return true end
     if role == "TANK" or role == "DAMAGER" then return false end
     local cls = UnitClassFile(unit)
@@ -302,24 +393,8 @@ end
 
 local function GroupHealerUnits(includeSelf)
     local list = {}
-    if InRaid() then
-        local n = 0
-        if type(GetNumGroupMembers) == "function" then
-            local ok, v = pcall(GetNumGroupMembers)
-            if ok then n = U.Number(v) or 0 end
-        end
-        for i = 1, n do
-            local unit = "raid" .. i
-            if includeSelf or not IsPlayerUnit(unit) then list[#list + 1] = unit end
-        end
-    else
-        local n = 0
-        if type(GetNumSubgroupMembers) == "function" then
-            local ok, v = pcall(GetNumSubgroupMembers)
-            if ok then n = U.Number(v) or 0 end
-        end
-        for i = 1, n do list[#list + 1] = "party" .. i end
-        if includeSelf then list[#list + 1] = "player" end
+    for _, unit in ipairs(GroupUnits(includeSelf)) do
+        if unit ~= "player" or includeSelf then list[#list + 1] = unit end
     end
     return list
 end
@@ -530,7 +605,7 @@ function groupTools:UpdateHealerMana()
 
     local h = HEALER_PAD * 2 + shown * HEALER_ROW_H + math.max(0, shown - 1) * HEALER_ROW_GAP
     self.healerFrame:SetSize(HEALER_W, h)
-    if not self.healerShown then
+    if not self.healerShown or not self.healerFrame:IsShown() then
         self.healerShown = true
         self.healerFrame:Show()
         WA.Anchors:SetGroupEnabled("raidHealerMana", true)
@@ -571,14 +646,13 @@ local function HasRighteousFury()
 end
 
 local function PlayerIsTank()
-    if type(UnitGroupRolesAssigned) == "function" then
-        local ok, role = pcall(UnitGroupRolesAssigned, "player")
-        if ok and not Secret(role) and role == "TANK" then return true end
-    end
+    if UnitRole("player") == "TANK" then return true end
     if type(GetShapeshiftFormID) == "function" then
         local ok, form = pcall(GetShapeshiftFormID)
-        local n = ok and U.Number(form) or nil
-        if n and TANK_FORMS[n] then return true end
+        if ok and not Secret(form) then
+            local n = U.Number(form)
+            if n and TANK_FORMS[n] then return true end
+        end
     end
     if UnitClassFile("player") == "PALADIN" and HasRighteousFury() then return true end
     return false
@@ -593,35 +667,12 @@ end
 
 local function FindOtherTanks()
     local out = {}
-    local raid = InRaid()
-    local n = 0
-    if raid then
-        if type(GetNumGroupMembers) == "function" then
-            local ok, v = pcall(GetNumGroupMembers)
-            if ok then n = U.Number(v) or 0 end
-        end
-    elseif type(GetNumSubgroupMembers) == "function" then
-        local ok, v = pcall(GetNumSubgroupMembers)
-        if ok then n = U.Number(v) or 0 end
-    end
-    for i = 1, n do
-        local unit = (raid and "raid" or "party") .. i
-        if not IsPlayerUnit(unit) then
-            local exists = true
-            if type(UnitExists) == "function" then
-                local ok, v = pcall(UnitExists, unit)
-                if ok and not Secret(v) and v == false then exists = false end
-            end
-            if exists then
-                local role
-                if type(UnitGroupRolesAssigned) == "function" then
-                    local ok, r = pcall(UnitGroupRolesAssigned, unit)
-                    if ok and not Secret(r) and type(r) == "string" then role = r end
-                end
-                if role == "TANK" or IsMainTank(unit) then
-                    out[#out + 1] = unit
-                    if #out >= MAX_TANKS then break end
-                end
+    for _, unit in ipairs(GroupUnits(false)) do
+        local exists = CallBool(UnitExists, unit) ~= false
+        if exists then
+            if UnitRole(unit) == "TANK" or IsMainTank(unit) then
+                out[#out + 1] = unit
+                if #out >= MAX_TANKS then break end
             end
         end
     end
@@ -829,7 +880,7 @@ function groupTools:UpdateCoTank()
         self:ApplyTankRoster(roster, preview)
     end
 
-    if not self.tankShown then
+    if not self.tankShown or not self.tankFrame:IsShown() then
         self.tankShown = true
         self.tankFrame:Show()
         WA.Anchors:SetGroupEnabled("raidCoTankFrame", true)
@@ -943,8 +994,7 @@ end
 
 local function CCChannel()
     local inRaid = InRaid()
-    local inGroup = InGroupRaw() or inRaid
-    if not inGroup then return nil end
+    if not InGroupNow() then return nil end
     local instanceType
     if type(GetInstanceInfo) == "function" then
         local ok, _, itype = pcall(GetInstanceInfo)
@@ -1057,6 +1107,9 @@ function groupTools:OnEvent(event, a1, a2)
         end
         self:HandleLossOfControl(event, a2)
     elseif event == "PLAYER_ENTERING_WORLD" then
+        if not (type(InCombatLockdown) == "function" and InCombatLockdown()) then
+            ClearUnitCache(true, true)
+        end
         self:PrimeCC()
         self.tankRosterKey = nil
         self:Update()
@@ -1066,6 +1119,11 @@ function groupTools:OnEvent(event, a1, a2)
     elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED"
         or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_TALENT_UPDATE"
         or event == "SPELLS_CHANGED" then
+        if event == "PLAYER_ROLES_ASSIGNED" then
+            ClearUnitCache(false, true)
+        elseif event == "GROUP_ROSTER_UPDATE" and not (type(InCombatLockdown) == "function" and InCombatLockdown()) then
+            ClearUnitCache(true, true)
+        end
         self:Update()
     end
 end

@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.19 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.19/WildAuras-2.1.19.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.19))
+> **[Download WildAuras 2.1.20 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.20/WildAuras-2.1.20.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.20))
 
-**Latest stable release: 2.1.19 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.20 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -72,11 +72,17 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
 
+## What's new in 2.1.20
+
+- **Startup error fix:** The raid module no longer registers a combat log event that this client blocks for add-ons. Dungeon timer cast alerts and resets now use unit cast start and success events. The raid timer update loop starts normally again.
+- **Group Tools in dungeon groups:** The healer mana panel and co-tank frame now find group members in dungeon finder and other instance groups. Role and class values are cached when the client hides them, and hidden panels show again on the next update. Crowd control chat messages also send to instance chat in instance groups.
+- **Safer module startup:** Each module starts in its own timer callback. A blocked call in one module cannot stop the other modules from starting.
+
 ## What's new in 2.1.19
 
 - **Dungeon boss frame health fix:** Boss frames in dungeon encounters now fill their health bar and show the health percent. WildAuras now reads the client's percent health value for the bar and text, because raw health values are secret and cannot set a bar range. If a dungeon boss has no boss unit token, the frame now uses your hostile target or an elite nameplate so the bar is not empty. The co-tank frame uses the same percent value for its health bars.
 - **Crowd control announce fix:** When the client hides loss-of-control details, WildAuras now sends `I'm CC'd.` to your group. Readable details still include the ability and time left. Solo, chat lockdown and startup checks still apply, and generic messages have a short rate limit.
-- **Dungeon timer fix:** Dungeon timers no longer run an invented repeating schedule. Abilities without reference timings alert from real creature casts in the combat log. Many dungeon bosses now start with a real first-cast countdown from known timings, and an actual cast resets the timer.
+- **Dungeon timer fix:** Dungeon timers no longer run an invented repeating schedule. Abilities without reference timings alert from real creature casts. Many dungeon bosses now start with a real first-cast countdown from known timings, and an actual cast resets the timer.
 - **Click-to-cast with bar tooltips off:** Form and stance buttons on the Main Bar now stay visible and armed when bar tooltips are off. Changing the bar tooltip switch also refreshes the click overlay.
 - **Settings search freeze fix:** Typing in settings search no longer stops with `script ran too long`. The Journal, Loot Codex and BiS Manager are indexed by title and subtitle only, so their large pages are not built during search.
 - **Raid alert bar rework:** The raid alert bar is now shorter, mostly transparent and sizes to its text. Compact yellow text callouts are narrower too.
