@@ -717,8 +717,8 @@ end
 
 function reminders:MissingEntries(now)
     local out, seen = {}, {}
-    if not self:ShouldShow() then return out end
     EnsureCastMemory()
+    if not self:ShouldShow() then return out end
     RefreshRemembered()
     local p = Prof()
     local classToken = WA.module and WA.module.classToken

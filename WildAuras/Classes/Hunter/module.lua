@@ -931,8 +931,16 @@ local function DetectSpec(classToken)
     local cached = specCache[classToken]
     if cached and (now - cached.at) < SPEC_CACHE_SECONDS then return cached.idx, cached.name end
     local idx, nm = DetectSpecNow(classToken)
-    specCache[classToken] = { at = now, idx = idx, name = nm }
+    if idx then
+        specCache[classToken] = { at = now, idx = idx, name = nm }
+    else
+        specCache[classToken] = nil
+    end
     return idx, nm
+end
+
+function module:InvalidateSpecCache()
+    specCache = {}
 end
 
 local function PlayerClassToken()
@@ -3017,6 +3025,7 @@ function module:UpdateAuraSnapshots()
         self._primedSpellNames = true
     end
     local hasTarget = U.HasTarget()
+    local snapNow = GetTime()
     self._snapIndex = self._snapIndex or {}
     for _, pair in ipairs(AURA_SNAP_COMBOS) do
         local unit, filter = pair[1], pair[2]
@@ -3034,7 +3043,14 @@ function module:UpdateAuraSnapshots()
                         if aura.name then
                             self._spellNames[sid] = aura.name
                             local low = aura.name:lower()
-                            if not byName[low] then byName[low] = aura end
+                            local prev = byName[low]
+                            if not prev then
+                                byName[low] = aura
+                            elseif prev.expirationTime and prev.expirationTime > 0 and prev.expirationTime <= snapNow then
+                                -- Prefer a live aura over an expired one with the same name.
+                                local aexp = aura.expirationTime
+                                if not aexp or aexp <= 0 or aexp > snapNow then byName[low] = aura end
+                            end
                         end
                     end
                 end
@@ -3075,6 +3091,21 @@ function module:GetSnapshotAura(unit, filter, id, names)
             for nm in pairs(names) do
                 found = idx.byName[nm]
                 if found then break end
+            end
+        end
+        if found and found.expirationTime and found.expirationTime > 0 and found.expirationTime <= now then
+            -- The indexed aura expired; look for a live aura with the same ID or name.
+            local dead = found
+            found = nil
+            local deadName = dead.name and dead.name:lower() or nil
+            for _, a in ipairs(snap) do
+                local aLive = (not a.expirationTime or a.expirationTime <= 0 or a.expirationTime > now)
+                if aLive then
+                    local an = a.name and a.name:lower() or nil
+                    if id ~= nil and a.spellId == id then found = a; break end
+                    if deadName and an == deadName then found = a; break end
+                    if id == nil and names and an and names[an] then found = a; break end
+                end
             end
         end
     else
@@ -3793,31 +3824,25 @@ local function GatherCategoryAuras(cat, test)
     local out, seen = {}, {}
     local epoch = U.SpellBookEpoch()
     local inCombatNow = (InCombatLockdown and InCombatLockdown()) and true or false
-    local idList, namesMap, idSet, nameOf
-    if cat._expanded and cat._expandedEpoch == epoch and cat._nameMap and cat._idSet
+    local idList, nameOf
+    if cat._expanded and cat._expandedEpoch == epoch and cat._nameOf
         and (not cat._nameMapPartial or inCombatNow) then
         idList = cat._expanded
-        namesMap = cat._nameMap
-        idSet = cat._idSet
-        nameOf = cat._nameOf or {}
+        nameOf = cat._nameOf
     else
         -- Names and known ranks are fixed per spellbook. Build them once, not
         -- on every refresh: buff lists hold hundreds of item IDs with no name.
         -- In combat build the map from saved names only, so a shapeshift does
         -- not read a tooltip for every nameless ID; finish it after combat.
         idList = U.ExpandSpellIds(cat.ids)
-        namesMap, nameOf = {}, {}
+        nameOf = {}
         for _, id in ipairs(idList) do
             local nm = (module._spellNames and module._spellNames[id]) or (not inCombatNow and U.SpellName(id)) or nil
-            if nm then namesMap[nm:lower()] = true; nameOf[id] = nm end
+            if nm then nameOf[id] = nm end
         end
-        idSet = {}
-        for _, id in ipairs(idList) do idSet[id] = true end
         cat._expanded = idList
         cat._expandedEpoch = epoch
-        cat._nameMap = namesMap
         cat._nameMapPartial = inCombatNow
-        cat._idSet = idSet
         cat._nameOf = nameOf
     end
     -- Name match on the raw aura list (fields can be secret in combat).

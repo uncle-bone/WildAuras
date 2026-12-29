@@ -2919,7 +2919,9 @@ function tools:Update(now, elapsed)
     self:UpdateRequests(now)
     self._slowAcc = (self._slowAcc or 0) + elapsed
     if self._slowAcc < 0.1 then return end
-    self._slowAcc = 0
+    local slowDt = self._slowAcc
+    self._slowAcc = self._slowAcc - 0.1
+    if self._slowAcc > 0.1 then self._slowAcc = 0 end
     self:UpdateBreak(now)
     self:UpdateReady(now)
     self:UpdatePower(now)
@@ -2930,14 +2932,16 @@ function tools:Update(now, elapsed)
     self:UpdateRaidCircle(now)
     self:UpdateCooldowns(now)
     self:UpdateKick()
-    self._reminderAcc = (self._reminderAcc or 0) + 0.1
-    if self._reminderAcc >= 0.2 then
-        self._reminderAcc = 0
+    self._reminderAcc = (self._reminderAcc or 0) + slowDt
+    if self._reminderAcc >= 0.19 then
+        self._reminderAcc = self._reminderAcc - 0.2
+        if self._reminderAcc > 0.2 then self._reminderAcc = 0 end
         self:UpdateRaidReminder(now)
     end
-    self._debuffAcc = (self._debuffAcc or 0) + 0.1
-    if self._debuffAcc >= 0.2 then
-        self._debuffAcc = 0
+    self._debuffAcc = (self._debuffAcc or 0) + slowDt
+    if self._debuffAcc >= 0.19 then
+        self._debuffAcc = self._debuffAcc - 0.2
+        if self._debuffAcc > 0.2 then self._debuffAcc = 0 end
         self:UpdateRaidDebuffs(now)
     end
     if self.barDirty and not (InCombatLockdown and InCombatLockdown()) then
@@ -2950,9 +2954,10 @@ function tools:Update(now, elapsed)
         self.markersWanted = nil
         if want ~= nil and want ~= (self.markersOpen == true) then self:ToggleMarkers() end
     end
-    self._markAcc = (self._markAcc or 0) + 0.1
-    if self._markAcc >= 0.25 then
-        self._markAcc = 0
+    self._markAcc = (self._markAcc or 0) + slowDt
+    if self._markAcc >= 0.24 then
+        self._markAcc = self._markAcc - 0.25
+        if self._markAcc > 0.25 then self._markAcc = 0 end
         self:RefreshMarkers()
     end
 end

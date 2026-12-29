@@ -520,13 +520,15 @@ end
 function U.ExpandSpellIds(ids)
     if spellBook.dirty then ScanSpellBook() end
     local epoch = spellBookEpoch
+    local now = (GetTime and GetTime()) or 0
     local out, seen = {}, {}
     for _, id in ipairs(ids or {}) do
         if id and not seen[id] then
             local entry = expandCache[id]
-            -- A name that was not readable yet is not remembered: build it
-            -- again once the name cache has it.
-            if not entry or entry.epoch ~= epoch or (not entry.final and spellNameCache[id]) then
+            -- A name that was not readable yet is retried after 30 s, or at
+            -- once when another caller fills the name cache.
+            if not entry or entry.epoch ~= epoch
+                or (not entry.final and (spellNameCache[id] or (entry.retryAt and now >= entry.retryAt))) then
                 local list = { id }
                 local name = spellNameCache[id] or U.SpellName(id)
                 if name then
@@ -537,7 +539,7 @@ function U.ExpandSpellIds(ids)
                         end
                     end
                 end
-                entry = { epoch = epoch, ids = list, final = name ~= nil }
+                entry = { epoch = epoch, ids = list, final = name ~= nil, retryAt = (not name) and (now + 30) or nil }
                 expandCache[id] = entry
             end
             for _, rid in ipairs(entry.ids) do

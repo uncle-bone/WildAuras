@@ -152,11 +152,16 @@ function R:SetSlotIcon(slot, iconTexture, tint)
         slot.icon:SetTexture(tex)
     end
     if tint then
-        slot.icon:SetVertexColor(tint[1], tint[2], tint[3], 1)
-        slot._iconTinted = true
+        local r, g, b = tint[1], tint[2], tint[3]
+        if not slot._iconTinted or slot._tintR ~= r or slot._tintG ~= g or slot._tintB ~= b then
+            slot.icon:SetVertexColor(r, g, b, 1)
+            slot._iconTinted = true
+            slot._tintR, slot._tintG, slot._tintB = r, g, b
+        end
     elseif slot._iconTinted then
         slot.icon:SetVertexColor(1, 1, 1, 1)
         slot._iconTinted = false
+        slot._tintR, slot._tintG, slot._tintB = nil, nil, nil
     end
 end
 
@@ -604,6 +609,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "SPELLS_CHANGED" or event == "PLAYER_SPEC_CHANGED" or event == "PLAYER_TALENT_UPDATE"
         or event == "ACTIVE_TALENT_GROUP_CHANGED" then
         U.InvalidateSpellBook()
+        if WA.module and WA.module.InvalidateSpecCache then WA.module:InvalidateSpecCache() end
         nextFullRefresh = 0
     elseif event == "PLAYER_ENTERING_WORLD" then
         U.InvalidateSpellBook()
