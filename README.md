@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.17 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.17/WildAuras-2.1.17.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.17))
+> **[Download WildAuras 2.1.18 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.18/WildAuras-2.1.18.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.18))
 
-**Latest stable release: 2.1.17 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.18 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -71,6 +71,10 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.18
+
+- **Group Tools fix:** The healer mana panel, co-tank frame and crowd control announce now load at login. The HEALER MANA and CO-TANK FRAME anchors now show in edit mode. WildAuras no longer tries to register an event that this client does not have, so startup no longer stops before the Group Tools update loop starts.
 
 ## What's new in 2.1.17
 

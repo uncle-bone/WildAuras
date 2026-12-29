@@ -1018,9 +1018,18 @@ function groupTools:OnEvent(event, a1, a2)
         self.tankRosterKey = nil
         self:UpdateCoTank()
     elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED"
-        or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_SPEC_CHANGED" then
+        or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_TALENT_UPDATE"
+        or event == "SPELLS_CHANGED" then
         self:Update()
     end
+end
+
+function groupTools:SetEditMode(on)
+    if on == true then
+        if not self.healerFrame then self:CreateHealerFrame() end
+        if not self.tankFrame then self:CreateCoTankFrame() end
+    end
+    self:Update()
 end
 
 function groupTools:TryEnable()
@@ -1031,18 +1040,23 @@ function groupTools:TryEnable()
 
     local ev = CreateFrame("Frame")
     self.eventFrame = ev
-    ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-    ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-    ev:RegisterEvent("GROUP_ROSTER_UPDATE")
-    ev:RegisterEvent("PLAYER_ROLES_ASSIGNED")
-    ev:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-    ev:RegisterEvent("PLAYER_SPEC_CHANGED")
+    -- Some client builds do not know every event name. Never let one missing
+    -- event stop the frames, ticker and startup update from running.
+    local function reg(name)
+        pcall(ev.RegisterEvent, ev, name)
+    end
+    for _, name in ipairs({
+        "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE",
+        "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_TALENT_UPDATE", "SPELLS_CHANGED",
+    }) do
+        reg(name)
+    end
     local function regUnit(name)
         if ev.RegisterUnitEvent then
             local ok = pcall(ev.RegisterUnitEvent, ev, name, "player")
             if ok then return true end
         end
-        ev:RegisterEvent(name)
+        reg(name)
         return false
     end
     local addedFiltered = regUnit("LOSS_OF_CONTROL_ADDED")

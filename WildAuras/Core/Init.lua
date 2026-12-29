@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.17"
+WA.version = "2.1.18"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}
@@ -651,6 +651,7 @@ function WA:SetEditMode(on)
     local guard = anchors and anchors.BeginSuppressReflow and anchors.EndSuppressReflow
     if guard then anchors:BeginSuppressReflow() end
     local ok, err = pcall(function()
+        if self.GroupTools and self.GroupTools.SetEditMode then pcall(self.GroupTools.SetEditMode, self.GroupTools, on) end
         if self.module and self.module.SetEditMode then self.module:SetEditMode(on) end
         if self.SAO and self.SAO.SetEditMode then self.SAO:SetEditMode(on) end
         if self.Gear and self.Gear.SetEditMode then self.Gear:SetEditMode(on) end
