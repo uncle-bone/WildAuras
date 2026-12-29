@@ -781,7 +781,8 @@ function gear:OnEvent(event, arg1)
         self:AutoSwap()
         self:RefreshAll()
     elseif event == "UNIT_AURA" then
-        if arg1 == nil or arg1 == "player" then
+        -- The unit token can be hidden in combat; treat it as the player.
+        if arg1 == nil or U.IsSecret(arg1) or arg1 == "player" then
             local before = self.drinking
             self:RefreshDrinking()
             if before ~= self.drinking then self:AutoSwap() end

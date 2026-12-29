@@ -2968,6 +2968,8 @@ end
 function module:UpdateAuraSnapshots()
     self._auraSnap = self._auraSnap or {}
     self._spellNames = self._spellNames or {}
+    self._harmfulNames = self._harmfulNames or {}
+    self._helpfulNames = self._helpfulNames or {}
     local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
     if not self._primedSpellNames and not inCombat then
         for _, cat in ipairs((data and data.buffs) or {}) do
@@ -3020,6 +3022,15 @@ function module:UpdateAuraSnapshots()
                         if aura.name then self._spellNames[sid] = aura.name end
                     end
                 end
+            end
+        end
+        if unit == "target" and filter == "HARMFUL" then
+            for _, a in ipairs(snap) do
+                if a.name then self._harmfulNames[a.name:lower()] = true end
+            end
+        elseif unit == "player" and filter == "HELPFUL" then
+            for _, a in ipairs(snap) do
+                if a.name then self._helpfulNames[a.name:lower()] = true end
             end
         end
         local key = unit .. "|" .. filter
@@ -3110,6 +3121,7 @@ end
 function module:TargetDebuff(id, extraNames, altIds)
     if not U.HasTarget() then return nil end
     local now = GetTime()
+    if self.ResolvePendingCasts then self:ResolvePendingCasts(now) end
     local map = U.GetAuraMap("target", "HARMFUL")
     local ids, idSet = {}, {}
     local function addId(x)
@@ -3147,7 +3159,14 @@ function module:TargetDebuff(id, extraNames, altIds)
     end
     for _, entries in pairs(map) do
         for _, a in ipairs(entries) do
-            if matches(a) and timed(a) then return a end
+            if matches(a) and timed(a) then
+                local nm = U.Str(a.name) or U.SpellName(id)
+                if nm then
+                    self._harmfulNames = self._harmfulNames or {}
+                    self._harmfulNames[nm:lower()] = true
+                end
+                return a
+            end
         end
     end
     -- In combat the client can hide target auras. Use the readable snapshot and cast memory.
@@ -3163,20 +3182,29 @@ function module:TargetDebuff(id, extraNames, altIds)
             end
         end
     end
+    local okG, raw = pcall(UnitGUID, "target")
+    local guid = okG and U.Str(raw) or nil
+    local function fromMemory(mem, rid)
+        if not mem then return nil end
+        local same = (not mem.guid) or (guid ~= nil and mem.guid == guid)
+        if same and now < mem.exp then
+            local useId = rid or id
+            return {
+                spellId = useId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
+                name = (self._spellNames and self._spellNames[useId]) or U.SpellName(useId),
+            }
+        end
+    end
     if self.debuffMemory then
-        local okG, raw = pcall(UnitGUID, "target")
-        local guid = okG and U.Str(raw) or nil
         for _, rid in ipairs(ids) do
-            local mem = self.debuffMemory[rid]
-            if mem then
-                local same = (not mem.guid) or (guid ~= nil and mem.guid == guid)
-                if same and now < mem.exp then
-                    return {
-                        spellId = rid, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
-                        name = (self._spellNames and self._spellNames[rid]) or U.SpellName(rid),
-                    }
-                end
-            end
+            local found = fromMemory(self.debuffMemory[rid], rid)
+            if found then return found end
+        end
+    end
+    if self.debuffMemoryName then
+        for nm in pairs(names) do
+            local found = fromMemory(self.debuffMemoryName[nm], nil)
+            if found then return found end
         end
     end
     return nil
@@ -3186,7 +3214,10 @@ function module:HookDebuffMemory()
     if self._debuffHooked then return end
     self._debuffHooked = true
     self.debuffMemory = self.debuffMemory or {}
+    self.debuffMemoryName = self.debuffMemoryName or {}
     self.buffMemory = self.buffMemory or {}
+    self.buffMemoryName = self.buffMemoryName or {}
+    self.pendingCasts = self.pendingCasts or {}
     R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
     R:AddEvent("UNIT_AURA")
     local function trackedBuffIds()
@@ -3226,19 +3257,30 @@ function module:HookDebuffMemory()
         return out
     end
     local buffIds = trackedBuffIds()
-    if not (InCombatLockdown and InCombatLockdown()) then
+    local function prewarm()
+        if InCombatLockdown and InCombatLockdown() then return end
         for _, id in ipairs(U.ExpandSpellIds(trackedDebuffIds())) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
         for _, id in ipairs(U.ExpandSpellIds(buffIds)) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
+        -- Cache every known spell, so a cast of any rank or override ID can
+        -- still be named and timed in combat when the client hides spell data.
+        for _, e in ipairs((U.SpellbookList and U.SpellbookList()) or {}) do
+            if e.id then U.SpellName(e.id); U.SpellDuration(e.id); U.SpellTexture(e.id) end
+        end
     end
-    local function startMemory(unit, id, castId)
+    self.PrewarmCastMemory = prewarm
+    self._prewarmEpoch = U.SpellBookEpoch and U.SpellBookEpoch() or 0
+    prewarm()
+    local function startMemory(unit, id, castId, castName, harmful)
         local now = GetTime()
         local dur = castId and U.SpellDuration(castId) or nil
         if not dur or dur <= 0 then dur = U.SpellDuration(id) end
         if not dur or dur <= 0 or dur > 86400 then return end
+        local nm = castName or U.SpellName(castId) or U.SpellName(id)
+            or (module._spellNames and module._spellNames[id])
+        local nameKey = nm and nm:lower() or nil
         if unit == "target" then
             -- Only harmful spells put a debuff on the target. A self buff cast in
             -- combat must not show a countdown on the Main Bar.
-            local harmful = U.IsHarmfulSpell(castId) or U.IsHarmfulSpell(id)
             if harmful == false then return end
             local okG, raw = pcall(UnitGUID, "target")
             local guid = okG and U.Str(raw) or nil
@@ -3246,44 +3288,106 @@ function module:HookDebuffMemory()
             local mem = { exp = now + dur, dur = dur, guid = guid }
             module.debuffMemory[id] = mem
             if castId and castId ~= id then module.debuffMemory[castId] = mem end
+            if nameKey then module.debuffMemoryName[nameKey] = mem end
         else
-            module.buffMemory[id] = { exp = now + dur, dur = dur }
+            local mem = { exp = now + dur, dur = dur }
+            module.buffMemory[id] = mem
+            if castId and castId ~= id then module.buffMemory[castId] = mem end
+            if nameKey then module.buffMemoryName[nameKey] = mem end
         end
+    end
+    local function resolvePending(unitFilter, now, maxAge)
+        local list = module.pendingCasts
+        if not list or #list == 0 then return end
+        local keep = {}
+        for _, p in ipairs(list) do
+            local age = now - p.t
+            if p.unit == unitFilter and age <= maxAge then
+                startMemory(p.unit, p.id, p.castId, p.castName, p.harmful)
+            elseif age <= 1.5 then
+                keep[#keep + 1] = p
+            end
+        end
+        module.pendingCasts = keep
     end
     local function checkAuraChange(unit)
         local now = GetTime()
         module.auraChangedAt = module.auraChangedAt or {}
         module.auraChangedAt[unit] = now
-        local pend = module.pendingAura
-        if pend and pend.unit == unit and now - pend.t <= 1.0 then
-            startMemory(unit, pend.id, pend.castId)
-            module.pendingAura = nil
+        resolvePending(unit, now, 1.0)
+    end
+    -- Safety net: if no aura event arrived, start the timer after 0.8 seconds.
+    function module:ResolvePendingCasts(now)
+        local list = self.pendingCasts
+        if not list or #list == 0 then return end
+        now = now or GetTime()
+        local keep = {}
+        for _, p in ipairs(list) do
+            local age = now - p.t
+            if age >= 0.8 then
+                if age <= 2.0 then startMemory(p.unit, p.id, p.castId, p.castName, p.harmful) end
+            else
+                keep[#keep + 1] = p
+            end
         end
+        self.pendingCasts = keep
     end
     R:Hook(function(event, a1, a2, a3)
-        if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" then
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then
+            local cunit = U.Str(a1)
+            if cunit ~= nil and cunit ~= "player" then return end
             local sid = U.Number(a3) or U.Number(a2)
             if sid then
-                local tid = U.MatchTrackedId(sid, trackedDebuffIds())
-                local unit = "target"
-                -- Main bar buffs are in this list too. A helpful cast must fall
-                -- through to player buff memory, not stop at the target branch.
-                if tid and U.IsHarmfulSpell(tid) == false then tid = nil end
-                if not tid then tid = U.MatchTrackedId(sid, buffIds); unit = "player" end
+                local now = GetTime()
+                local name = U.SpellName(sid)
+                local lowName = name and name:lower() or nil
+                local knownHarm = lowName and module._harmfulNames and module._harmfulNames[lowName] or false
+                local knownHelp = lowName and module._helpfulNames and module._helpfulNames[lowName] or false
+                local tidD = U.MatchTrackedId(sid, trackedDebuffIds())
+                local tidB = U.MatchTrackedId(sid, buffIds)
+                local harmful = U.IsHarmfulSpell(sid)
+                if harmful == nil and tidD then harmful = U.IsHarmfulSpell(tidD) end
+                if knownHarm then harmful = true elseif knownHelp and harmful == nil then harmful = false end
+                local unitKey, tid
+                if tidD and tidB then
+                    if harmful == true then unitKey, tid = "target", tidD else unitKey, tid = "player", tidB end
+                elseif tidB then
+                    unitKey, tid = "player", tidB
+                elseif tidD then
+                    -- A helpful Main Bar spell (Mark of the Wild) must go to player
+                    -- buff memory; a harmful one goes to the target.
+                    if harmful == false then unitKey, tid = "player", tidD else unitKey, tid = "target", tidD end
+                elseif harmful == true then
+                    -- Harmful cast not matched by name or ID: keep it by cast ID so
+                    -- the Main Bar slot can still find its timer.
+                    unitKey, tid = "target", sid
+                end
                 if tid then
-                    local now = GetTime()
-                    local ch = module.auraChangedAt and module.auraChangedAt[unit]
+                    local entry = { id = tid, unit = unitKey, t = now, castId = sid, castName = name, harmful = harmful }
+                    local ch = module.auraChangedAt and module.auraChangedAt[unitKey]
                     if ch and now - ch <= 0.6 then
-                        startMemory(unit, tid, sid)
+                        startMemory(unitKey, tid, sid, name, harmful)
                     else
-                        module.pendingAura = { id = tid, unit = unit, t = now, castId = sid }
+                        local list = module.pendingCasts
+                        list[#list + 1] = entry
+                        if #list > 8 then table.remove(list, 1) end
                     end
                 end
             end
-        elseif event == "UNIT_AURA" and (a1 == "target" or a1 == "player") then
-            checkAuraChange(a1)
+        elseif event == "UNIT_AURA" then
+            -- In combat Forever can hide the unit token. A hidden token means the
+            -- change may be on the player or the target, so check both.
+            local u = U.Str(a1)
+            if u == nil then
+                checkAuraChange("target")
+                checkAuraChange("player")
+            elseif u == "target" or u == "player" then
+                checkAuraChange(u)
+            end
         elseif event == "PLAYER_TARGET_CHANGED" then
             module.debuffMemory = {}
+            module.debuffMemoryName = {}
+            module.pendingCasts = {}
             if module._auraSnap then
                 module._auraSnap["target|HARMFUL"] = {}
                 module._auraSnap["target|HELPFUL"] = {}
@@ -3679,6 +3783,10 @@ local function GatherCategoryAuras(cat, test)
                 if MAIN_DEBUFF_IDS[id] then memId = id end
                 if not memId then memId = U.MatchTrackedId(id, cat.ids) end
                 local mem = memId and module.debuffMemory and module.debuffMemory[memId]
+                if not mem and module.debuffMemoryName then
+                    local nm = (module._spellNames and module._spellNames[id]) or U.SpellName(id)
+                    if nm then mem = module.debuffMemoryName[nm:lower()]; memId = memId or id end
+                end
                 local okG, raw = pcall(UnitGUID, "target")
                 local guid = okG and U.Str(raw) or nil
                 local same = mem and ((not mem.guid) or (guid ~= nil and mem.guid == guid))
@@ -3689,6 +3797,10 @@ local function GatherCategoryAuras(cat, test)
                 -- Cast memory covers buffs cast in combat when the client hides aura data.
                 local memId = U.MatchTrackedId(id, cat.ids)
                 local mem = memId and module.buffMemory and module.buffMemory[memId]
+                if not mem and module.buffMemoryName then
+                    local nm = (module._spellNames and module._spellNames[id]) or U.SpellName(id)
+                    if nm then mem = module.buffMemoryName[nm:lower()]; memId = memId or id end
+                end
                 if mem and GetTime() < mem.exp then
                     entries = { { spellId = memId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[memId]) or U.SpellName(memId) or U.SpellName(id) } }
                 end
@@ -3752,11 +3864,15 @@ local function DisplayAuraSlot(slot, aura, test)
         slot.cdEnd = 0
     elseif aura.expirationTime and aura.expirationTime > 0 and aura.duration and aura.duration > 0 then
         slot.cdObject = nil
-        slot.cooldown:SetCooldown(aura.expirationTime - aura.duration, aura.duration)
         slot.timer:SetText(U.FormatDuration(math.max(0, aura.expirationTime - GetTime())))
+        if slot.cooldown and slot.cooldown.SetCooldown then
+            pcall(slot.cooldown.SetCooldown, slot.cooldown, aura.expirationTime - aura.duration, aura.duration)
+        end
         slot.cdEnd = 0
     else
-        slot.cooldown:SetCooldown(0, 0)
+        if slot.cooldown and slot.cooldown.SetCooldown then
+            pcall(slot.cooldown.SetCooldown, slot.cooldown, 0, 0)
+        end
         slot.timer:SetText("")
     end
     R:SetSlotStack(slot, aura.stacks)
@@ -4854,6 +4970,11 @@ function module:UpdateAll()
         and not (InCombatLockdown and InCombatLockdown()) then
         self:RebuildSpellBars()
         return
+    end
+    if not self.generic and self.PrewarmCastMemory and not (InCombatLockdown and InCombatLockdown())
+        and (self._prewarmEpoch or -1) ~= (U.SpellBookEpoch and U.SpellBookEpoch() or 0) then
+        self._prewarmEpoch = U.SpellBookEpoch and U.SpellBookEpoch() or 0
+        self:PrewarmCastMemory()
     end
     SyncDefaultCastBar()
     if self.generic and #(self.mainNormal or {}) == 0 and #U.SpellbookList() > 0 then

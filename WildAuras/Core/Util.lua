@@ -64,6 +64,19 @@ end
 -- Spells ---------------------------------------------------------------------
 -- In combat spell names can be secret. Remember every readable name so name
 -- lookups keep working in combat.
+-- The spell tooltip stays readable in combat on Forever. Use its name line when
+-- the spell info functions are hidden.
+local function TooltipSpellName(id)
+    if not (C_TooltipInfo and C_TooltipInfo.GetSpellByID) then return nil end
+    local ok, data = pcall(C_TooltipInfo.GetSpellByID, id)
+    if not ok or type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    -- The first tooltip row is the spell name. Never fall through to the
+    -- description rows.
+    local first = data.lines[1]
+    local txt = type(first) == "table" and U.Str(first.leftText) or nil
+    return txt
+end
+
 local spellNameCache = {}
 function U.SpellName(id)
     if not id then return nil end
@@ -90,6 +103,8 @@ function U.SpellName(id)
             if v then spellNameCache[id] = v; return v end
         end
     end
+    local tipName = TooltipSpellName(id)
+    if tipName then spellNameCache[id] = tipName; return tipName end
     return nil
 end
 
@@ -645,26 +660,48 @@ function U.SpellDuration(id)
     if C_TooltipInfo and C_TooltipInfo.GetSpellByID then
         local ok, data = pcall(C_TooltipInfo.GetSpellByID, id)
         if ok and type(data) == "table" and type(data.lines) == "table" then
+            local best = nil
             for _, line in ipairs(data.lines) do
-                local txt = U.Str(line.leftText)
+                local txt = U.Str(line and line.leftText)
                 if txt then
                     local low = txt:lower()
-                    -- "3 sec cast", "Channelled, 15 sec" and "2 min cooldown" are not effect durations.
-                    if not low:find("cast", 1, true) and not low:find("cooldown", 1, true) and not low:find("channel", 1, true) then
-                        local m = txt:match("(%d+%.?%d*)%s*sec")
-                        local mn = txt:match("(%d+%.?%d*)%s*min")
-                        if m then secs = tonumber(m); break end
-                        if mn then secs = tonumber(mn) * 60; break end
+                    -- Skip only the tooltip header rows ("3 sec cast", "Instant",
+                    -- "Channelled, 15 sec", "2 min cooldown", "10 sec recharge").
+                    -- A description may mention casting time or a cooldown and
+                    -- still hold the effect duration.
+                    local header = low:match("^%d+%.?%d*%s*sec%s*cast") or low:match("^instant")
+                        or low:match("^channel") or low:match("^%d+%.?%d*%s*min%s*cooldown")
+                        or low:match("^%d+%.?%d*%s*sec%s*cooldown")
+                        or low:match("^%d+%.?%d*%s*min%s*recharge")
+                        or low:match("^%d+%.?%d*%s*sec%s*recharge")
+                    if not header then
+                        -- A bleed can name the tick period first ("every 3 sec for 15 sec").
+                        -- The effect length is the longest time on the line.
+                        for num in txt:gmatch("(%d+%.?%d*)%s*sec") do
+                            local v = tonumber(num)
+                            if v and v > 0 and (not best or v > best) then best = v end
+                        end
+                        for num in txt:gmatch("(%d+%.?%d*)%s*min") do
+                            local v = tonumber(num)
+                            if v and v > 0 then
+                                v = v * 60
+                                if not best or v > best then best = v end
+                            end
+                        end
                     end
                 end
             end
+            secs = best
         end
     end
     if not secs then
         local defaults = { [1978] = 15, [3043] = 15, [3044] = 15, [3045] = 15, [14269] = 15 }
         secs = defaults[id]
     end
-    durationCache[id] = secs or false
+    -- Do not remember a failed combat read; try again out of combat.
+    if secs or not (InCombatLockdown and InCombatLockdown()) then
+        durationCache[id] = secs or false
+    end
     return secs
 end
 
@@ -673,11 +710,17 @@ function U.IsHarmfulSpell(id)
     if not id then return nil end
     if C_Spell and C_Spell.IsSpellHarmful then
         local ok, value = pcall(C_Spell.IsSpellHarmful, id)
-        if ok and type(value) == "boolean" then return value end
+        if ok then
+            local b = U.Bool(value)
+            if b ~= nil then return b end
+        end
     end
     if IsHarmfulSpell then
         local ok, value = pcall(IsHarmfulSpell, id)
-        if ok and type(value) == "boolean" then return value end
+        if ok then
+            local b = U.Bool(value)
+            if b ~= nil then return b end
+        end
     end
     return nil
 end

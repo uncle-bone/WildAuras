@@ -218,14 +218,20 @@ function R:SetSlotCooldown(slot, start, duration)
         slot.cdEnd = start + duration
         slot.cdStart = start
         slot.cdDuration = duration
-        slot.cooldown:SetCooldown(start, duration)
+        -- Set the countdown text first: the Cooldown widget call is protected
+        -- on some clients and must not stop the timer from showing.
         slot.timer:SetText(U.FormatDuration(slot.cdEnd - now))
+        if slot.cooldown and slot.cooldown.SetCooldown then
+            pcall(slot.cooldown.SetCooldown, slot.cooldown, start, duration)
+        end
     else
         slot.cdEnd = 0
         slot.cdStart = 0
         slot.cdDuration = 0
-        slot.cooldown:SetCooldown(0, 0)
         slot.timer:SetText("")
+        if slot.cooldown and slot.cooldown.SetCooldown then
+            pcall(slot.cooldown.SetCooldown, slot.cooldown, 0, 0)
+        end
     end
 end
 
@@ -486,7 +492,9 @@ function R:TickTimers()
                 local rem = slot.cdEnd - now
                 if rem <= 0 then
                     slot.cdEnd = 0
-                    slot.cooldown:SetCooldown(0, 0)
+                    if slot.cooldown and slot.cooldown.SetCooldown then
+                        pcall(slot.cooldown.SetCooldown, slot.cooldown, 0, 0)
+                    end
                     slot.timer:SetText("")
                     needRefresh = true
                 else
@@ -541,9 +549,13 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     local a1, a2, a3, a4 = ...
     for _, fn in ipairs(R.handlers) do pcall(fn, event, a1, a2, a3, a4) end
     if event == "UNIT_AURA" then
-        if a1 ~= "player" and a1 ~= "target" and a1 ~= "pet" then return end
+        -- In combat the unit token can be hidden. A hidden token is not a
+        -- reason to drop the event.
+        local unit = U.Str(a1)
+        if unit ~= nil and unit ~= "player" and unit ~= "target" and unit ~= "pet" then return end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if a1 == "player" then R:RecordCast(U.Number(a3) or a2) end
+        local unit = U.Str(a1)
+        if unit == nil or unit == "player" then R:RecordCast(U.Number(a3) or a2) end
     elseif event == "SPELLS_CHANGED" or event == "PLAYER_SPEC_CHANGED" or event == "PLAYER_TALENT_UPDATE"
         or event == "ACTIVE_TALENT_GROUP_CHANGED" then
         U.InvalidateSpellBook()
