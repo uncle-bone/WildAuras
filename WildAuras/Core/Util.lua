@@ -62,27 +62,32 @@ function U.FormatDuration(rem)
 end
 
 -- Spells ---------------------------------------------------------------------
+-- In combat spell names can be secret. Remember every readable name so name
+-- lookups keep working in combat.
+local spellNameCache = {}
 function U.SpellName(id)
     if not id then return nil end
+    local cached = spellNameCache[id]
+    if cached then return cached end
     if C_Spell and C_Spell.GetSpellName then
         local ok, name = pcall(C_Spell.GetSpellName, id)
         if ok then
             local v = U.Str(name)
-            if v then return v end
+            if v then spellNameCache[id] = v; return v end
         end
     end
     if C_Spell and C_Spell.GetSpellInfo then
         local ok, info = pcall(C_Spell.GetSpellInfo, id)
         if ok and type(info) == "table" then
             local v = U.Str(info.name)
-            if v then return v end
+            if v then spellNameCache[id] = v; return v end
         end
     end
     if GetSpellInfo then
         local ok, name = pcall(GetSpellInfo, id)
         if ok then
             local v = U.Str(name)
-            if v then return v end
+            if v then spellNameCache[id] = v; return v end
         end
     end
     return nil
@@ -99,27 +104,30 @@ U.TextureValue = TextureValue
 
 -- Accepts a spell ID or a spell name. Tries the icon list, the full spell info
 -- and the older global so a missing icon on one path does not show a "?".
+local spellTextureCache = {}
 function U.SpellTexture(id)
     if not id then return nil end
+    local cached = spellTextureCache[id]
+    if cached then return cached end
     if C_Spell and C_Spell.GetSpellTexture then
         local ok, a, b, c = pcall(C_Spell.GetSpellTexture, id)
         if ok then
             local v = TextureValue(a) or TextureValue(b) or TextureValue(c)
-            if v then return v end
+            if v then spellTextureCache[id] = v; return v end
         end
     end
     if C_Spell and C_Spell.GetSpellInfo then
         local ok, info = pcall(C_Spell.GetSpellInfo, id)
         if ok and type(info) == "table" then
             local v = TextureValue(info.iconID) or TextureValue(info.originalIconID)
-            if v then return v end
+            if v then spellTextureCache[id] = v; return v end
         end
     end
     if GetSpellTexture then
         local ok, tex = pcall(GetSpellTexture, id)
         if ok then
             local v = TextureValue(tex)
-            if v then return v end
+            if v then spellTextureCache[id] = v; return v end
         end
     end
     return nil
@@ -455,7 +463,8 @@ function U.MatchTrackedId(castId, ids)
     local name = U.SpellName(castId)
     if not name then return nil end
     for _, id in ipairs(ids or {}) do
-        if U.SpellName(id) == name then return id end
+        local other = U.SpellName(id)
+        if other and other == name then return id end
     end
     return nil
 end
@@ -918,7 +927,7 @@ local function ReadableAura(aura)
     return {
         spellId = spellId,
         name = U.Str(aura.name),
-        icon = U.Str(aura.icon),
+        icon = TextureValue(aura.icon),
         expirationTime = expiration,
         duration = duration,
         stacks = stack > 0 and stack or charges,
@@ -977,7 +986,7 @@ function U.CollectAuras(unit, filter)
     local got = false
     if C_UnitAuras and C_UnitAuras.GetUnitAuras then
         local ok, list = pcall(C_UnitAuras.GetUnitAuras, unit, filter)
-        if ok and type(list) == "table" then
+        if ok and type(list) == "table" and not (issecrettable and issecrettable(list)) then
             got = true
             for _, aura in ipairs(list) do
                 local a = ReadableAura(aura)

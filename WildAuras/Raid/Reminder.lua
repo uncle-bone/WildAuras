@@ -251,7 +251,6 @@ end
 -- In combat the client can make aura names and spell IDs secret. Keep the last
 -- readable list from out of combat so active buffs do not turn into false reminders.
 local function RefreshRemembered()
-    if U.AuraFieldsSecret("player", "HELPFUL") then return end
     local fresh = { ids = {}, names = {} }
     local now = GetTime()
     local function add(id, nm, exp)
@@ -266,9 +265,17 @@ local function RefreshRemembered()
                 add(U.Number(aura.spellId), U.Str(aura.name), U.Number(aura.expirationTime))
             end
         end
-    elseif U.CollectAuras then
+    end
+    if next(fresh.ids) == nil and next(fresh.names) == nil and U.CollectAuras then
         for _, aura in ipairs(U.CollectAuras("player", "HELPFUL")) do
             add(aura.spellId, aura.name, aura.expirationTime)
+        end
+    end
+    if next(fresh.ids) == nil and next(fresh.names) == nil and U.GetAuraMap then
+        for id, entries in pairs(U.GetAuraMap("player", "HELPFUL")) do
+            for _, aura in ipairs(entries) do
+                add(aura.spellId or id, aura.name, aura.expirationTime)
+            end
         end
     end
     local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
@@ -308,6 +315,7 @@ local function PrewarmDurations()
     reminders._castNames = reminders._castNames or {}
     local function prime(id)
         U.SpellDuration(id)
+        U.SpellTexture(id)
         local nm = U.SpellName(id)
         if nm then reminders._castNames[id] = nm end
     end

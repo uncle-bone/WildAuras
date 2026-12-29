@@ -2952,56 +2952,67 @@ end
 function module:UpdateAuraSnapshots()
     self._auraSnap = self._auraSnap or {}
     self._spellNames = self._spellNames or {}
-    if not self._primedSpellNames and not (InCombatLockdown and InCombatLockdown()) then
+    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
+    if not self._primedSpellNames and not inCombat then
         for _, cat in ipairs((data and data.buffs) or {}) do
-            for _, id in ipairs(cat.ids or {}) do
+            for _, id in ipairs(U.ExpandSpellIds(cat.ids or {})) do
                 local nm = U.SpellName(id)
                 if nm then self._spellNames[id] = nm end
+                U.SpellTexture(id)
             end
         end
         self._primedSpellNames = true
     end
-    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
     local combos = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" } }
     for _, pair in ipairs(combos) do
         local unit, filter = pair[1], pair[2]
-        if not U.AuraFieldsSecret(unit, filter) then
-            local snap = {}
-            local raw = U.GetRawAuras(unit, filter)
-            if type(raw) == "table" then
-                for _, r in ipairs(raw) do
-                    if type(r) == "table" then
-                        local sid = U.Number(r.spellId)
-                        if sid then
-                            local entry = {
-                                spellId = sid, name = U.Str(r.name), icon = U.Str(r.icon),
-                                expirationTime = U.Number(r.expirationTime) or 0,
-                                duration = U.Number(r.duration) or 0,
-                                stacks = U.Number(r.applications) or U.Number(r.charges) or 0,
-                                sourceUnit = U.Str(r.sourceUnit), isHelpful = U.Bool(r.isHelpful),
-                            }
-                            snap[#snap + 1] = entry
-                            if entry.name then self._spellNames[sid] = entry.name end
-                        end
+        local snap = {}
+        local raw = U.GetRawAuras(unit, filter)
+        if type(raw) == "table" then
+            for _, r in ipairs(raw) do
+                if type(r) == "table" then
+                    local sid = U.Number(r.spellId)
+                    if sid then
+                        local entry = {
+                            spellId = sid, name = U.Str(r.name), icon = U.TextureValue(r.icon),
+                            expirationTime = U.Number(r.expirationTime) or 0,
+                            duration = U.Number(r.duration) or 0,
+                            stacks = U.Number(r.applications) or U.Number(r.charges) or 0,
+                            sourceUnit = U.Str(r.sourceUnit), isHelpful = U.Bool(r.isHelpful),
+                        }
+                        snap[#snap + 1] = entry
+                        if entry.name then self._spellNames[sid] = entry.name end
                     end
                 end
             end
-            if #snap == 0 then
-                for _, aura in ipairs(U.CollectAuras(unit, filter)) do
-                    if aura.spellId then
+        end
+        if #snap == 0 then
+            for _, aura in ipairs(U.CollectAuras(unit, filter)) do
+                if aura.spellId then
+                    snap[#snap + 1] = aura
+                    if aura.name then self._spellNames[aura.spellId] = aura.name end
+                end
+            end
+        end
+        if #snap == 0 then
+            local map = U.GetAuraMap(unit, filter)
+            for id, entries in pairs(map) do
+                for _, aura in ipairs(entries) do
+                    local sid = aura.spellId or id
+                    if sid then
                         snap[#snap + 1] = aura
-                        if aura.name then self._spellNames[aura.spellId] = aura.name end
+                        if aura.name then self._spellNames[sid] = aura.name end
                     end
                 end
             end
-            local key = unit .. "|" .. filter
-            local old = self._auraSnap[key]
-            if inCombat and #snap == 0 and old and #old > 0 then
-                -- Combat can return an empty aura list. Keep the readable
-                -- pre-combat snapshot; its expiry check drops old buffs.
-            else
-                self._auraSnap[key] = snap
-            end
+        end
+        local key = unit .. "|" .. filter
+        local old = self._auraSnap[key]
+        if inCombat and #snap == 0 and old and #old > 0 then
+            -- Combat can return an empty aura list. Keep the readable
+            -- pre-combat snapshot; its expiry check drops old buffs.
+        else
+            self._auraSnap[key] = snap
         end
     end
 end
@@ -3016,10 +3027,14 @@ function module:GetSnapshotAura(unit, filter, id, names)
         local live = (not a.expirationTime or a.expirationTime <= 0 or a.expirationTime > now)
         if live then
             local nm = a.name and a.name:lower() or nil
-            local match = (id ~= nil and a.spellId == id) or (wantedName ~= nil and nm == wantedName) or (names ~= nil and nm ~= nil and names[nm] == true)
+            local match = (id ~= nil and a.spellId == id)
+                or (wantedName ~= nil and nm ~= nil and nm == wantedName)
+                or (id == nil and names ~= nil and nm ~= nil and names[nm] == true)
             if match then
+                -- Use the snapshot's own spell ID: a name match for one tracked
+                -- rank must not relabel the aura with another tracked spell.
                 return {
-                    spellId = id or a.spellId, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
+                    spellId = a.spellId or id, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
                     expirationTime = a.expirationTime or 0, duration = a.duration or 0,
                     stacks = a.stacks or 1, sourceUnit = a.sourceUnit, isHelpful = a.isHelpful, synthetic = true,
                 }
@@ -3118,8 +3133,8 @@ function module:HookDebuffMemory()
     local debuffIds = trackedIds("target")
     local buffIds = trackedIds("player")
     if not (InCombatLockdown and InCombatLockdown()) then
-        for _, id in ipairs(debuffIds) do U.SpellDuration(id) end
-        for _, id in ipairs(buffIds) do U.SpellDuration(id) end
+        for _, id in ipairs(U.ExpandSpellIds(debuffIds)) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
+        for _, id in ipairs(U.ExpandSpellIds(buffIds)) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
     end
     local function startMemory(unit, id)
         local now = GetTime()
@@ -3537,7 +3552,7 @@ local function GatherCategoryAuras(cat, test)
                         duration = U.Number(raw.duration) or 0,
                         durationObject = durObj,
                         stacks = U.Number(raw.applications) or 1,
-                        icon = U.Str(raw.icon),
+                        icon = U.TextureValue(raw.icon),
                         sourceUnit = U.Str(raw.sourceUnit),
                         name = nm,
                     } }
@@ -3568,7 +3583,8 @@ local function GatherCategoryAuras(cat, test)
                 if mem and U.HasTarget() and same and GetTime() < mem.exp then
                     entries = { { spellId = memId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[memId]) or U.SpellName(memId) or U.SpellName(id) } }
                 end
-            elseif unit == "player" then
+            elseif unit == "player" and (U.AuraFieldsSecret(unit, filter) or (InCombatLockdown and InCombatLockdown())) then
+                -- Cast memory covers buffs cast in combat when the client hides aura data.
                 local memId = U.MatchTrackedId(id, cat.ids)
                 local mem = memId and module.buffMemory and module.buffMemory[memId]
                 if mem and GetTime() < mem.exp then
@@ -3942,13 +3958,13 @@ local function GetProcAuras(test)
                         if U.AuraFieldsSecret("player", "HELPFUL") or (InCombatLockdown and InCombatLockdown()) then
                             local snap = module:GetSnapshotAura("player", "HELPFUL", id, names)
                             if snap then entries = { snap } end
-                        end
-                        if not entries then
-                            local mid = U.MatchTrackedId(id, cat.ids)
-                            local mem = mid and module.buffMemory and module.buffMemory[mid]
-                            if mem and GetTime() < mem.exp then
-                                entries = { { spellId = mid, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
-                                    name = (module._spellNames and module._spellNames[mid]) or U.SpellName(mid) } }
+                            if not entries then
+                                local mid = U.MatchTrackedId(id, cat.ids)
+                                local mem = mid and module.buffMemory and module.buffMemory[mid]
+                                if mem and GetTime() < mem.exp then
+                                    entries = { { spellId = mid, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
+                                        name = (module._spellNames and module._spellNames[mid]) or U.SpellName(mid) } }
+                                end
                             end
                         end
                     end

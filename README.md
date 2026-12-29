@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.8 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.8/WildAuras-2.1.8.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.8))
+> **[Download WildAuras 2.1.9 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.9/WildAuras-2.1.9.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.9))
 
-**Latest stable release: 2.1.8 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.9 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.8](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.8/WildAuras-2.1.8.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.8)
+- [WildAuras 2.1.9](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.9/WildAuras-2.1.9.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.9)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,13 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.9
+
+- **Buffs & Procs in combat fixed for all 9 classes:** when the client hid aura data in combat, the pre-combat buff snapshot could label a cached buff aura with the wrong spell (on Warlocks the first class buff, Fel Domination, appeared in place of your real buffs) and the snapshot did not read number icons. Each cached aura now keeps its own spell ID and icon, so real buffs keep their icon and tooltip in combat.
+- **No false buffs from other casts:** spell name matching compared two empty names as equal in combat. Any cast could then be saved as the first tracked buff (Fel Domination for Warlocks). Name matching now needs a real name and uses saved spell names in combat.
+- **Combat snapshot hardened:** the readable buff snapshot is built from the raw aura list, the readable aura list or the aura map, also when aura fields are marked secret. Buff icons and spell names are saved before combat and reused in combat. Combat cast memory is used only while the client hides buff data, so it no longer lingers out of combat.
+- **Raid Reminder saved buffs hardened:** the last readable buff scan also falls back to the readable aura list and aura map.
 
 ## What's new in 2.1.8
 
