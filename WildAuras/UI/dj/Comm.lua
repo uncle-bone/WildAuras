@@ -9,6 +9,8 @@ local PREFIX = "WildDJ2"
 local SLICE = 200
 local GAP = 0.35
 
+local GROUP = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
+
 local queue = {}
 local serial = 0
 local ticking = false
@@ -42,7 +44,8 @@ end
 
 function Comm.Send(kind, payload, channel, target)
     if FDJ.Quiet() then return false end
-    channel = channel or FDJ.GroupChannel()
+    -- A group message always follows the current instance: party, raid or battleground channel.
+    if channel == nil or GROUP[channel] then channel = FDJ.GroupChannel() end
     if not channel then return false end
     if target and FDJ.WhisperTarget then target = FDJ.WhisperTarget(target) end
     payload = payload or ""
@@ -107,6 +110,7 @@ local function receive(prefix, text, channel, sender)
     if FDJ.Quiet() then return end
     if FDJ.Secret(prefix) or prefix ~= PREFIX or FDJ.Secret(text) or FDJ.Secret(sender) or FDJ.Secret(channel) then return end
     if type(text) ~= "string" or type(sender) ~= "string" or not CHANNELS[channel] then return end
+    if GROUP[channel] and channel ~= FDJ.GroupChannel() then return end
     Comm.lastSender = sender
     local who = FDJ.Short(sender)
     if channel == "WHISPER" and not trusted(sender, who) then return end

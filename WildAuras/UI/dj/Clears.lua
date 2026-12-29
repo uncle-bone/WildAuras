@@ -592,9 +592,7 @@ local function firstKill(run)
     return first and math.floor(run.startEpoch + first) or 0
 end
 local function groupChannel()
-    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
-    if IsInRaid and IsInRaid() then return "RAID" end
-    if IsInGroup and IsInGroup() then return "PARTY" end
+    return Addon.GroupChannel and Addon.GroupChannel()
 end
 local function groupSend(text)
     if FDJ.Quiet() then return end
@@ -661,9 +659,10 @@ end
 lateFrame:SetScript("OnEvent", function(_, event, ...)
     if event == "CHAT_MSG_ADDON" then
         if FDJ.Quiet() then return end
-        local prefix, text, _, sender = ...
-        if issecretvalue and (issecretvalue(prefix) or issecretvalue(text) or issecretvalue(sender)) then return end
+        local prefix, text, channel, sender = ...
+        if issecretvalue and (issecretvalue(prefix) or issecretvalue(text) or issecretvalue(channel) or issecretvalue(sender)) then return end
         if prefix ~= LATE_PREFIX or type(text) ~= "string" or #text > 80 then return end
+        if channel ~= groupChannel() then return end
         if key(sender) == myKey() then return end
         local kind, rest = text:match("^(%u);(.*)$")
         if kind == "Q" and tonumber(rest) == hereID() then

@@ -1007,10 +1007,10 @@ end
 
 local function CCChannel()
     if not InGroupNow() then return nil end
+    local channel = WA.GroupChannel and WA.GroupChannel()
+    if channel then return channel end
     local instanceType = InstanceType()
-    -- Forever sends battleground chat (/bg, /battleground, /i) as INSTANCE_CHAT
-    -- and has no BATTLEGROUND chat type. Dungeon groups are normal party or
-    -- raid chat, so never pick the channel from the instance group check.
+    -- Fallback when the shared helper is not loaded yet.
     if instanceType == "pvp" or instanceType == "arena" then return "INSTANCE_CHAT" end
     if InRaid() then return "RAID" end
     return "PARTY"

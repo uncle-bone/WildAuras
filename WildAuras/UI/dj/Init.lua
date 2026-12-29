@@ -407,14 +407,13 @@ function FDJ.InCombat()
 end
 
 function FDJ.Quiet()
-    return IsInRaid and IsInRaid() or false
+    if type(IsInRaid) ~= "function" then return false end
+    local ok, raid = pcall(IsInRaid)
+    return ok and not FDJ.Secret(raid) and raid == true
 end
 
 function FDJ.GroupChannel()
-    if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
-    if IsInRaid() then return "RAID" end
-    if IsInGroup() then return "PARTY" end
-    return nil
+    return Addon.GroupChannel and Addon.GroupChannel()
 end
 
 local function splitPlain(text, out)

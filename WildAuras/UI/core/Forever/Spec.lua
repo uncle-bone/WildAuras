@@ -346,9 +346,7 @@ local send = C_ChatInfo and (C_ChatInfo.SendAddonMessage or C_ChatInfo.SendAddon
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX) end
 
 local function groupChannel()
-    if IsInGroup and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
-    if IsInRaid and IsInRaid() then return "RAID" end
-    if IsInGroup and IsInGroup() then return "PARTY" end
+    return Addon.GroupChannel and Addon.GroupChannel()
 end
 
 local function sendMsg(msg, channel, target)
@@ -395,6 +393,7 @@ comm:RegisterEvent("CHAT_MSG_ADDON")
 comm:SetScript("OnEvent", function(_, _, prefix, msg, channel, sender)
     if (issecretvalue and issecretvalue(prefix)) or prefix ~= PREFIX or type(msg) ~= "string" or secret(sender) then return end
     if secret(channel) or type(channel) ~= "string" or #msg > 250 then return end
+    if GROUP_CHANNELS[channel] and channel ~= groupChannel() then return end
     local name = fullName(sender)
     if not name or name == fullName(UnitName("player")) then return end
     if not GROUP_CHANNELS[channel] then
@@ -444,7 +443,7 @@ local function soon()
 end
 watcher:SetScript("OnEvent", function(_, event)
     if event == "GROUP_ROSTER_UPDATE" then
-        local grouped = IsInGroup and IsInGroup() or false
+        local grouped = groupChannel() ~= nil
         if grouped and not wasGrouped then
             C_Timer.After(3, function()
                 WildAuras.ShareSpec()
@@ -473,7 +472,7 @@ watcher:SetScript("OnEvent", function(_, event)
     dirty = true
     if InCombatLockdown and InCombatLockdown() then talentsMoved = true else soon() end
     if event == "PLAYER_LOGIN" then
-        wasGrouped = IsInGroup and IsInGroup() or false
+        wasGrouped = groupChannel() ~= nil
         if wasGrouped then C_Timer.After(5, WildAuras.ShareSpec) end
     end
 end)

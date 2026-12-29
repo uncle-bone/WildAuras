@@ -168,6 +168,8 @@ end
 
 -- Addon message sync ---------------------------------------------------------
 function tools:Channel()
+    local channel = WA.GroupChannel and WA.GroupChannel()
+    if channel then return channel end
     return InRaid() and "RAID" or "PARTY"
 end
 
@@ -193,7 +195,7 @@ function tools:OnAddonMessage(prefix, text, channel, sender)
     if not kind then return end
     i, total = tonumber(i), tonumber(total)
     if not i or not total or total < 1 or total > 9 then return end
-    if channel ~= "RAID" and channel ~= "PARTY" then return end
+    if channel ~= "RAID" and channel ~= "PARTY" and channel ~= "INSTANCE_CHAT" then return end
     local openKind = (kind == "CD" or kind == "REQ" or kind == "KICK" or kind == "REP")
     if not openKind and not IsLeaderName(sender) then return end
     if kind == "BRK" then

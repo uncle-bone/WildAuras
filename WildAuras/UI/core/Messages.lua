@@ -42,18 +42,71 @@ end
 
 -- Forever blocks addon messages inside battlegrounds, so nothing is sent or left waiting there.
 local function InBattleground()
-    if not IsInInstance then return false end
+    if type(IsInInstance) ~= "function" then return false end
     local ok, inside, kind = pcall(IsInInstance)
-    return ok and inside and kind == "pvp" or false
+    return ok and not IsSecret(inside) and inside == true and not IsSecret(kind) and kind == "pvp"
 end
 Messages.InBattleground = InBattleground
 
-local function GroupChannel()
-    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
-    if IsInRaid and IsInRaid() then return "RAID" end
-    if IsInGroup and IsInGroup() then return "PARTY" end
-    return nil
+-- Group messages use party chat in dungeon and open-world parties, raid chat in PvE raids
+-- and raid groups, and the battleground channel in battlegrounds and arenas. Forever sends
+-- battleground chat (/bg, /battleground, /i) as INSTANCE_CHAT and has no BATTLEGROUND chat
+-- type. Instance group state alone never picks INSTANCE_CHAT, so dungeon groups use PARTY.
+local function InstanceType()
+    local kind
+    if type(GetInstanceInfo) == "function" then
+        local ok, _, itype = pcall(GetInstanceInfo)
+        if ok and not IsSecret(itype) and type(itype) == "string" and itype ~= "" and itype ~= "none" then kind = itype end
+    end
+    if not kind and type(IsInInstance) == "function" then
+        local ok, inside, itype = pcall(IsInInstance)
+        if ok and not IsSecret(inside) and inside == true and not IsSecret(itype) and type(itype) == "string" and itype ~= "" and itype ~= "none" then kind = itype end
+    end
+    return kind
 end
+
+local function GroupCount(fn, ...)
+    if type(fn) ~= "function" then return 0 end
+    local ok, count = pcall(fn, ...)
+    if ok and not IsSecret(count) and type(count) == "number" then return count end
+    return 0
+end
+
+local function InRaidGroup()
+    if type(IsInRaid) == "function" then
+        local ok, raid = pcall(IsInRaid)
+        if ok and not IsSecret(raid) and raid == true then return true end
+        ok, raid = pcall(IsInRaid, LE_PARTY_CATEGORY_INSTANCE or 2)
+        if ok and not IsSecret(raid) and raid == true then return true end
+    end
+    -- A party has at most five players, so a larger group is a raid when the API hides it.
+    if GroupCount(GetNumGroupMembers) > 5 then return true end
+    return GroupCount(GetNumGroupMembers, LE_PARTY_CATEGORY_INSTANCE or 2) > 5
+end
+
+local function InPartyGroup()
+    if type(IsInGroup) == "function" then
+        local ok, grouped = pcall(IsInGroup)
+        if ok and not IsSecret(grouped) and grouped == true then return true end
+        ok, grouped = pcall(IsInGroup, LE_PARTY_CATEGORY_INSTANCE or 2)
+        if ok and not IsSecret(grouped) and grouped == true then return true end
+    end
+    -- Group state can be hidden; group size still tells us a group exists.
+    if GroupCount(GetNumGroupMembers) > 1 then return true end
+    if GroupCount(GetNumGroupMembers, LE_PARTY_CATEGORY_INSTANCE or 2) > 1 then return true end
+    return GroupCount(GetNumSubgroupMembers) > 0
+end
+
+local function GroupChannel()
+    local kind = InstanceType()
+    if kind == "pvp" or kind == "arena" then return "INSTANCE_CHAT" end
+    local inRaid = InRaidGroup()
+    if not (inRaid or InPartyGroup()) then return nil end
+    if kind == "raid" or inRaid then return "RAID" end
+    return "PARTY"
+end
+Messages.GroupChannel = GroupChannel
+Addon.GroupChannel = GroupChannel
 
 local function SendOne(item)
     local api = C_ChatInfo
@@ -238,6 +291,7 @@ local function Receive(prefix, text, channel, sender)
     if IsSecret(text) or IsSecret(channel) or IsSecret(sender) then return end
     if type(text) ~= "string" or type(sender) ~= "string" or type(channel) ~= "string" then return end
     if not Accepted(channel) then return end
+    if GROUP[channel] and channel ~= GroupChannel() then return end
     if channel == "GUILD" and IsInRaid and IsInRaid() and not text:find("^FC[VQ]~") then return end
     local topic, id, index, total, slice = text:match("^([%w_]+)~(%x+)~(%x+)~(%x+)~(.*)$")
     if not topic then return end

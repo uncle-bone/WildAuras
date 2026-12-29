@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.21 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.21/WildAuras-2.1.21.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.21))
+> **[Download WildAuras 2.1.22 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.22/WildAuras-2.1.22.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.22))
 
-**Latest stable release: 2.1.21 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.22 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -71,6 +71,10 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.22
+
+- **Addon message channel fix:** Version checks, specialization sharing, dungeon clear sharing, Dungeon Journal messages, Raid Tools sync and crowd control announce now use party chat in dungeon and open-world parties, raid chat in PvE raids and raid groups, and the battleground channel in battlegrounds and arenas. They no longer send to instance chat in dungeon groups. Group messages that arrive on a different group channel are ignored. Specialization sharing also starts in dungeon instance groups.
 
 ## What's new in 2.1.21
 
