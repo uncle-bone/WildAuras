@@ -992,16 +992,27 @@ local function FormatCCMessage(info, now)
     return CleanChatText(body, 250)
 end
 
-local function CCChannel()
-    local inRaid = InRaid()
-    if not InGroupNow() then return nil end
+local function InstanceType()
     local instanceType
     if type(GetInstanceInfo) == "function" then
         local ok, _, itype = pcall(GetInstanceInfo)
-        if ok and not Secret(itype) and type(itype) == "string" then instanceType = itype end
+        if ok and not Secret(itype) and type(itype) == "string" and itype ~= "" then instanceType = itype end
     end
-    if InInstanceGroup() or instanceType == "pvp" or instanceType == "arena" then return "INSTANCE_CHAT" end
-    if inRaid then return "RAID" end
+    if not instanceType and type(IsInInstance) == "function" then
+        local ok, inside, itype = pcall(IsInInstance)
+        if ok and not Secret(inside) and inside and not Secret(itype) and type(itype) == "string" then instanceType = itype end
+    end
+    return instanceType
+end
+
+local function CCChannel()
+    if not InGroupNow() then return nil end
+    local instanceType = InstanceType()
+    -- Forever sends battleground chat (/bg, /battleground, /i) as INSTANCE_CHAT
+    -- and has no BATTLEGROUND chat type. Dungeon groups are normal party or
+    -- raid chat, so never pick the channel from the instance group check.
+    if instanceType == "pvp" or instanceType == "arena" then return "INSTANCE_CHAT" end
+    if InRaid() then return "RAID" end
     return "PARTY"
 end
 
@@ -1243,7 +1254,7 @@ local function RenderGroupTools(page, width)
         { title = "Include my own mana", desc = "Also show your own row when you are a healer.", field = "healerManaSelf", on = p.healerManaSelf == true },
         { title = "Mark drinking healers", desc = "Shows a drink icon next to healers who are drinking.", field = "healerManaDrink", on = p.healerManaDrink ~= false },
         { title = "Co-tank frame", desc = "Shows a health bar for the other tank while you are tanking. Click a bar to target that tank. Move it with the CO-TANK FRAME anchor in edit mode.", field = "packCoTankFrame", on = p.packCoTankFrame ~= false },
-        { title = "Announce my crowd control", desc = "Sends a short chat message with the ability and time left when you are stunned, feared, rooted, silenced, charmed, confused or possessed. Uses party, raid or instance chat automatically.", field = "announceCC", on = p.announceCC ~= false },
+        { title = "Announce my crowd control", desc = "Sends a short chat message with the ability and time left when you are stunned, feared, rooted, silenced, charmed, confused or possessed. Uses party, raid or battleground chat automatically.", field = "announceCC", on = p.announceCC ~= false },
     }
     local swCard = Card(page, y, #rows * rowH + 12, M.card, width)
     for i, row in ipairs(rows) do
