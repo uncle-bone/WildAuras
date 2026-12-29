@@ -64,7 +64,6 @@ function FDJ:Shutdown()
         self.Pocket and self.Pocket.Apply,
         self.SpellRanks and self.SpellRanks.HideAll,
         self.Journal and self.Journal.HideWindow,
-        self.GoldRate and self.GoldRate.Stop,
     }) do
         pcall(fn)
     end
@@ -299,12 +298,6 @@ local function slash(msg)
         local d = FDJ.SuggestedDungeon()
         FDJ:Emit("FDJ_DOCK_DUNGEON", d)
         FDJ.Pins.OpenMap(FDJ.ZoneMap(d.zone))
-    elseif cmd == "gold" then
-        local G, Lev = FDJ.GoldRate, Addon.Levelling
-        if G and Lev then
-            if not G.Enabled() then G.SetMode("always") end
-            if Lev.ShowGold then Lev.ShowGold() else Lev.Show("XP") end
-        end
     elseif cmd == "quests" then
         FDJ.Journal.Open(FDJ.SuggestedDungeon(), "quests")
     elseif cmd == "import" then
@@ -324,12 +317,6 @@ local function slash(msg)
         FDJ.SpellRanks.CheckData((msg or ""):match("^%s*%S+%s+(.+)$"))
     elseif cmd == "findspell" and FDJ.SpellRanks and FDJ.SpellRanks.FindSpells then
         FDJ.SpellRanks.FindSpells((msg or ""):match("^%s*%S+%s+(.+)$"))
-    elseif cmd == "xpcheck" and FDJ.Levelling and FDJ.Levelling.Check then
-        FDJ.Levelling.Check()
-    elseif cmd == "xp" and FDJ.Levelling then
-        FDJ.Levelling.Toggle("XP")
-    elseif (cmd == "camp" or cmd == "campfire" or cmd == "campfires") and FDJ.Levelling then
-        FDJ.Levelling.Toggle("Camp")
     elseif cmd == "bar" then
         FDJ.Pocket.ToggleShown()
     elseif cmd == "findmap" then
@@ -402,7 +389,7 @@ function Addon.CreateDungeonJournalPage(page, UI)
     g:Toggle("Show the routes button", opt("routesButton"), setOpt("routesButton"))
 
     g:Section("Popout bar")
-    -- the same as the Group XP window's setting: when it shows, plus an eye to show or hide it right now
+    -- when it shows, plus an eye to show or hide it right now
     local WHEN = { "always", "group", "dungeon", "never" }
     local barRow = g:Segment("Show the bar", { L.POCKET_ALWAYS, L.POCKET_GROUP, L.POCKET_DUNGEON, L.POCKET_NEVER },
         function()

@@ -75,7 +75,7 @@ local function gather()
             end
         end
     end
-    -- Dungeon Journal, Group XP, gold per hour and BiS settings, not your routes, pins or characters
+    -- Dungeon Journal and BiS settings, not your routes, pins or characters
     local dj = db.dungeonJournal
     if type(dj) == "table" then
         local part = {}

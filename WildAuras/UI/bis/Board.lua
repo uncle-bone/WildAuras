@@ -14,6 +14,13 @@ local Ench = Plan.Enchants
 
 local TILE_H, TILE_GAP, HEAD_H, DRAWER_H = 46, 6, 24, 232
 local MARK = "fc:plan-mark"
+local MENU_TONE = { 1.0, 0.58, 0.25 }
+local function openMenu(anchor, items, width)
+    local Menu = Addon.OptionsMenu
+    if Menu and Menu.Open then
+        Menu.Open(anchor, items, { width = width or 176, maxRows = 30, tone = MENU_TONE, quiet = true, bare = true })
+    end
+end
 
 local DOLL = {
     L = { { "head", 1 }, { "neck", 1 }, { "shoulder", 1 }, { "back", 1 }, { "chest", 1 }, { "shirt", 1 }, { "tabard", 1 }, { "wrist", 1 } },
@@ -299,8 +306,7 @@ local function buildPlanner(host, top, pad)
                     refresh()
                 end }
         end
-        local Lev = Addon.Levelling
-        if Lev and Lev.Menu then Lev.Menu(self, items, 176) end
+        openMenu(self, items, 176)
     end)
 
     local suggestBtn = Kit.Button(head, L.BIS_SUGGEST, nil, 28, nil, nil, "fc:icon-spark")
@@ -343,8 +349,7 @@ local function buildPlanner(host, top, pad)
                 paintMob()
             end }
         end
-        local Lev = Addon.Levelling
-        if Lev and Lev.Menu then Lev.Menu(self, list) end
+        openMenu(self, list)
     end)
     mobBtn:HookScript("OnEnter", function(self)
         Kit.Tip(self, L.PLAN_MOB_HEAD, L.PLAN_MOB_TIP)
@@ -425,8 +430,7 @@ local function buildPlanner(host, top, pad)
                     end }
             end
         end
-        local Lev = Addon.Levelling
-        if Lev and Lev.Menu then Lev.Menu(self, items, math.max(176, math.floor(self:GetWidth() + 8))) end
+        openMenu(self, items, math.max(176, math.floor(self:GetWidth() + 8)))
     end)
 
     local suggesting = false
@@ -819,11 +823,9 @@ local function buildPlanner(host, top, pad)
     -- reading as another plan
     local addList
     do
-        local function openMenu(self)
+        local function openNewPlanMenu(self)
             local v = state.view
-            local Lev = Addon.Levelling
-            if not (Lev and Lev.Menu) then return end
-            Lev.Menu(self, {
+            openMenu(self, {
                 { text = L.PLAN_MENU_NEW, action = true, fn = function()
                     prompt(L.PLAN_NAME_Q, Plan.UnusedName(L.PLAN_NEW, v), function(n) Plan.NewList(n, false, v) end)
                 end },
@@ -833,7 +835,7 @@ local function buildPlanner(host, top, pad)
             }, 180)
         end
         if Addon.Native and Addon.Skin then
-            addList = Kit.Button(track, L.PLAN_NEW, nil, 24, openMenu, nil, "fc:icon-plus")
+            addList = Kit.Button(track, L.PLAN_NEW, nil, 24, openNewPlanMenu, nil, "fc:icon-plus")
         else
             addList = CreateFrame("Button", nil, track)
             addList.ghost = true
@@ -859,7 +861,7 @@ local function buildPlanner(host, top, pad)
             addList:SetScript("OnEnter", function(self) self.hot = true self:Paint() end)
             addList:SetScript("OnLeave", function(self) self.hot = nil self:Paint() end)
             addList:SetScript("OnHide", function(self) self.hot = nil end)
-            addList:SetScript("OnClick", openMenu)
+            addList:SetScript("OnClick", openNewPlanMenu)
             addList:Paint()
         end
     end

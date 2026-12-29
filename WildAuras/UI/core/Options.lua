@@ -2219,7 +2219,7 @@ local function createOptions()
         djsettings = "Display, group sharing and your data",
         exploration = "Routes, pins and ways across the world",
         guides = "Questlines and collections, step by step",
-        levelling = "Group XP, rested XP, characters, campfires, gold per hour and group invites",
+        levelling = "Rested XP, characters, screenshots and group invites",
         professions = "Any profession: recipes, trainers, levelling cost and profit",
         guild = "Your guild's professions, and who can make what",
         worldroutes = "Routes, map pins and /way waypoints",
@@ -2495,7 +2495,7 @@ local function createOptions()
         if hasExploration then addTab("exploration","Exploration") end
         if Addon.CreateGuideRail then addTab("guides","Guides") end
         if hasProfessions then addTab("professions","Professions") end
-        if Addon.Levelling then addTab("levelling","Trackers") end
+        if Addon.Characters then addTab("levelling","Party & Characters") end
         if Addon.CreateBattlegroundsPage then addTab("battlegrounds","Battlegrounds") end
         if Addon.Games then addTab("games","Games") end
         addTab("qol","Tweaks")
@@ -3305,110 +3305,29 @@ local function createOptions()
         gStack:Layout()
     end)
 
-    if Addon.Levelling then
-        local LV = Addon.Levelling
+    if Addon.Characters then
         local V = Addon.Vendor
-        local QT = Addon.DJ and Addon.DJ.QuestTrack
         local lPage
-        if Addon.Characters then
-            local _, sub = tabbedPage("levelling", "Trackers", {
-                { "trackerOptions", "Trackers" }, { "alts", "Characters" },
-            })
-            lPage = sub.views.trackerOptions
-            Addon.Characters.Attach(sub.views.alts)
-        else
-            lPage = createPage("levelling","Trackers")
-        end
-        lazy(lPage, "Trackers page", function()
+        local _, sub = tabbedPage("levelling", "Party & Characters", {
+            { "trackerOptions", "Party" }, { "alts", "Characters" },
+        })
+        lPage = sub.views.trackerOptions
+        Addon.Characters.Attach(sub.views.alts)
+        lazy(lPage, "Party & Characters page", function()
             local lGrid = K.Grid(lPage, -54, cardKit)
             local lRefresh = lGrid.refresh
 
             local function heading(title, panel)
                 local row = lGrid:Section(title)
-                local icon
-                if panel and panel ~= "invite" and LV.PanelIcon then
-                    icon = row:CreateTexture(nil, "ARTWORK")
-                    icon:SetSize(16, 16)
-                    LV.PanelIcon(icon, panel)
-                else
-                    icon = K.Glyph(row, panel and "icon-plus" or "icon-layout", 16, "accent")
-                end
+                local icon = K.Glyph(row, panel and "icon-plus" or "icon-layout", 16, "accent")
                 icon:SetPoint("BOTTOMLEFT", 2, 8)
                 row.t:ClearAllPoints()
                 row.t:SetPoint("LEFT", icon, "RIGHT", 8, 0)
                 return row
             end
-            local function eyeOn(row, isShown, toggle, tip)
-                local eye = K.Button(row, "", 28, 24, "ghost", "icon-eye")
-                eye:SetPoint("BOTTOMRIGHT", -14, 5)
-                local function paint() eye:SetKind(isShown() and "primary" or "ghost") end
-                eye:SetScript("OnClick", function() toggle() C_Timer.After(0.05, paint) end)
-                K.Tip(eye, tip)
-                lRefresh[#lRefresh + 1] = paint
-            end
-            local function visibility(items, get, set, tip)
-                local r = lGrid:Choice("Visibility", items, get, function(v) set(v) lGrid:Refresh() end, 176, tip)
-                r.get = function() return get() ~= "never" end
-                lGrid:Gate()
-            end
-
-            local win = heading("Tracker window")
-            if LV.ShowMode then
-                lGrid:Choice("Open tracker", { { "always", "Always" }, { "group", "In a group" }, { "manual", "Manually" } },
-                    LV.ShowMode, function(v) LV.SetShowMode(v) lGrid:Refresh() end, 176, "Group XP, campfires and gold per hour share this window.")
-                if LV.Toggle then eyeOn(win, LV.IsOpen, function() LV.Toggle("XP") end, "Show or hide the tracker window") end
-            end
-            if LV.RaidOn then lGrid:Toggle("Show in raids", LV.RaidOn, LV.SetRaid) end
             if V then
-                lGrid:Column()
+                heading("Screenshots")
                 lGrid:Toggle("Screenshot at max level", V.ShotOn, function(on) if on then WildAurasUIDB.capScreenshot = nil else WildAurasUIDB.capScreenshot = false end end)
-            end
-
-            if LV.SetXPShow then
-                heading("Group XP", "XP")
-                visibility({ { "level", "While levelling" }, { "never", "Never" } },
-                    function() return LV.XPShow() and "level" or "never" end, function(v) LV.SetXPShow(v == "level") end,
-                    "Show levels and XP for your group and guild.")
-                lGrid:Toggle("XP per hour", LV.XPRateOn, LV.SetXPRate, "Shows your XP per hour and time to the next level.")
-                lGrid:Toggle("Party only", function() return LV.On("levPartyOnly") end, function(v) LV.Set("levPartyOnly", v) end, "Hide guild members and stop sharing XP with your guild.")
-                lGrid:Column()
-                if LV.GuildAround then
-                    lGrid:Choice("Guild list", { { false, "Highest levels" }, { true, "Near my level" } }, LV.GuildAround, LV.SetGuildAround, 176)
-                end
-                if LV.GuildMax then
-                    lGrid:Choice("Guild members", { { 5, "Up to 5" }, { 10, "Up to 10" }, { 20, "Up to 20" }, { 30, "Up to 30" } }, LV.GuildMax, LV.SetGuildMax, 176)
-                end
-                if LV.SortMode then
-                    lGrid:Choice("Sort by", { { "high", "Highest level first" }, { "low", "Lowest level first" }, { "name", "Name" } }, LV.SortMode, LV.SetSortMode, 176)
-                end
-            end
-
-            if LV.SetCampWhen then
-                heading("Campfires", "Camp")
-                visibility({ { "always", "Always" }, { "level", "While levelling" }, { "never", "Never" } },
-                    LV.CampWhen, LV.SetCampWhen, "Track campfire buffs, cooldowns and items for your group.")
-                lGrid:Column()
-                lGrid:Toggle("Separate panel while levelling", LV.CampOutOn, LV.SetCampOut, "Show campfires beside the tracker window. When off, use the flame button in the title bar.")
-            end
-
-            local GR = Addon.GoldRate
-            if GR and GR.SetMode and not (Addon.DJ and Addon.DJ.off) then
-                local gold = heading("Gold per hour", "Gph")
-                visibility({ { "always", "Always" }, { "cap", "At max level" }, { "never", "Never" } },
-                    GR.Mode, GR.SetMode, "Show gold earned per hour in the tracker window.")
-                if LV.ToggleGold then eyeOn(gold, LV.GoldShown, LV.ToggleGold, "Show or hide gold per hour") end
-                lGrid:Toggle("Keep totals between logins", function() return Addon.DJ:Option("goldKeep") and true or false end,
-                    function(on) Addon.DJ:SetOption("goldKeep", on and true or false) end)
-                lGrid:Button("Session totals", "Reset", function() GR.Reset() end, 176, nil, "icon-reset")
-                lGrid:Column()
-                lGrid:Toggle("Include vendor value of loot", GR.VendorOn, function(on) GR.SetItems("goldVendor", on) end)
-                if Addon.Auctions then
-                    lGrid:Toggle("Use auction prices for loot", GR.AHOn, function(on) GR.SetItems("goldAH", on) end,
-                        "Uses your last auction scan. Items without a price use vendor value if enabled.")
-                end
-            end
-
-            if V then
                 heading("Group invites", "invite")
                 -- rows that stand down while Raid Management's invites are in charge
                 local groupRows = {}
@@ -4140,7 +4059,6 @@ local function createOptions()
         if pages.exploration then cmd("/fc explore", "Exploration") end
         if pages.guides then cmd("/fc guides", "Guides") end
         if DJ then cmd("/fc dj", "Dungeon Journal") end
-        if DJ then cmd("/fc gold", "Gold per hour") end
         if Addon.Codex then cmd("/fc codex", "Codex") end
         if Addon.DJ and Addon.DJ.SpellRanks and Addon.DJ.SpellRanks.Talents and Addon.DJ.SpellRanks.Talents.Panel then cmd("/fc talents", "Talent templates") end
         if Addon.CreateGearPage then cmd("/fc bis", "BiS Manager") end
@@ -4156,8 +4074,6 @@ local function createOptions()
             group("Dungeon Journal")
             cmd("/fc dj map", "Open the map at the dungeon for your level")
             cmd("/fc dj quests", "Quests for your level or current dungeon")
-            cmd("/fc dj xp", "Group XP window")
-            cmd("/fc dj camp", "Campfires window")
             cmd("/fc dj bar", "Show or hide the popout bar")
             cmd("/fc dj sharepin", "Post your map pin to your group")
             cmd("/fc dj sync", "Ask your group for their routes")

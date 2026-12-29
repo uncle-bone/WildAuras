@@ -41,17 +41,6 @@ local ACCOUNT_DEFAULTS = {
         spellToast = true,
         spellBars = true,
         talentReminder = true,
-        levRaid = false,
-        levPartyOnly = false,
-        levShow = "group",
-        goldWhen = "never",
-        goldKeep = false,
-        goldVendor = false,
-        goldAH = false,
-        levSort = "high",
-        campCap = true,
-        levGuildMax = 10,
-        levGuildAround = false,
         autoTrack = true,
         otherFaction = false,
         hideDone = false,
@@ -250,10 +239,6 @@ function FDJ:LoadStore()
     if not self.db.autoTrackOn then
         self.opt.autoTrack = true
         self.db.autoTrackOn = true
-    end
-    if not self.db.levShowGroup then
-        if self.opt.levShow == "always" then self.opt.levShow = "group" end
-        self.db.levShowGroup = true
     end
     if not self.db.dockDefaultOff then
         self.opt.dock, self.opt.dockOpen, self.opt.dockFollow = false, false, false

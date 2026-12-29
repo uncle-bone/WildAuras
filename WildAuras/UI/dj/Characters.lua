@@ -1,5 +1,5 @@
 local Addon = WildAurasNS
-if not (Addon and Addon.IsForever and Addon.ForeverModules ~= false and Addon.DJ and Addon.Levelling) then return end
+if not (Addon and Addon.IsForever and Addon.ForeverModules ~= false and Addon.DJ) then return end
 local DJ, K = Addon.DJ, Addon.UIKit
 local A = {}
 Addon.Characters = A

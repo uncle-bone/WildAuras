@@ -2,7 +2,7 @@
 ## Title: |cff4fb4ffWild|r|cffffffffAuras|r
 ## Notes: Native class HUD packs for World of Warcraft: Forever.
 ## Author: Uncle_Bone
-## Version: 2.1.22
+## Version: 2.1.23
 ## SavedVariables: WildAurasDB, WildAurasSAODB, WildAurasUIDB
 ## IconTexture: Interface\AddOns\WildAuras\Media\textures\minimap.tga
 ## AddonCompartmentFunc: WildAuras_OnAddonCompartmentClick
@@ -199,9 +199,7 @@ UI\dj\Pocket.lua
 UI\dj\Guide.lua
 UI\dj\Tier05.lua
 UI\dj\Extras.lua
-UI\dj\Levelling.lua
 UI\dj\Characters.lua
-UI\dj\GoldRate.lua
 UI\dj\QuestItems.lua
 UI\bis\Gear.lua
 UI\bis\GearStats.lua
