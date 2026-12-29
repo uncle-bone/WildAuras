@@ -127,6 +127,8 @@ end
 
 function R:ShowTooltip(slot, owner)
     if not slot then return end
+    local hud = WA.profile and WA.profile.hud
+    if hud and hud.barTooltips == false then return end
     if slot.tooltipSpell then
         U.ShowSpellTooltip(owner or slot.frame, slot.tooltipSpell)
     elseif slot.tooltipItem then

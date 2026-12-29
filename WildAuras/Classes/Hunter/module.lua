@@ -2404,6 +2404,22 @@ function module:SetBarScale(key, delta)
     if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
 end
 
+function module:BarTooltips()
+    local hud = WA.profile and WA.profile.hud
+    return not (hud and hud.barTooltips == false)
+end
+
+function module:SetBarTooltips(on)
+    WA.profile.hud = WA.profile.hud or {}
+    WA.profile.hud.barTooltips = on == true
+    if not on then U.HideTooltip() end
+    if R then
+        R:RequestRefresh()
+        if R.RefreshNow then R:RefreshNow() end
+    end
+    if WA.Options and WA.Options:IsOpen() then WA.Options:RefreshPage() end
+end
+
 function module:SetAllVertical(on)
     if CombatEditBlocked() then return end
     on = on == true
@@ -3078,33 +3094,89 @@ local function IsAspectActive(slot)
     return false
 end
 
-function module:TargetDebuff(id)
+local function DebuffNameMatches(lowAura, names)
+    if not lowAura then return false end
+    if names[lowAura] then return true end
+    -- "Judgement" also matches "Judgement of Wisdom"; "Faerie Fire" matches "Faerie Fire (Feral)".
+    for cand in pairs(names) do
+        if #lowAura > #cand and lowAura:sub(1, #cand) == cand then
+            local ch = lowAura:sub(#cand + 1, #cand + 1)
+            if ch == " " or ch == "(" or ch == ":" then return true end
+        end
+    end
+    return false
+end
+
+function module:TargetDebuff(id, extraNames, altIds)
     if not U.HasTarget() then return nil end
     local now = GetTime()
     local map = U.GetAuraMap("target", "HARMFUL")
-    local entries = map[id]
-    if not entries then
-        for _, rid in ipairs(U.ExpandSpellIds({ id })) do
-            if map[rid] then entries = map[rid]; break end
+    local ids, idSet = {}, {}
+    local function addId(x)
+        x = tonumber(x)
+        if x and x > 0 and not idSet[x] then idSet[x] = true; ids[#ids + 1] = x end
+    end
+    local function addSpell(x)
+        if not x then return end
+        addId(x)
+        for _, rid in ipairs(U.ExpandSpellIds({ x })) do addId(rid) end
+    end
+    addSpell(id)
+    for _, x in ipairs(altIds or {}) do addSpell(x) end
+    local names = {}
+    local function addName(nm)
+        if type(nm) ~= "string" or nm == "" then return end
+        nm = nm:gsub("%s*%[[^%]]*%]%s*$", "")
+        if nm ~= "" then names[nm:lower()] = true end
+    end
+    for k, v in pairs(extraNames or {}) do
+        if type(k) == "string" and v then addName(k) end
+        if type(v) == "string" then addName(v) end
+    end
+    for _, rid in ipairs(ids) do
+        addName((self._spellNames and self._spellNames[rid]) or U.SpellName(rid))
+    end
+    local function matches(a)
+        local sid = U.Number(a.spellId)
+        if sid and idSet[sid] then return true end
+        local nm = U.Str(a.name)
+        return nm ~= nil and DebuffNameMatches(nm:lower(), names)
+    end
+    local function timed(a)
+        return a and a.expirationTime and a.expirationTime > now and a.duration and a.duration > 0
+    end
+    for _, entries in pairs(map) do
+        for _, a in ipairs(entries) do
+            if matches(a) and timed(a) then return a end
         end
     end
-    if entries and entries[1] then
-        local a = entries[1]
-        if a.expirationTime and a.expirationTime > now and a.duration and a.duration > 0 then return a end
-    end
-    if (U.AuraFieldsSecret("target", "HARMFUL") or (InCombatLockdown and InCombatLockdown())) and U.HasTarget() then
-        for _, rid in ipairs(U.ExpandSpellIds({ id })) do
-            local snap = self:GetSnapshotAura("target", "HARMFUL", rid, nil)
-            if snap and (snap.expirationTime or 0) > now and (snap.duration or 0) > 0 then return snap end
+    -- In combat the client can hide target auras. Use the readable snapshot and cast memory.
+    local snap = self._auraSnap and self._auraSnap["target|HARMFUL"]
+    if snap then
+        for _, a in ipairs(snap) do
+            if matches(a) and timed(a) then
+                return {
+                    spellId = a.spellId or id, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
+                    expirationTime = a.expirationTime, duration = a.duration,
+                    stacks = a.stacks or 1, sourceUnit = a.sourceUnit, isHelpful = a.isHelpful, synthetic = true,
+                }
+            end
         end
     end
-    local mem = self.debuffMemory and self.debuffMemory[id]
-    if mem and U.HasTarget() then
+    if self.debuffMemory then
         local okG, raw = pcall(UnitGUID, "target")
         local guid = okG and U.Str(raw) or nil
-        local same = (not mem.guid) or (guid ~= nil and mem.guid == guid)
-        if same and now < mem.exp then
-            return { spellId = id, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true }
+        for _, rid in ipairs(ids) do
+            local mem = self.debuffMemory[rid]
+            if mem then
+                local same = (not mem.guid) or (guid ~= nil and mem.guid == guid)
+                if same and now < mem.exp then
+                    return {
+                        spellId = rid, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
+                        name = (self._spellNames and self._spellNames[rid]) or U.SpellName(rid),
+                    }
+                end
+            end
         end
     end
     return nil
@@ -3117,34 +3189,63 @@ function module:HookDebuffMemory()
     self.buffMemory = self.buffMemory or {}
     R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
     R:AddEvent("UNIT_AURA")
-    local function trackedIds(unit)
+    local function trackedBuffIds()
         local out = {}
-        if unit == "target" then
-            for id in pairs(MAIN_DEBUFF_IDS) do out[#out + 1] = id end
-        else
-            for _, cat in ipairs(data.buffs or {}) do
-                if (cat.unit or "player") == "player" then
-                    for _, id in ipairs(cat.ids or {}) do out[#out + 1] = id end
-                end
+        for _, cat in ipairs(data.buffs or {}) do
+            if (cat.unit or "player") == "player" then
+                for _, id in ipairs(cat.ids or {}) do out[#out + 1] = id end
             end
         end
         return out
     end
-    local debuffIds = trackedIds("target")
-    local buffIds = trackedIds("player")
+    -- Every main bar spell can put a debuff on the target, not only the class
+    -- pack debuff list. Track harmful casts and readable target auras by ID and name.
+    local function trackedDebuffIds()
+        local out, seen = {}, {}
+        local function add(id)
+            id = tonumber(id)
+            if id and not seen[id] then seen[id] = true; out[#out + 1] = id end
+        end
+        for id in pairs(MAIN_DEBUFF_IDS) do add(id) end
+        for _, variant in pairs((data and data.main) or {}) do
+            if type(variant) == "table" then
+                for _, def in ipairs(variant) do
+                    for _, id in ipairs(def.spells or {}) do add(id) end
+                end
+            end
+        end
+        local lists = { module.mainNormal or {}, module.mainSurvival or {} }
+        if type(module.mainLists) == "table" then
+            for _, list in pairs(module.mainLists) do lists[#lists + 1] = list end
+        end
+        for _, list in ipairs(lists) do
+            for _, slot in ipairs(list) do
+                for _, id in ipairs(slot.spells or {}) do add(id) end
+            end
+        end
+        return out
+    end
+    local buffIds = trackedBuffIds()
     if not (InCombatLockdown and InCombatLockdown()) then
-        for _, id in ipairs(U.ExpandSpellIds(debuffIds)) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
+        for _, id in ipairs(U.ExpandSpellIds(trackedDebuffIds())) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
         for _, id in ipairs(U.ExpandSpellIds(buffIds)) do U.SpellDuration(id); U.SpellName(id); U.SpellTexture(id) end
     end
-    local function startMemory(unit, id)
+    local function startMemory(unit, id, castId)
         local now = GetTime()
-        local dur = U.SpellDuration(id)
+        local dur = castId and U.SpellDuration(castId) or nil
+        if not dur or dur <= 0 then dur = U.SpellDuration(id) end
         if not dur or dur <= 0 or dur > 86400 then return end
         if unit == "target" then
+            -- Only harmful spells put a debuff on the target. A self buff cast in
+            -- combat must not show a countdown on the Main Bar.
+            local harmful = U.IsHarmfulSpell(castId) or U.IsHarmfulSpell(id)
+            if harmful == false then return end
             local okG, raw = pcall(UnitGUID, "target")
             local guid = okG and U.Str(raw) or nil
             if not guid and not U.HasTarget() then return end
-            module.debuffMemory[id] = { exp = now + dur, dur = dur, guid = guid }
+            local mem = { exp = now + dur, dur = dur, guid = guid }
+            module.debuffMemory[id] = mem
+            if castId and castId ~= id then module.debuffMemory[castId] = mem end
         else
             module.buffMemory[id] = { exp = now + dur, dur = dur }
         end
@@ -3155,7 +3256,7 @@ function module:HookDebuffMemory()
         module.auraChangedAt[unit] = now
         local pend = module.pendingAura
         if pend and pend.unit == unit and now - pend.t <= 1.0 then
-            startMemory(unit, pend.id)
+            startMemory(unit, pend.id, pend.castId)
             module.pendingAura = nil
         end
     end
@@ -3163,16 +3264,16 @@ function module:HookDebuffMemory()
         if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" then
             local sid = U.Number(a3) or U.Number(a2)
             if sid then
-                local tid = U.MatchTrackedId(sid, debuffIds)
+                local tid = U.MatchTrackedId(sid, trackedDebuffIds())
                 local unit = "target"
                 if not tid then tid = U.MatchTrackedId(sid, buffIds); unit = "player" end
                 if tid then
                     local now = GetTime()
                     local ch = module.auraChangedAt and module.auraChangedAt[unit]
                     if ch and now - ch <= 0.6 then
-                        startMemory(unit, tid)
+                        startMemory(unit, tid, sid)
                     else
-                        module.pendingAura = { id = tid, unit = unit, t = now }
+                        module.pendingAura = { id = tid, unit = unit, t = now, castId = sid }
                     end
                 end
             end
@@ -3328,10 +3429,13 @@ local function UpdateSpellSlot(slot, test)
     else
         local targetAura = nil
         if slot.groupKey == "main" then
-            for _, id in ipairs(slot.spells or {}) do
-                if MAIN_DEBUFF_IDS[id] then targetAura = module:TargetDebuff(id) end
-                if targetAura then break end
-            end
+            local names, altIds = {}, {}
+            for _, n in ipairs(slot.lookup or {}) do names[tostring(n):lower()] = true end
+            if slot.name then names[tostring(slot.name):lower()] = true end
+            for _, sid in ipairs(slot.spells or {}) do altIds[#altIds + 1] = sid end
+            if chosen then altIds[#altIds + 1] = chosen end
+            local primary = chosen or altIds[1]
+            if primary then targetAura = module:TargetDebuff(primary, names, altIds) end
         end
         if targetAura and targetAura.expirationTime and targetAura.duration and targetAura.duration > 0 then
             R:SetSlotCooldown(slot, targetAura.expirationTime - targetAura.duration, targetAura.duration)
@@ -5350,6 +5454,18 @@ local function RenderLayout(page, width)
     })
     scaleRow:SetPoint("TOPLEFT", 8, -4)
     y = y + 76 + 18
+
+    y = Heading(page, y, "Tooltips", "Bar tooltips", "Hover a spell or item icon on a bar to show its game tooltip. Turn this off to hide all bar tooltips.", width)
+    local tipCard = Card(page, y, 64 + 12, M.card, width)
+    local tipRow = W.ToggleRow(tipCard, {
+        width = width - 28, height = 64,
+        title = "Show tooltips on bars",
+        desc = "Show the spell or item tooltip when you hover an icon on a bar.",
+        on = module:BarTooltips(),
+        onChange = function(on) module:SetBarTooltips(on) end,
+    })
+    tipRow:SetPoint("TOPLEFT", 8, -8)
+    y = y + 64 + 12 + 18
 
     y = RenderMaxPreviewCard(page, y, width)
 

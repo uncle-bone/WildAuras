@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.9 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.9/WildAuras-2.1.9.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.9))
+> **[Download WildAuras 2.1.10 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.10/WildAuras-2.1.10.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.10))
 
-**Latest stable release: 2.1.9 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.10 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -35,8 +35,8 @@ WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your cl
 
 Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder. Do not install the ZIP file itself.
 
-- [WildAuras 2.1.9](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.9/WildAuras-2.1.9.zip)
-- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.9)
+- [WildAuras 2.1.10](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.10/WildAuras-2.1.10.zip)
+- [Release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.10)
 - All releases: https://github.com/uncle-bone/WildAuras/releases
 
 ## Commands
@@ -70,6 +70,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.10
+
+- **Main Bar tracks target debuffs for all class abilities:** the Main Bar now shows the debuff timer on a slot for any ability that puts a debuff on your target, not only the small class debuff list. Matching uses the spell rank IDs, the spell name and close names such as Judgement to Judgement of Wisdom. It works out of combat and in combat: when the client hides target auras, the last readable target snapshot and harmful cast memory keep the timer on the slot. Self buffs and instant nukes do not create a false target timer.
+- **Turn bar tooltips off:** a new **Show tooltips on bars** switch in **Layout & Anchors** hides all spell and item tooltips on the HUD bars, including click-to-cast icons.
+- **Accurate spell durations:** spell duration reading now ignores cast time, channel time and cooldown lines, so a cast-time spell is not saved as a target debuff.
 
 ## What's new in 2.1.9
 

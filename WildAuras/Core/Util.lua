@@ -648,10 +648,14 @@ function U.SpellDuration(id)
             for _, line in ipairs(data.lines) do
                 local txt = U.Str(line.leftText)
                 if txt then
-                    local m = txt:match("(%d+)%s*sec")
-                    local mn = txt:match("(%d+)%s*min")
-                    if m then secs = tonumber(m); break end
-                    if mn then secs = tonumber(mn) * 60; break end
+                    local low = txt:lower()
+                    -- "3 sec cast", "Channelled, 15 sec" and "2 min cooldown" are not effect durations.
+                    if not low:find("cast", 1, true) and not low:find("cooldown", 1, true) and not low:find("channel", 1, true) then
+                        local m = txt:match("(%d+%.?%d*)%s*sec")
+                        local mn = txt:match("(%d+%.?%d*)%s*min")
+                        if m then secs = tonumber(m); break end
+                        if mn then secs = tonumber(mn) * 60; break end
+                    end
                 end
             end
         end
@@ -662,6 +666,20 @@ function U.SpellDuration(id)
     end
     durationCache[id] = secs or false
     return secs
+end
+
+-- True when the spell can be cast on hostile targets. Nil when the client has no such API.
+function U.IsHarmfulSpell(id)
+    if not id then return nil end
+    if C_Spell and C_Spell.IsSpellHarmful then
+        local ok, value = pcall(C_Spell.IsSpellHarmful, id)
+        if ok and type(value) == "boolean" then return value end
+    end
+    if IsHarmfulSpell then
+        local ok, value = pcall(IsHarmfulSpell, id)
+        if ok and type(value) == "boolean" then return value end
+    end
+    return nil
 end
 
 function U.Charges(id, fallbackName)
