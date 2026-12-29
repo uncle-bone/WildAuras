@@ -222,29 +222,47 @@ local function UnitNPC(unit)
     return nil, guid
 end
 
+local function NumOrSecret(v)
+    if U.IsSecret(v) then return v end
+    return U.Number(v)
+end
+
+-- Health of hostile units is secret on Forever (UnitHealth is always secret and
+-- UnitHealthMax is secret for units other than the player). Keep the raw values
+-- so the status bar can draw them directly, and return the readable fraction
+-- and text when the client gives them.
 local function UnitHealthFrac(unit)
     local hpOk, hp = pcall(UnitHealth, unit)
     local maxOk, max = pcall(UnitHealthMax, unit)
-    hp = hpOk and U.Number(hp) or nil
-    max = maxOk and U.Number(max) or nil
-    if hp and max and max > 0 then
-        local frac = math.max(0, math.min(1, hp / max))
-        return frac, tostring(math.floor(frac * 100 + 0.5)) .. "%"
+    local hpRaw = hpOk and NumOrSecret(hp) or nil
+    local maxRaw = maxOk and NumOrSecret(max) or nil
+    local hpN = hpOk and U.Number(hp) or nil
+    local maxN = maxOk and U.Number(max) or nil
+    if hpN and maxN and maxN > 0 then
+        local frac = math.max(0, math.min(1, hpN / maxN))
+        return frac, tostring(math.floor(frac * 100 + 0.5)) .. "%", hpRaw, maxRaw, nil
     end
     if UnitHealthPercent then
         local curve = CurveConstants and CurveConstants.ScaleTo100
         local attempts = curve and { { unit, true, curve }, { unit, false, curve } } or { { unit, true }, { unit, false } }
         for _, args in ipairs(attempts) do
             local ok, pct = pcall(UnitHealthPercent, args[1], args[2], args[3])
-            pct = ok and U.Number(pct) or nil
-            if pct then
-                if pct > 1 then pct = pct / 100 end
-                pct = math.max(0, math.min(1, pct))
-                return pct, tostring(math.floor(pct * 100 + 0.5)) .. "%"
+            if ok then
+                local pn = U.Number(pct)
+                if pn then
+                    if pn > 1 then pn = pn / 100 end
+                    pn = math.max(0, math.min(1, pn))
+                    return pn, tostring(math.floor(pn * 100 + 0.5)) .. "%", hpRaw, maxRaw, nil
+                elseif U.IsSecret(pct) then
+                    return 0, "", hpRaw, maxRaw, pct
+                end
             end
         end
     end
-    return 0, ""
+    if hpRaw ~= nil and maxRaw ~= nil then
+        return 0, "", hpRaw, maxRaw, nil
+    end
+    return 0, "", nil, nil, nil
 end
 
 local function UnitCastInfo(unit, now)
@@ -894,7 +912,7 @@ function info:LiveEntries(enc, pack, now)
     for i = 1, 8 do Add("nameplate" .. i, false) end
     for _, entry in ipairs(entries) do
         if entry.unit then
-            entry.hpFrac, entry.hpText = UnitHealthFrac(entry.unit)
+            entry.hpFrac, entry.hpText, entry.hpCur, entry.hpMax, entry.hpPct = UnitHealthFrac(entry.unit)
             entry.castName, entry.castRemain, entry.castFrac, entry.castTexture = UnitCastInfo(entry.unit, now)
         end
     end
@@ -919,14 +937,38 @@ function info:RenderBossFrames(entries, now)
         local slot = self.slots[i]
         local entry = entries[i]
         if i <= count and entry then
-            slot.hpBar:SetValue(entry.hpFrac or 0)
+            -- Status bars accept secret values from add-on code. Pass UnitHealth
+            -- and UnitHealthMax straight to the bar so boss health fills even
+            -- when the client hides the numbers.
+            local barSet = false
+            if entry.hpCur ~= nil and entry.hpMax ~= nil then
+                local okMax = pcall(slot.hpBar.SetMinMaxValues, slot.hpBar, 0, entry.hpMax)
+                local okVal = okMax and pcall(slot.hpBar.SetValue, slot.hpBar, entry.hpCur)
+                barSet = okMax and okVal
+            end
+            if not barSet and entry.hpPct ~= nil and U.IsSecret(entry.hpPct) then
+                local okMax = pcall(slot.hpBar.SetMinMaxValues, slot.hpBar, 0, 100)
+                local okVal = okMax and pcall(slot.hpBar.SetValue, slot.hpBar, entry.hpPct)
+                barSet = okMax and okVal
+            end
+            if not barSet then
+                slot.hpBar:SetMinMaxValues(0, 1)
+                slot.hpBar:SetValue(entry.hpFrac or 0)
+            end
             if entry.isTarget then
                 slot.hpBar:SetStatusBarColor(0.90, 0.30, 0.26, 0.95)
             else
                 slot.hpBar:SetStatusBarColor(0.70, 0.22, 0.20, 0.92)
             end
             slot.name:SetText(tostring(entry.name or "Boss"))
-            slot.pct:SetText(entry.hpText or "")
+            if entry.hpText and entry.hpText ~= "" then
+                slot.pct:SetText(entry.hpText)
+            elseif entry.hpPct ~= nil then
+                local okTxt = pcall(function() slot.pct:SetText(tostring(entry.hpPct) .. "%") end)
+                if not okTxt then pcall(slot.pct.SetText, slot.pct, entry.hpPct) end
+            else
+                slot.pct:SetText("")
+            end
             ApplyBossIcon(slot.bossIcon, entry.enc, entry.pack, entry.npc)
             if entry.castName then
                 local castTex = entry.castTexture

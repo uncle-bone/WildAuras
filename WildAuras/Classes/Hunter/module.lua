@@ -196,8 +196,8 @@ local SWING_QUEUE_COLORS = {
 local SWING_QUEUE_LABELS = { heroic = "HS", cleave = "CLEAVE", maul = "MAUL", raptor = "RAPTOR" }
 local SWING_SHIELD_NAMES = { ["shield block"] = true }
 local SWING_SLICE_NAMES = { ["slice and dice"] = true }
-local DRUID_FORM_IDS = { [1] = "cat", [3] = "travel", [4] = "aquatic", [5] = "bear", [8] = "bear", [31] = "moonkin" }
-local DRUID_FORM_INDEX = { [1] = "bear", [2] = "aquatic", [3] = "cat", [4] = "travel", [5] = "moonkin" }
+local DRUID_FORM_IDS = { [1] = "cat", [2] = "caster", [3] = "travel", [4] = "aquatic", [5] = "bear", [8] = "bear", [31] = "moonkin" }
+local DRUID_FORM_INDEX = { [1] = "bear", [2] = "aquatic", [3] = "cat", [4] = "travel", [5] = "moonkin", [6] = "caster" }
 local DRUID_FORM_SLOTS = {
     ["Bear Form"] = "bear", ["Dire Bear Form"] = "bear", ["Cat Form"] = "cat",
     ["Travel Form"] = "travel", ["Aquatic Form"] = "aquatic", ["Moonkin Form"] = "moonkin",
@@ -220,10 +220,16 @@ local DRUID_ANY_SPELLS = {
 }
 -- Druid shapeshift spells. The cost of one shapeshift sets the mana bar lines
 -- and the count of shifts left before the player runs out of mana.
-local DRUID_SHIFT_SPELL_IDS = { 5487, 9631, 768, 783, 1066, 24858 }
+local DRUID_SHIFT_SPELL_IDS = { 5487, 9634, 9631, 768, 783, 1066, 24858 }
 local DRUID_SHIFT_NAMES = {
-    [5487] = "Bear Form", [9631] = "Dire Bear Form", [768] = "Cat Form", [783] = "Travel Form",
+    [5487] = "Bear Form", [9634] = "Dire Bear Form", [9631] = "Dire Bear Form", [768] = "Cat Form", [783] = "Travel Form",
     [1066] = "Aquatic Form", [24858] = "Moonkin Form",
+}
+-- Shapeshift costs are a share of base mana: 35% for bear and cat forms,
+-- 13% for travel, aquatic and moonkin forms.
+local DRUID_SHIFT_COST_PCT = {
+    [5487] = 35, [9634] = 35, [9631] = 35, [768] = 35,
+    [783] = 13, [1066] = 13, [24858] = 13,
 }
 local DRUID_FORM_ID_SPELLS = { [1] = 768, [3] = 783, [4] = 1066, [5] = 5487, [8] = 9631, [31] = 24858 }
 local SHIFT_LINE_POOL = 24
@@ -1573,8 +1579,8 @@ function module:BuildResourceBar()
         end
         return lines
     end
-    local comboText = W.FS(f, "displaySemi", 12, COMBO_TEXT_COLOR, "", "OUTLINE")
-    comboText:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -4)
+    local comboText = W.FS(resBar, "displaySemi", 12, COMBO_TEXT_COLOR, "", "OUTLINE")
+    comboText:SetPoint("RIGHT", resBar, "RIGHT", -6, 0)
     comboText:SetJustifyH("RIGHT")
     comboText:SetWordWrap(false)
     if comboText.SetDrawLayer then comboText:SetDrawLayer("OVERLAY", 7) end
@@ -2274,22 +2280,19 @@ end
 
 function module:DruidFormKey()
     if self.classToken ~= "DRUID" then return nil end
-    local id
+    local id, idx
     if GetShapeshiftFormID then
         local ok, v = pcall(GetShapeshiftFormID)
         if ok then id = U.Number(v) end
     end
-    if id then
-        if id == 0 then return "caster" end
-        return DRUID_FORM_IDS[id] or "travel"
-    end
     if GetShapeshiftForm then
-        local ok, idx = pcall(GetShapeshiftForm)
-        if ok then
-            local n = U.Number(idx)
-            if n and n > 0 then return DRUID_FORM_INDEX[n] or "travel" end
-        end
+        local ok, v = pcall(GetShapeshiftForm)
+        if ok then idx = U.Number(v) end
     end
+    if id == 0 then return "caster" end
+    if id and DRUID_FORM_IDS[id] then return DRUID_FORM_IDS[id] end
+    if idx and idx > 0 then return DRUID_FORM_INDEX[idx] or "caster" end
+    -- An unknown non-zero form ID must not be treated as travel form.
     return "caster"
 end
 
@@ -3007,7 +3010,7 @@ end
 -- Auras in combat --------------------------------------------------------------
 -- The client can make aura names, spell IDs and timers secret in combat. Keep a
 -- readable snapshot from out of combat and use cast memory to track changes.
-local AURA_SNAP_COMBOS = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" } }
+local AURA_SNAP_COMBOS = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" }, { "pet", "HELPFUL" } }
 function module:UpdateAuraSnapshots()
     self._auraSnap = self._auraSnap or {}
     self._spellNames = self._spellNames or {}
@@ -3273,6 +3276,97 @@ function module:TargetDebuff(id, extraNames, altIds)
     return nil
 end
 
+function module:SelfBuff(id, extraNames, altIds)
+    local now = GetTime()
+    if self.ResolvePendingCasts then self:ResolvePendingCasts(now) end
+    local ids, idSet = {}, {}
+    local function addId(x)
+        x = tonumber(x)
+        if x and x > 0 and not idSet[x] then idSet[x] = true; ids[#ids + 1] = x end
+    end
+    local function addSpell(x)
+        if not x then return end
+        addId(x)
+        for _, rid in ipairs(U.ExpandSpellIds({ x })) do addId(rid) end
+    end
+    addSpell(id)
+    for _, x in ipairs(altIds or {}) do addSpell(x) end
+    local names = {}
+    local function addName(nm)
+        if type(nm) ~= "string" or nm == "" then return end
+        nm = nm:gsub("%s*%[[^%]]*%]%s*$", "")
+        if nm ~= "" then names[nm:lower()] = true end
+    end
+    for k, v in pairs(extraNames or {}) do
+        if type(k) == "string" and v then addName(k) end
+        if type(v) == "string" then addName(v) end
+    end
+    for _, rid in ipairs(ids) do
+        addName((self._spellNames and self._spellNames[rid]) or U.SpellName(rid))
+    end
+    local function matches(a)
+        local sid = U.Number(a.spellId)
+        if sid and idSet[sid] then return true end
+        local nm = U.Str(a.name)
+        return nm ~= nil and DebuffNameMatches(nm:lower(), names)
+    end
+    local function timed(a)
+        return a and a.expirationTime and a.expirationTime > now and a.duration and a.duration > 0
+    end
+    local units = { "player" }
+    local okPet, petExists = pcall(UnitExists, "pet")
+    if okPet and U.Truthy(petExists) == true then units[#units + 1] = "pet" end
+    if U.HasTarget and U.HasTarget() then units[#units + 1] = "target" end
+    -- Readable auras first: a heal cast on another player must not show a self timer.
+    for _, unit in ipairs(units) do
+        local map = U.GetAuraMap(unit, "HELPFUL")
+        for _, entries in pairs(map) do
+            for _, a in ipairs(entries) do
+                if matches(a) and timed(a) then return a end
+            end
+        end
+    end
+    for _, unit in ipairs(units) do
+        local snap = self._auraSnap and self._auraSnap[unit .. "|HELPFUL"]
+        if snap then
+            for _, a in ipairs(snap) do
+                if matches(a) and timed(a) then
+                    return {
+                        spellId = a.spellId or id, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
+                        expirationTime = a.expirationTime, duration = a.duration,
+                        stacks = a.stacks or 1, sourceUnit = a.sourceUnit, isHelpful = a.isHelpful, synthetic = true,
+                    }
+                end
+            end
+        end
+    end
+    local secretNow = (InCombatLockdown and InCombatLockdown()) or U.AuraFieldsSecret("player", "HELPFUL")
+    if secretNow then
+        local function fromMemory(mem, rid)
+            if mem and now < mem.exp then
+                local useId = rid or id
+                return {
+                    spellId = useId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
+                    name = (self._spellNames and self._spellNames[useId]) or U.SpellName(useId),
+                }
+            end
+        end
+        if self.buffMemory then
+            for _, rid in ipairs(ids) do
+                local found = fromMemory(self.buffMemory[rid], rid)
+                if found then return found end
+            end
+        end
+        if self.buffMemoryName then
+            for nm in pairs(names) do
+                local found = fromMemory(self.buffMemoryName[nm], nil)
+                if found then return found end
+            end
+        end
+    end
+    return nil
+end
+
 function module:HookDebuffMemory()
     if self._debuffHooked then return end
     self._debuffHooked = true
@@ -3281,18 +3375,32 @@ function module:HookDebuffMemory()
     self.buffMemory = self.buffMemory or {}
     self.buffMemoryName = self.buffMemoryName or {}
     self.pendingCasts = self.pendingCasts or {}
+    self.castTargets = self.castTargets or {}
+    self.lastCastTarget = nil
     R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
+    R:AddEvent("UNIT_SPELLCAST_SENT")
     R:AddEvent("UNIT_AURA")
-    local buffIdsCache
+    local buffIdsCache, buffIdsCacheClass
     local function trackedBuffIds()
-        if buffIdsCache then return buffIdsCache end
+        if buffIdsCache and buffIdsCacheClass == module.classToken then return buffIdsCache end
         local out = {}
         for _, cat in ipairs(data.buffs or {}) do
             if (cat.unit or "player") == "player" then
                 for _, id in ipairs(cat.ids or {}) do out[#out + 1] = id end
             end
         end
-        buffIdsCache = out
+        local healSeen = {}
+        local function addHeal(id)
+            id = tonumber(id)
+            if id and not healSeen[id] then healSeen[id] = true; out[#out + 1] = id end
+        end
+        for _, def in ipairs(HEAL_DEFS[module.classToken] or {}) do
+            for _, id in ipairs(def.spells or {}) do addHeal(id) end
+        end
+        for _, slot in ipairs(module.healSlots or {}) do
+            for _, id in ipairs(slot.spells or {}) do addHeal(id) end
+        end
+        buffIdsCache, buffIdsCacheClass = out, module.classToken
         return out
     end
     -- Every main bar spell can put a debuff on the target, not only the class
@@ -3326,7 +3434,6 @@ function module:HookDebuffMemory()
         trackedCache, trackedCacheKey = out, cacheKey
         return out
     end
-    local buffIds = trackedBuffIds()
     self._warmDone = self._warmDone or {}
     -- Cache names, icons and durations for the tracked spells and every known
     -- spell, so a cast of any rank or override ID can still be timed in combat
@@ -3343,7 +3450,7 @@ function module:HookDebuffMemory()
             end
         end
         for _, id in ipairs(U.ExpandSpellIds(trackedDebuffIds())) do push(id) end
-        for _, id in ipairs(U.ExpandSpellIds(buffIds)) do push(id) end
+        for _, id in ipairs(U.ExpandSpellIds(trackedBuffIds())) do push(id) end
         for _, e in ipairs((U.SpellbookList and U.SpellbookList()) or {}) do
             if e.id then push(e.id) end
         end
@@ -3434,10 +3541,40 @@ function module:HookDebuffMemory()
         end
         self.pendingCasts = keep
     end
-    R:Hook(function(event, a1, a2, a3)
-        if event == "UNIT_SPELLCAST_SUCCEEDED" then
+    local function UnitNamePlain(unit)
+        if not UnitName then return nil end
+        local ok, v = pcall(UnitName, unit)
+        return ok and U.Str(v) or nil
+    end
+    local function IsSelfOrPetTarget(targetName)
+        if not targetName then return true end
+        local pname = UnitNamePlain("player")
+        if pname and (targetName == pname or targetName == "player"
+            or targetName:sub(1, #pname + 1) == pname .. " ") then return true end
+        local petName = UnitNamePlain("pet")
+        if petName and (targetName == petName or targetName == "pet"
+            or targetName:sub(1, #petName + 1) == petName .. " ") then return true end
+        return false
+    end
+    R:Hook(function(event, a1, a2, a3, a4)
+        if event == "UNIT_SPELLCAST_SENT" then
             local cunit = U.Str(a1)
             if cunit ~= nil and cunit ~= "player" then return end
+            local now = GetTime()
+            local targetName = U.Str(a2)
+            local castGUID = U.Str(a3)
+            local sid = U.Number(a4) or U.Number(a3)
+            if castGUID then
+                module.castTargets[castGUID] = { name = targetName, spellId = sid, t = now }
+                for guid, info in pairs(module.castTargets) do
+                    if now - (info.t or 0) > 5 then module.castTargets[guid] = nil end
+                end
+            end
+            module.lastCastTarget = { name = targetName, spellId = sid, t = now }
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+            local cunit = U.Str(a1)
+            if cunit ~= nil and cunit ~= "player" then return end
+            local castGUID = U.Str(a2)
             local sid = U.Number(a3) or U.Number(a2)
             if sid then
                 local now = GetTime()
@@ -3446,7 +3583,7 @@ function module:HookDebuffMemory()
                 local knownHarm = lowName and module._harmfulNames and module._harmfulNames[lowName] or false
                 local knownHelp = lowName and module._helpfulNames and module._helpfulNames[lowName] or false
                 local tidD = U.MatchTrackedId(sid, trackedDebuffIds())
-                local tidB = U.MatchTrackedId(sid, buffIds)
+                local tidB = U.MatchTrackedId(sid, trackedBuffIds())
                 local harmful = U.IsHarmfulSpell(sid)
                 if harmful == nil and tidD then harmful = U.IsHarmfulSpell(tidD) end
                 if knownHarm then harmful = true elseif knownHelp and harmful == nil then harmful = false end
@@ -3465,6 +3602,20 @@ function module:HookDebuffMemory()
                     unitKey, tid = "target", sid
                 end
                 if tid then
+                    local castTarget
+                    if castGUID and module.castTargets[castGUID] then
+                        castTarget = module.castTargets[castGUID]
+                        module.castTargets[castGUID] = nil
+                    elseif module.lastCastTarget and now - (module.lastCastTarget.t or 0) <= 1.0
+                        and (module.lastCastTarget.spellId == nil or module.lastCastTarget.spellId == sid) then
+                        castTarget = module.lastCastTarget
+                    end
+                    local targetName = castTarget and castTarget.name or nil
+                    -- A helpful spell cast on another player must not start a self timer.
+                    if unitKey == "player" and harmful ~= true and not IsSelfOrPetTarget(targetName) then
+                        tid = nil
+                    end
+                    if tid then
                     local entry = { id = tid, unit = unitKey, t = now, castId = sid, castName = name, harmful = harmful }
                     local ch = module.auraChangedAt and module.auraChangedAt[unitKey]
                     if ch and now - ch <= 0.6 then
@@ -3473,6 +3624,7 @@ function module:HookDebuffMemory()
                         local list = module.pendingCasts
                         list[#list + 1] = entry
                         if #list > 8 then table.remove(list, 1) end
+                    end
                     end
                 end
             end
@@ -3640,14 +3792,23 @@ local function UpdateSpellSlot(slot, test)
         remaining = 0
         start, dur, cdObj = 0, 0, nil
     else
-        local targetAura = nil
-        if slot.groupKey == "main" and chosen then
-            -- Track only the spell version shown on this slot, not every variant.
-            targetAura = module:TargetDebuff(chosen)
+        local targetAura, selfAura = nil, nil
+        if chosen then
+            if slot.groupKey == "main" then
+                -- Track only the spell version shown on this slot, not every variant.
+                targetAura = module:TargetDebuff(chosen)
+            end
+            if slot.groupKey == "main" or slot.groupKey == "healing" or slot.groupKey == "cooldown" then
+                selfAura = module:SelfBuff(chosen, { [slot.name] = true })
+            end
         end
         if targetAura and targetAura.expirationTime and targetAura.duration and targetAura.duration > 0 then
             R:SetSlotCooldown(slot, targetAura.expirationTime - targetAura.duration, targetAura.duration)
             slot.debuffOnTarget = true
+            remaining = 0
+        elseif selfAura and selfAura.expirationTime and selfAura.duration and selfAura.duration > 0 then
+            R:SetSlotCooldown(slot, selfAura.expirationTime - selfAura.duration, selfAura.duration)
+            slot.debuffOnTarget = false
             remaining = 0
         elseif cdObj then
             slot.debuffOnTarget = false
@@ -4813,8 +4974,12 @@ end
 
 local function CurrentComboPoints()
     local cpType = (Enum and Enum.PowerType and Enum.PowerType.ComboPoints) or 4
-    local best
+    local best, secretValue
     local function take(value)
+        if U.IsSecret(value) then
+            if secretValue == nil then secretValue = value end
+            return
+        end
         local n = U.Number(value)
         if n and (not best or n > best) then best = n end
     end
@@ -4827,7 +4992,9 @@ local function CurrentComboPoints()
         take(RawValue(GetComboPoints, "player"))
         take(RawValue(GetComboPoints))
     end
-    return best or 0
+    if best and best > 0 then return best, false end
+    if secretValue ~= nil then return secretValue, true end
+    return best or 0, false
 end
 
 local function healthPct()
@@ -4903,9 +5070,28 @@ local function DruidFormSpellID()
 end
 
 local function DruidShapeshiftCost()
+    local function Done(value)
+        if value then module._druidShiftCost = value end
+        return value
+    end
+    local function PercentCost(id)
+        local pct = id and DRUID_SHIFT_COST_PCT[id] or nil
+        if not pct then return nil end
+        local max = (U.CostPowerMax and U.CostPowerMax(0)) or nil
+        if not max then
+            local ok, v = pcall(UnitPowerMax, "player", 0)
+            max = ok and U.Number(v) or nil
+        end
+        if not max or max <= 0 then
+            local ok2, v2 = pcall(UnitPowerMax, "player", 0, true)
+            max = ok2 and U.Number(v2) or nil
+        end
+        if max and max > 0 then return max * pct / 100 end
+        return nil
+    end
     local spellID = DruidFormSpellID()
     local cost = spellID and SpellManaCost(spellID, DRUID_SHIFT_NAMES[spellID]) or nil
-    if cost then return cost end
+    if cost then return Done(cost) end
     local known, any
     for _, id in ipairs(DRUID_SHIFT_SPELL_IDS) do
         local current = SpellManaCost(id, DRUID_SHIFT_NAMES[id])
@@ -4914,7 +5100,18 @@ local function DruidShapeshiftCost()
             if PlayerKnowsSpell(id) then known = current; break end
         end
     end
-    return known or any
+    if known or any then return Done(known or any) end
+    if spellID then
+        local pctCost = PercentCost(spellID)
+        if pctCost then return Done(pctCost) end
+    end
+    for _, id in ipairs(DRUID_SHIFT_SPELL_IDS) do
+        if PlayerKnowsSpell(id) then
+            local pctCost = PercentCost(id)
+            if pctCost then return Done(pctCost) end
+        end
+    end
+    return Done(PercentCost(5487) or PercentCost(768)) or module._druidShiftCost
 end
 
 local function ShiftLabel(shifts)
@@ -4957,8 +5154,30 @@ function module:ResourceExtraText(shifts)
     return table.concat(parts, "  ")
 end
 
-local function ShiftInfo(power, powerMax, cost)
-    local cur, max = U.Number(power), U.Number(powerMax)
+local function PlainPowerMax(powerMax, ptype)
+    ptype = ptype or 0
+    module._powerMaxCache = module._powerMaxCache or {}
+    local function Keep(n)
+        if n and n > 0 then module._powerMaxCache[ptype] = n; return n end
+    end
+    local n = Keep(U.Number(powerMax))
+    if n then return n end
+    if UnitPowerMax then
+        local ok, v = pcall(UnitPowerMax, "player", ptype)
+        n = Keep(ok and U.Number(v) or nil)
+        if n then return n end
+        local ok2, v2 = pcall(UnitPowerMax, "player", ptype, true)
+        n = Keep(ok2 and U.Number(v2) or nil)
+        if n then return n end
+    end
+    return module._powerMaxCache[ptype]
+end
+
+local function ShiftInfo(power, powerMax, cost, pct)
+    local cur, max = U.Number(power), PlainPowerMax(powerMax, 0)
+    if not cur and pct ~= nil and not U.IsSecret(pct) and type(pct) == "number" and max and max > 0 then
+        cur = max * math.max(0, math.min(100, pct)) / 100
+    end
     if not cur or not max or max <= 0 or not cost or cost <= 0 then return nil, nil end
     return math.floor(cur / cost), cost
 end
@@ -5016,7 +5235,7 @@ function module:UpdateResource()
         local shiftCost, shifts
         if druid and ptype == 0 then
             shiftCost = DruidShapeshiftCost()
-            shifts = ShiftInfo(power, powerMax, shiftCost)
+            shifts = ShiftInfo(power, powerMax, shiftCost, powerPct(0))
             if not shifts then shiftCost = nil end
         end
         local powerColor = POWER_COLORS[ptype] or { 0.25, 0.52, 0.95 }
@@ -5035,7 +5254,7 @@ function module:UpdateResource()
         end
         U.FitText(r.resText, r.resText:GetText(), RES_W - 12)
         if druid then
-            UpdateShiftLines(r.resBar, r.shiftLines, ptype == 0 and shiftCost or nil, U.Number(powerMax), barW, both and 13 or 14)
+            UpdateShiftLines(r.resBar, r.shiftLines, ptype == 0 and shiftCost or nil, PlainPowerMax(powerMax, ptype), barW, both and 13 or 14)
         end
         local powerNum = U.Number(power)
         if ptype == 0 and powerNum then
@@ -5050,7 +5269,8 @@ function module:UpdateResource()
     if showFormMana and r.manaBar then
         local mana, manaMax, manaPctOnly = ReadPower(0)
         local cost = DruidShapeshiftCost()
-        local formShifts = ShiftInfo(mana, manaMax, cost)
+        local formManaPct = powerPct(0)
+        local formShifts = ShiftInfo(mana, manaMax, cost, formManaPct or manaPctOnly)
         if not formShifts then cost = nil end
         if mana and manaMax then
             ApplyStatusBar(r.manaBar, r.manaText, mana, manaMax, powerPct(0))
@@ -5065,20 +5285,21 @@ function module:UpdateResource()
             end
         end
         U.FitText(r.manaText, r.manaText:GetText(), RES_W - 12)
-        UpdateShiftLines(r.manaBar, r.manaShiftLines, cost, U.Number(manaMax), barW, 13)
+        UpdateShiftLines(r.manaBar, r.manaShiftLines, cost, PlainPowerMax(manaMax, 0), barW, 13)
     end
     local comboText = r.comboText
     if comboText then
         local inCat = druid and self.DruidFormKey and self:DruidFormKey() == "cat"
         if self.classToken == "ROGUE" or inCat then
-            local want = tostring(CurrentComboPoints()) .. " CP"
-            local current = comboText:GetText()
-            if U.IsSecret(current) or current ~= want then comboText:SetText(want) end
-            local bothNow = hpOn and powerOn
-            if r._comboBoth ~= bothNow then
-                r._comboBoth = bothNow
-                comboText:ClearAllPoints()
-                comboText:SetPoint("TOPRIGHT", self.groups.resource, "TOPRIGHT", -8, bothNow and -21 or -4)
+            local cp, cpSecret = CurrentComboPoints()
+            if cpSecret then
+                local ok = pcall(function() comboText:SetText(tostring(cp) .. " CP") end)
+                if not ok then ok = pcall(comboText.SetText, comboText, cp) end
+                if not ok then pcall(comboText.SetText, comboText, "") end
+            else
+                local want = tostring(cp or 0) .. " CP"
+                local current = comboText:GetText()
+                if U.IsSecret(current) or current ~= want then comboText:SetText(want) end
             end
             if not comboText:IsShown() then comboText:Show() end
         elseif comboText:IsShown() then

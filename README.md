@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.14 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.14/WildAuras-2.1.14.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.14))
+> **[Download WildAuras 2.1.15 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.15/WildAuras-2.1.15.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.15))
 
-**Latest stable release: 2.1.14 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.15 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, and one themed window that holds the Dungeon Journal, the Codex loot browser and the BiS Manager with Level 60 plans and leveling BiS lists for every class and spec at every level, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -70,6 +70,14 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.15
+
+- **Healing timers on spell slots:** Rejuvenation, Regrowth, Renew, Mend Pet and the other heal-over-time abilities now show their countdown on the Main, Healing and Cooldown bars, for yourself, your pet and your target. Heal casts are kept in combat memory so the timer still runs when auras are hidden, and a heal cast on another player does not start a self timer.
+- **Combo points visible:** the `N CP` readout for Rogues and Druid Cat Form is now on top of the resource bar instead of behind it, and secret combo point values are drawn instead of dropped. Tree of Life and unknown Druid form IDs no longer switch the bars to travel form.
+- **Shapeshift notches and shifts left:** the mana bar draws the white cost lines and the shifts-left text again. Shapeshift cost falls back to the 35% (bear, cat) and 13% (travel, aquatic, moonkin) base mana values when the cost API returns nothing, and cached maximum and percent values keep the lines and label in combat.
+- **Boss frame health:** the boss frame draws health from secret `UnitHealth` and `UnitHealthMax` values, so the health bar fills in dungeons and raids instead of staying empty.
+- **Dungeon and raid timers:** dungeon packs and trigger-only raid abilities now run on a pull schedule (first cast at 6 seconds plus 4 seconds per ability, 1.5 second cast, 24 second repeat), because Forever hides enemy casts. Dungeon bosses with encounter IDs start even when their name is secret, and zone detection checks both instance and map IDs.
 
 ## What's new in 2.1.14
 

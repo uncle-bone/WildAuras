@@ -174,26 +174,30 @@ local function AllEncounters()
 end
 
 local function GetInstanceMapID()
+    local instId, instName, inInst
     if GetInstanceInfo then
         local ok, a1, a2, a3, a4, a5, a6, a7, a8 = pcall(GetInstanceInfo)
         if ok then
-            local id = U.Number(a8)
+            instId = U.Number(a8)
+            instName = U.Str(a1)
             local instType = U.Str(a2)
             -- "none" means the open world. Zone-name aliases must not pick a pack there.
-            local inInst = instType == "" or instType ~= "none"
-            if (not id or id <= 0) and C_Map and C_Map.GetBestMapForUnit then
-                local okMap, mapId = pcall(C_Map.GetBestMapForUnit, "player")
-                if okMap then id = U.Number(mapId) or id end
-            end
-            if (not id or id <= 0) and GetCurrentMapAreaID then
-                local okMap, mapId = pcall(GetCurrentMapAreaID)
-                if okMap then id = U.Number(mapId) or id end
-            end
-            if id and id > 0 then return id, U.Str(a1), inInst end
-            return nil, U.Str(a1), inInst
+            inInst = not (instType == "none")
         end
     end
-    return nil, nil, true
+    local mapId
+    if C_Map and C_Map.GetBestMapForUnit then
+        local okMap, m = pcall(C_Map.GetBestMapForUnit, "player")
+        if okMap then mapId = U.Number(m) end
+    end
+    if (not mapId or mapId <= 0) and GetCurrentMapAreaID then
+        local okMap, m = pcall(GetCurrentMapAreaID)
+        if okMap then mapId = U.Number(m) end
+    end
+    if inInst == nil then inInst = true end
+    if instId and instId > 0 then return instId, instName, inInst, mapId end
+    if mapId and mapId > 0 then return mapId, instName, inInst, nil end
+    return nil, instName, inInst, mapId
 end
 
 local function InstanceNames(instName, inInst)
@@ -229,11 +233,14 @@ local function PackNameMatches(pack, name)
     return false
 end
 
-local function PacksForZone(mapID, names, inInst)
+local function PacksForZone(mapID, names, inInst, altMapID)
     local out = {}
     for _, pack in ipairs(data.packs or {}) do
         local match = false
-        if mapID and ((data.zones and (data.zones[mapID] == pack.key or data.zones[tostring(mapID)] == pack.key)) or pack.map == mapID or pack.zone == mapID) then
+        local function zoneMatch(id)
+            return id and ((data.zones and (data.zones[id] == pack.key or data.zones[tostring(id)] == pack.key)) or pack.map == id or pack.zone == id)
+        end
+        if zoneMatch(mapID) or zoneMatch(altMapID) then
             match = true
         end
         if not match and inInst then
@@ -258,15 +265,41 @@ local function NameMatches(enc, name)
 end
 
 local BOSS_TOKENS = { "boss1", "boss2", "boss3", "boss4", "boss5", "target", "focus", "nameplate1", "nameplate2", "nameplate3", "nameplate4", "nameplate5", "nameplate6" }
+local function GuidNPCID(unit)
+    if not UnitGUID then return nil end
+    local ok, raw = pcall(UnitGUID, unit)
+    local guid = ok and U.Str(raw) or nil
+    if not guid then return nil end
+    local prefix, rest = guid:match("^(%a+)%-(.*)$")
+    if prefix ~= "Creature" and prefix ~= "Vehicle" then return nil end
+    local index = 0
+    for part in rest:gmatch("[^-]+") do
+        index = index + 1
+        if index == 5 then return tonumber(part) end
+    end
+    return nil
+end
 local function ScanBossPack(packs)
-    if not UnitName then return nil, nil end
     for _, token in ipairs(BOSS_TOKENS) do
-        local ok, raw = pcall(UnitName, token)
-        local n = ok and U.Str(raw) or nil
+        local n
+        if UnitName then
+            local ok, raw = pcall(UnitName, token)
+            n = ok and U.Str(raw) or nil
+        end
         if type(n) == "string" and n ~= "" then
             for _, pack in ipairs(packs) do
                 for _, enc in ipairs(pack.encounters or {}) do
                     if NameMatches(enc, n) then return enc, pack end
+                end
+            end
+        else
+            -- UnitName can be secret while UnitGUID still names the NPC.
+            local npc = GuidNPCID(token)
+            if npc then
+                for _, pack in ipairs(packs) do
+                    for _, enc in ipairs(pack.encounters or {}) do
+                        if tonumber(enc.npc) == npc then return enc, pack end
+                    end
                 end
             end
         end
@@ -283,9 +316,9 @@ local function WorldPacks()
 end
 
 function raid:CurrentPack()
-    local mapID, instName, inInst = GetInstanceMapID()
+    local mapID, instName, inInst, altMapID = GetInstanceMapID()
     local names = inInst and InstanceNames(instName, inInst) or {}
-    local packs = PacksForZone(mapID, names, inInst)
+    local packs = PacksForZone(mapID, names, inInst, altMapID)
     if #packs == 0 then
         if inInst == false then
             local world = WorldPacks()
@@ -320,9 +353,9 @@ function raid:FindEncounterByID(id, name)
 end
 
 function raid:DetectEncounter()
-    local mapID, instName, inInst = GetInstanceMapID()
+    local mapID, instName, inInst, altMapID = GetInstanceMapID()
     local names = inInst and InstanceNames(instName, inInst) or {}
-    local packs = PacksForZone(mapID, names, inInst)
+    local packs = PacksForZone(mapID, names, inInst, altMapID)
     if #packs == 0 and inInst == false then packs = WorldPacks() end
     if #packs == 0 then return nil, nil end
     local enc, pack = ScanBossPack(packs)
@@ -370,9 +403,16 @@ function raid:StartEncounter(enc, now, test)
                 def.cast = math.max(def.cast or 1.5, 1.5)
                 if first <= 60 and first > maxFirst then maxFirst = first end
             elseif td.noAuto then
-                def.phase = "done"
-                def.nextAt = nil
-                def.fullDur = 1
+                -- Forever hides other units' casts, so a cast-triggered alert
+                -- can never start by itself. Run a pull schedule for these
+                -- timers so boss abilities still show bars and warnings.
+                local first = td.first or (6 + (#self.timers) * 4)
+                def.phase = "cd"
+                def.nextAt = now + first
+                def.fullDur = math.max(first, 1)
+                def.cd = def.cd or 24
+                def.cast = math.max(def.cast or 1.5, 0.5)
+                if first <= 60 and first > maxFirst then maxFirst = first end
             else
                 local first
                 if td.script then
@@ -1145,6 +1185,16 @@ function raid:Update()
     if not self.frames or not self.enabled then return end
     local now = GetTime()
     local prof = Prof()
+    if self.inCombat and not self.current and not self.testOn and not (WA:IsEditMode() == true) then
+        self._detectAcc = (self._detectAcc or 0) + 0.1
+        if self._detectAcc >= 0.5 then
+            self._detectAcc = 0
+            local enc = self:DetectEncounter()
+            if enc then self:StartEncounter(enc, now, false) end
+        end
+    else
+        self._detectAcc = 0
+    end
     self:UpdateAlerts(now, prof)
     self:UpdatePrewarns(now, prof)
     if not prof.enabled then
@@ -1208,8 +1258,8 @@ function raid:OnEvent(event, a1, a2, a3)
         local enc = self:FindEncounterByID(U.Number(a1), U.Str(a2))
         if not enc then enc = self:DetectEncounter() end
         if not enc then
-            local mapID, instName, inInst = GetInstanceMapID()
-            local packs = PacksForZone(mapID, inInst and InstanceNames(instName, inInst) or {}, inInst)
+            local mapID, instName, inInst, altMapID = GetInstanceMapID()
+            local packs = PacksForZone(mapID, inInst and InstanceNames(instName, inInst) or {}, inInst, altMapID)
             if #packs == 1 and #(packs[1].encounters or {}) == 1 then enc = packs[1].encounters[1] end
         end
         if enc and self.current ~= enc then self:StartEncounter(enc, GetTime(), false) end

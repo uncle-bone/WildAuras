@@ -17,7 +17,7 @@ addPack({
     desc = "4 bosses in Hall of Thanes. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "hallofthanes_Faldrim_Anvilmar", name = "Faldrim Anvilmar", npc = "261306",
+            key = "hallofthanes_Faldrim_Anvilmar", name = "Faldrim Anvilmar", npc = "261306", encounterID = 3493,
             aliases = { "Faldrim Anvilmar" },
             tip = "Clear a gap in the patrol route before pulling Faldrim. Remove Anvilmar's Curse from the tank.",
             timers = {
@@ -35,7 +35,7 @@ addPack({
             },
         },
         {
-            key = "hallofthanes_Plunder", name = "Plunder", npc = "261311",
+            key = "hallofthanes_Plunder", name = "Plunder", npc = "261311", encounterID = 3494,
             aliases = { "Plunder" },
             tip = "Tank in a cleared corner so Knock Away can't send anyone into the next pack.",
             timers = {
@@ -43,7 +43,7 @@ addPack({
             },
         },
         {
-            key = "hallofthanes_Durgen_Dirgehammer", name = "Durgen Dirgehammer", npc = "261319",
+            key = "hallofthanes_Durgen_Dirgehammer", name = "Durgen Dirgehammer", npc = "261319", encounterID = 3496,
             aliases = { "Durgen Dirgehammer" },
             tip = "Clear the room before pulling. Fear can send players into nearby enemies.",
             timers = {
@@ -59,14 +59,14 @@ addPack({
     desc = "4 bosses in Ragefire Chasm. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "ragefire_Oggleflint", name = "Oggleflint", npc = "11517",
+            key = "ragefire_Oggleflint", name = "Oggleflint", npc = "11517", encounterID = 2732,
             aliases = { "Oggleflint" },
             timers = {
                 { key = "spell_5532", spellNameID = 5532, ids = { 5532 }, noAuto = true, triggerOn = { 5532 }, cast = 1.5, kind = "warn" },
             },
         },
         {
-            key = "ragefire_Taragaman_the_Hungerer", name = "Taragaman the Hungerer", npc = "11520",
+            key = "ragefire_Taragaman_the_Hungerer", name = "Taragaman the Hungerer", npc = "11520", encounterID = 2733,
             aliases = { "Taragaman the Hungerer" },
             tip = "Keep your back to a wall. Uppercut can throw you into the lava.",
             timers = {
@@ -75,7 +75,7 @@ addPack({
             },
         },
         {
-            key = "ragefire_Jergosh_the_Invoker", name = "Jergosh the Invoker", npc = "11518",
+            key = "ragefire_Jergosh_the_Invoker", name = "Jergosh the Invoker", npc = "11518", encounterID = 2734,
             aliases = { "Jergosh the Invoker" },
             timers = {
                 { key = "spell_20800", spellNameID = 20800, ids = { 20800 }, noAuto = true, triggerOn = { 20800 }, cast = 1.5, kind = "warn" },
@@ -83,7 +83,7 @@ addPack({
             },
         },
         {
-            key = "ragefire_Bazzalan", name = "Bazzalan", npc = "11519",
+            key = "ragefire_Bazzalan", name = "Bazzalan", npc = "11519", encounterID = 2735,
             aliases = { "Bazzalan" },
             timers = {
                 { key = "spell_744", spellNameID = 744, ids = { 744 }, noAuto = true, triggerOn = { 744 }, cast = 1.5, kind = "warn" },
@@ -98,7 +98,7 @@ addPack({
     desc = "7 bosses in Ruins of Lordaeron. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "lordaeron_Witherfang", name = "Witherfang", npc = "250483",
+            key = "lordaeron_Witherfang", name = "Witherfang", npc = "250483", encounterID = 3353,
             aliases = { "Witherfang" },
             tip = "Clear the patrol path first and cleanse Leech Poison from the tank.",
             timers = {
@@ -114,14 +114,14 @@ addPack({
             },
         },
         {
-            key = "lordaeron_Viktor_the_Vile", name = "Viktor the Vile", npc = "256035",
+            key = "lordaeron_Viktor_the_Vile", name = "Viktor the Vile", npc = "256035", encounterID = 3411,
             aliases = { "Viktor the Vile" },
             timers = {
                 { key = "spell_3358", spellNameID = 3358, ids = { 3358 }, noAuto = true, triggerOn = { 3358 }, cast = 1.5, kind = "warn" },
             },
         },
         {
-            key = "lordaeron_The_Abandoned", name = "The Abandoned", npc = "250631",
+            key = "lordaeron_The_Abandoned", name = "The Abandoned", npc = "250631", encounterID = 3357,
             aliases = { "The Abandoned" },
             tip = "Save a stun for Life Drain on the fourth wave.",
             timers = {
@@ -130,7 +130,7 @@ addPack({
             },
         },
         {
-            key = "lordaeron_Bjork", name = "Bjork", npc = "256097",
+            key = "lordaeron_Bjork", name = "Bjork", npc = "256097", encounterID = 3412,
             aliases = { "Bjork" },
             tip = "Hold offensive spells until Anti-Magic Shield drops.",
             timers = {
@@ -138,7 +138,7 @@ addPack({
             },
         },
         {
-            key = "lordaeron_Lordaeron_Captain", name = "Lordaeron Captain", npc = "255699",
+            key = "lordaeron_Lordaeron_Captain", name = "Lordaeron Captain", npc = "255699", encounterID = 3408,
             aliases = { "Lordaeron Captain" },
             timers = {
                 { key = "spell_1266050", spellNameID = 1266050, ids = { 1266050 }, noAuto = true, triggerOn = { 1266050 }, cast = 1.5, kind = "warn" },
@@ -146,7 +146,7 @@ addPack({
             },
         },
         {
-            key = "lordaeron_Rath_mael", name = "Rath'mael", npc = "250657",
+            key = "lordaeron_Rath_mael", name = "Rath'mael", npc = "250657", encounterID = 3354,
             aliases = { "Rath'mael" },
             tip = "Move out of Flamestrike as soon as the ground lights up.",
             timers = {
@@ -334,7 +334,7 @@ addPack({
     desc = "11 bosses in Shadowfang Keep. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "shadowfang_Rethilgore", name = "Rethilgore", npc = "3914",
+            key = "shadowfang_Rethilgore", name = "Rethilgore", npc = "3914", encounterID = 2748,
             aliases = { "Rethilgore" },
             timers = {
                 { key = "spell_7295", spellNameID = 7295, ids = { 7295 }, noAuto = true, triggerOn = { 7295 }, cast = 1.5, kind = "warn" },
@@ -348,21 +348,21 @@ addPack({
             },
         },
         {
-            key = "shadowfang_Razorclaw_the_Butcher", name = "Razorclaw the Butcher", npc = "3886",
+            key = "shadowfang_Razorclaw_the_Butcher", name = "Razorclaw the Butcher", npc = "3886", encounterID = 2749,
             aliases = { "Razorclaw the Butcher" },
             timers = {
                 { key = "spell_7485", spellNameID = 7485, ids = { 7485 }, noAuto = true, triggerOn = { 7485 }, cast = 1.5, kind = "warn" },
             },
         },
         {
-            key = "shadowfang_Baron_Silverlaine", name = "Baron Silverlaine", npc = "3887",
+            key = "shadowfang_Baron_Silverlaine", name = "Baron Silverlaine", npc = "3887", encounterID = 2750,
             aliases = { "Baron Silverlaine" },
             timers = {
                 { key = "spell_7068", spellNameID = 7068, ids = { 7068 }, noAuto = true, triggerOn = { 7068 }, cast = 1.5, kind = "warn" },
             },
         },
         {
-            key = "shadowfang_Commander_Springvale", name = "Commander Springvale", npc = "4278",
+            key = "shadowfang_Commander_Springvale", name = "Commander Springvale", npc = "4278", encounterID = 2751,
             aliases = { "Commander Springvale" },
             timers = {
                 { key = "spell_1026", spellNameID = 1026, ids = { 1026 }, noAuto = true, triggerOn = { 1026 }, cast = 1.5, kind = "warn" },
@@ -371,7 +371,7 @@ addPack({
             },
         },
         {
-            key = "shadowfang_Odo_the_Blindwatcher", name = "Odo the Blindwatcher", npc = "4279",
+            key = "shadowfang_Odo_the_Blindwatcher", name = "Odo the Blindwatcher", npc = "4279", encounterID = 2752,
             aliases = { "Odo the Blindwatcher" },
             timers = {
                 { key = "spell_7481", spellNameID = 7481, ids = { 7481 }, noAuto = true, triggerOn = { 7481 }, cast = 1.5, kind = "warn" },
@@ -393,14 +393,14 @@ addPack({
             },
         },
         {
-            key = "shadowfang_Fenrus_the_Devourer", name = "Fenrus the Devourer", npc = "4274",
+            key = "shadowfang_Fenrus_the_Devourer", name = "Fenrus the Devourer", npc = "4274", encounterID = 2753,
             aliases = { "Fenrus the Devourer" },
             timers = {
                 { key = "spell_7125", spellNameID = 7125, ids = { 7125 }, noAuto = true, triggerOn = { 7125 }, cast = 1.5, kind = "warn" },
             },
         },
         {
-            key = "shadowfang_Wolf_Master_Nandos", name = "Wolf Master Nandos", npc = "3927",
+            key = "shadowfang_Wolf_Master_Nandos", name = "Wolf Master Nandos", npc = "3927", encounterID = 2754,
             aliases = { "Wolf Master Nandos" },
             timers = {
                 { key = "spell_7487", spellNameID = 7487, ids = { 7487 }, noAuto = true, triggerOn = { 7487 }, cast = 1.5, kind = "warn" },
@@ -409,7 +409,7 @@ addPack({
             },
         },
         {
-            key = "shadowfang_Archmage_Arugal", name = "Archmage Arugal", npc = "4275",
+            key = "shadowfang_Archmage_Arugal", name = "Archmage Arugal", npc = "4275", encounterID = 2755,
             aliases = { "Archmage Arugal" },
             tip = "Break line of sight around a pillar when Arugal teleports out of interrupt range.",
             timers = {
@@ -500,7 +500,7 @@ addPack({
     desc = "3 bosses in Excavation Site: Wetlands. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "excavation_Saltspine", name = "Saltspine", npc = "260322",
+            key = "excavation_Saltspine", name = "Saltspine", npc = "260322", encounterID = 3480,
             aliases = { "Saltspine" },
             timers = {
                 { key = "spell_1316382", spellNameID = 1316382, ids = { 1316382 }, noAuto = true, triggerOn = { 1316382 }, cast = 1.5, kind = "warn" },
@@ -509,7 +509,7 @@ addPack({
             },
         },
         {
-            key = "excavation_Shadetooth", name = "Shadetooth", npc = "260325",
+            key = "excavation_Shadetooth", name = "Shadetooth", npc = "260325", encounterID = 3481,
             aliases = { "Shadetooth" },
             tip = "Clear enough space for Terrifying Roar. Keep the patrol route clear behind the healer.",
             timers = {
@@ -519,7 +519,7 @@ addPack({
             },
         },
         {
-            key = "excavation_Relic_Guardian", name = "Relic Guardian", npc = "260326",
+            key = "excavation_Relic_Guardian", name = "Relic Guardian", npc = "260326", encounterID = 3482,
             aliases = { "Relic Guardian" },
             tip = "Face the Guardian away from the group and tank against a wall for Knock Away.",
             timers = {
@@ -537,7 +537,7 @@ addPack({
     desc = "5 bosses in The Stockade. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "stockade_Kam_Deepfury", name = "Kam Deepfury", npc = "1666",
+            key = "stockade_Kam_Deepfury", name = "Kam Deepfury", npc = "1666", encounterID = 2757,
             aliases = { "Kam Deepfury" },
             timers = {
                 { key = "spell_8242", spellNameID = 8242, ids = { 8242 }, noAuto = true, triggerOn = { 8242 }, cast = 1.5, kind = "warn" },
@@ -545,7 +545,7 @@ addPack({
             },
         },
         {
-            key = "stockade_Targorr_the_Dread", name = "Targorr the Dread", npc = "1696",
+            key = "stockade_Targorr_the_Dread", name = "Targorr the Dread", npc = "1696", encounterID = 2756,
             aliases = { "Targorr the Dread" },
             timers = {
                 { key = "spell_8876", spellNameID = 8876, ids = { 8876 }, noAuto = true, triggerOn = { 8876 }, cast = 1.5, kind = "warn" },
@@ -553,7 +553,7 @@ addPack({
             },
         },
         {
-            key = "stockade_Hamhock", name = "Hamhock", npc = "1717",
+            key = "stockade_Hamhock", name = "Hamhock", npc = "1717", encounterID = 2758,
             aliases = { "Hamhock" },
             timers = {
                 { key = "spell_421", spellNameID = 421, ids = { 421 }, noAuto = true, triggerOn = { 421 }, cast = 1.5, kind = "warn" },
@@ -561,7 +561,7 @@ addPack({
             },
         },
         {
-            key = "stockade_Dextren_Ward", name = "Dextren Ward", npc = "1663",
+            key = "stockade_Dextren_Ward", name = "Dextren Ward", npc = "1663", encounterID = 2759,
             aliases = { "Dextren Ward" },
             tip = "Clear the cells nearby before pulling. Fear can send players into the next room.",
             timers = {
@@ -570,7 +570,7 @@ addPack({
             },
         },
         {
-            key = "stockade_Bazil_Thredd", name = "Bazil Thredd", npc = "1716",
+            key = "stockade_Bazil_Thredd", name = "Bazil Thredd", npc = "1716", encounterID = 2760,
             aliases = { "Bazil Thredd" },
             timers = {
                 { key = "spell_7964", spellNameID = 7964, ids = { 7964 }, noAuto = true, triggerOn = { 7964 }, cast = 1.5, kind = "warn" },
@@ -585,7 +585,7 @@ addPack({
     desc = "8 bosses in City of Dalaran. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "dalaran_Atrexis_the_Grave_Knight", name = "Atrexis the Grave Knight", npc = "247126",
+            key = "dalaran_Atrexis_the_Grave_Knight", name = "Atrexis the Grave Knight", npc = "247126", encounterID = 3311,
             aliases = { "Atrexis the Grave Knight" },
             tip = "Keep the raised dead off the healer. Save a defensive for Unholy Frenzy.",
             timers = {
@@ -597,7 +597,7 @@ addPack({
             },
         },
         {
-            key = "dalaran_Lyn_the_Ignored", name = "Lyn the Ignored", npc = "247032",
+            key = "dalaran_Lyn_the_Ignored", name = "Lyn the Ignored", npc = "247032", encounterID = 3310,
             aliases = { "Lyn the Ignored" },
             tip = "Interrupt Shadow Bolt Volley and remove Curse of Thorns.",
             timers = {
@@ -607,7 +607,7 @@ addPack({
             },
         },
         {
-            key = "dalaran_Arcane_Anomaly", name = "Arcane Anomaly", npc = "245999",
+            key = "dalaran_Arcane_Anomaly", name = "Arcane Anomaly", npc = "245999", encounterID = 3298,
             aliases = { "Arcane Anomaly" },
             timers = {
                 { key = "spell_1241501", spellNameID = 1241501, ids = { 1241501 }, noAuto = true, triggerOn = { 1241501 }, cast = 1.5, kind = "warn" },
@@ -624,7 +624,7 @@ addPack({
             },
         },
         {
-            key = "dalaran_Unstable_Sentinel", name = "Unstable Sentinel", npc = "246017",
+            key = "dalaran_Unstable_Sentinel", name = "Unstable Sentinel", npc = "246017", encounterID = 3302,
             aliases = { "Unstable Sentinel" },
             tip = "Face Arcing Smash away from the group.",
             timers = {
@@ -633,7 +633,7 @@ addPack({
             },
         },
         {
-            key = "dalaran_Mana_Devourer", name = "Mana Devourer", npc = "246008",
+            key = "dalaran_Mana_Devourer", name = "Mana Devourer", npc = "246008", encounterID = 3300,
             aliases = { "Mana Devourer" },
             timers = {
                 { key = "spell_1240738", spellNameID = 1240738, ids = { 1240738 }, noAuto = true, triggerOn = { 1240738 }, cast = 1.5, kind = "warn" },
@@ -641,7 +641,7 @@ addPack({
             },
         },
         {
-            key = "dalaran_Fel_Ancient", name = "Fel Ancient", npc = "246003",
+            key = "dalaran_Fel_Ancient", name = "Fel Ancient", npc = "246003", encounterID = 3299,
             aliases = { "Fel Ancient" },
             tip = "Free rooted players before Fel Timbers lands.",
             timers = {
@@ -650,7 +650,7 @@ addPack({
             },
         },
         {
-            key = "dalaran_Shade_of_the_Archmage", name = "Shade of the Archmage", npc = "246020",
+            key = "dalaran_Shade_of_the_Archmage", name = "Shade of the Archmage", npc = "246020", encounterID = 3303,
             aliases = { "Shade of the Archmage" },
             tip = "Watch for Mass Polymorph. Move out of melee range for Arcane Explosion.",
             timers = {
@@ -735,7 +735,7 @@ addPack({
     desc = "9 bosses in Razorfen Kraul. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "kraul_Aggem_Thorncurse", name = "Aggem Thorncurse", npc = "4424",
+            key = "kraul_Aggem_Thorncurse", name = "Aggem Thorncurse", npc = "4424", encounterID = 2774,
             aliases = { "Aggem Thorncurse" },
             timers = {
                 { key = "spell_14900", spellNameID = 14900, ids = { 14900 }, noAuto = true, triggerOn = { 14900 }, cast = 1.5, kind = "warn" },
@@ -744,7 +744,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Death_Speaker_Jargba", name = "Death Speaker Jargba", npc = "4428",
+            key = "kraul_Death_Speaker_Jargba", name = "Death Speaker Jargba", npc = "4428", encounterID = 2775,
             aliases = { "Death Speaker Jargba" },
             timers = {
                 { key = "spell_9613", spellNameID = 9613, ids = { 9613 }, noAuto = true, triggerOn = { 9613 }, cast = 1.5, kind = "warn" },
@@ -752,7 +752,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Overlord_Ramtusk", name = "Overlord Ramtusk", npc = "4420",
+            key = "kraul_Overlord_Ramtusk", name = "Overlord Ramtusk", npc = "4420", encounterID = 2776,
             aliases = { "Overlord Ramtusk" },
             timers = {
                 { key = "spell_15548", spellNameID = 15548, ids = { 15548 }, noAuto = true, triggerOn = { 15548 }, cast = 1.5, kind = "warn" },
@@ -769,7 +769,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Agathelos_the_Raging", name = "Agathelos the Raging", npc = "4422",
+            key = "kraul_Agathelos_the_Raging", name = "Agathelos the Raging", npc = "4422", encounterID = 2777,
             aliases = { "Agathelos the Raging" },
             timers = {
                 { key = "spell_8285", spellNameID = 8285, ids = { 8285 }, noAuto = true, triggerOn = { 8285 }, cast = 1.5, kind = "warn" },
@@ -779,7 +779,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Blind_Hunter", name = "Blind Hunter", npc = "4425",
+            key = "kraul_Blind_Hunter", name = "Blind Hunter", npc = "4425", encounterID = 438,
             aliases = { "Blind Hunter" },
             timers = {
                 { key = "spell_8281", spellNameID = 8281, ids = { 8281 }, noAuto = true, triggerOn = { 8281 }, cast = 1.5, kind = "warn" },
@@ -787,7 +787,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Charlga_Razorflank", name = "Charlga Razorflank", npc = "4421",
+            key = "kraul_Charlga_Razorflank", name = "Charlga Razorflank", npc = "4421", encounterID = 2778,
             aliases = { "Charlga Razorflank" },
             tip = "Spread out for Chain Bolt and remove Renew from Charlga.",
             timers = {
@@ -798,7 +798,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Earthcaller_Halmgar", name = "Earthcaller Halmgar", npc = "4842",
+            key = "kraul_Earthcaller_Halmgar", name = "Earthcaller Halmgar", npc = "4842", encounterID = 438,
             aliases = { "Earthcaller Halmgar" },
             timers = {
                 { key = "spell_9532", spellNameID = 9532, ids = { 9532 }, noAuto = true, triggerOn = { 9532 }, cast = 1.5, kind = "warn" },
@@ -806,7 +806,7 @@ addPack({
             },
         },
         {
-            key = "kraul_Roogug", name = "Roogug", npc = "6168",
+            key = "kraul_Roogug", name = "Roogug", npc = "6168", encounterID = 2773,
             aliases = { "Roogug" },
             timers = {
                 { key = "spell_8270", spellNameID = 8270, ids = { 8270 }, noAuto = true, triggerOn = { 8270 }, cast = 1.5, kind = "warn" },
@@ -918,7 +918,7 @@ addPack({
     desc = "6 bosses in Razorfen Downs. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "downs_Tuten_kash", name = "Tuten'kash", npc = "7355",
+            key = "downs_Tuten_kash", name = "Tuten'kash", npc = "7355", encounterID = 2780,
             aliases = { "Tuten'kash" },
             timers = {
                 { key = "spell_12252", spellNameID = 12252, ids = { 12252 }, noAuto = true, triggerOn = { 12252 }, cast = 1.5, kind = "warn" },
@@ -929,7 +929,7 @@ addPack({
             },
         },
         {
-            key = "downs_Mordresh_Fire_Eye", name = "Mordresh Fire Eye", npc = "7357",
+            key = "downs_Mordresh_Fire_Eye", name = "Mordresh Fire Eye", npc = "7357", encounterID = 2782,
             aliases = { "Mordresh Fire Eye" },
             timers = {
                 { key = "spell_12466", spellNameID = 12466, ids = { 12466 }, noAuto = true, triggerOn = { 12466 }, cast = 1.5, kind = "warn" },
@@ -937,7 +937,7 @@ addPack({
             },
         },
         {
-            key = "downs_Glutton", name = "Glutton", npc = "8567",
+            key = "downs_Glutton", name = "Glutton", npc = "8567", encounterID = 2784,
             aliases = { "Glutton" },
             tip = "Stay out of Disease Cloud if you can attack from range.",
             timers = {
@@ -946,7 +946,7 @@ addPack({
             },
         },
         {
-            key = "downs_Ragglesnout", name = "Ragglesnout", npc = "7354",
+            key = "downs_Ragglesnout", name = "Ragglesnout", npc = "7354", encounterID = 2783,
             aliases = { "Ragglesnout" },
             timers = {
                 { key = "spell_12039", spellNameID = 12039, ids = { 12039 }, noAuto = true, triggerOn = { 12039 }, cast = 1.5, kind = "warn" },
@@ -956,7 +956,7 @@ addPack({
             },
         },
         {
-            key = "downs_Amnennar_the_Coldbringer", name = "Amnennar the Coldbringer", npc = "7358",
+            key = "downs_Amnennar_the_Coldbringer", name = "Amnennar the Coldbringer", npc = "7358", encounterID = 2785,
             aliases = { "Amnennar the Coldbringer" },
             tip = "Clear the platform first. Pick up the frost spectres as they spawn.",
             timers = {
@@ -970,7 +970,7 @@ addPack({
             },
         },
         {
-            key = "downs_Plaguemaw_the_Rotting", name = "Plaguemaw the Rotting", npc = "7356",
+            key = "downs_Plaguemaw_the_Rotting", name = "Plaguemaw the Rotting", npc = "7356", encounterID = 2781,
             aliases = { "Plaguemaw the Rotting" },
             timers = {
                 { key = "spell_12946", spellNameID = 12946, ids = { 12946 }, noAuto = true, triggerOn = { 12946 }, cast = 1.5, kind = "warn" },
@@ -1028,7 +1028,7 @@ addPack({
     desc = "10 bosses in The Drowned City. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "drowned_Zul_Alai", name = "Zul'Alai", npc = "258905",
+            key = "drowned_Zul_Alai", name = "Zul'Alai", npc = "258905", encounterID = 3474,
             aliases = { "Zul'Alai" },
             timers = {
                 { key = "spell_1282504", spellNameID = 1282504, ids = { 1282504 }, noAuto = true, triggerOn = { 1282504 }, cast = 1.5, kind = "warn" },
@@ -1044,7 +1044,7 @@ addPack({
             },
         },
         {
-            key = "drowned_Var_Taka", name = "Var'Taka", npc = "258924",
+            key = "drowned_Var_Taka", name = "Var'Taka", npc = "258924", encounterID = 3475,
             aliases = { "Var'Taka" },
             tip = "Control one Brinescale Priestess and interrupt the other. Stand behind Var'Taka to avoid Cleave.",
             timers = {
@@ -1054,7 +1054,7 @@ addPack({
             },
         },
         {
-            key = "drowned_Primeval_Elemental", name = "Primeval Elemental", npc = "263886",
+            key = "drowned_Primeval_Elemental", name = "Primeval Elemental", npc = "263886", encounterID = 3511,
             aliases = { "Primeval Elemental" },
             tip = "Look below the Deep Archives. Bring a way to breathe underwater.",
             timers = {
@@ -1078,7 +1078,7 @@ addPack({
             },
         },
         {
-            key = "drowned_Captain_Dreadrise", name = "Captain Dreadrise", npc = "260042",
+            key = "drowned_Captain_Dreadrise", name = "Captain Dreadrise", npc = "260042", encounterID = 3476,
             aliases = { "Captain Dreadrise" },
             tip = "Watch the patrol by the wreck and save interrupts for Waterbolt Volley.",
             timers = {
@@ -1097,7 +1097,7 @@ addPack({
             },
         },
         {
-            key = "drowned_Min_loth_the_Serpent", name = "Min'loth the Serpent", npc = "260243",
+            key = "drowned_Min_loth_the_Serpent", name = "Min'loth the Serpent", npc = "260243", encounterID = 3479,
             aliases = { "Min'loth the Serpent" },
             tip = "Prepare for fear after the transformation. Check the nearby wreck for a second chest after the kill.",
             timers = {
@@ -1374,7 +1374,7 @@ addPack({
     desc = "8 bosses in Krol'dok Stronghold. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "kroldok_Slavecrusher_Grox", name = "Slavecrusher Grox", npc = "258966",
+            key = "kroldok_Slavecrusher_Grox", name = "Slavecrusher Grox", npc = "258966", encounterID = 3450,
             aliases = { "Slavecrusher Grox" },
             tip = "Watch the tank during Bloodlust. Save a defensive for Knockdown.",
             timers = {
@@ -1384,7 +1384,7 @@ addPack({
             },
         },
         {
-            key = "kroldok_Twilight_Commander_Zarmok", name = "Twilight Commander Zarmok", npc = "258972",
+            key = "kroldok_Twilight_Commander_Zarmok", name = "Twilight Commander Zarmok", npc = "258972", encounterID = 3452,
             aliases = { "Twilight Commander Zarmok" },
             tip = "Step clear of Rending Whirl and wait for it to end before moving back in.",
             timers = {
@@ -1394,7 +1394,7 @@ addPack({
             },
         },
         {
-            key = "kroldok_War_Handler_Ashka", name = "War Handler Ashka", npc = "259281",
+            key = "kroldok_War_Handler_Ashka", name = "War Handler Ashka", npc = "259281", encounterID = 3453,
             aliases = { "War Handler Ashka" },
             tip = "Watch who the pets chase on Command: Kill! Stun them to give their target time to move.",
             timers = {
@@ -1413,7 +1413,7 @@ addPack({
             },
         },
         {
-            key = "kroldok_Nar_gurk", name = "Nar'gurk", npc = "258964",
+            key = "kroldok_Nar_gurk", name = "Nar'gurk", npc = "258964", encounterID = 3449,
             aliases = { "Nar'gurk" },
             tip = "Control the guards before engaging Nar'gurk. Interrupt Shadow Bolt Volley.",
             timers = {
@@ -1572,7 +1572,7 @@ addPack({
     desc = "5 bosses in Alcaz Prison. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "alcaz_Overseer_Wrex", name = "Overseer Wrex", npc = "255391",
+            key = "alcaz_Overseer_Wrex", name = "Overseer Wrex", npc = "255391", encounterID = 3403,
             aliases = { "Overseer Wrex" },
             timers = {
                 { key = "spell_16856", spellNameID = 16856, ids = { 16856 }, noAuto = true, triggerOn = { 16856 }, cast = 1.5, kind = "warn" },
@@ -1580,7 +1580,7 @@ addPack({
             },
         },
         {
-            key = "alcaz_The_Questioner", name = "The Questioner", npc = "256236",
+            key = "alcaz_The_Questioner", name = "The Questioner", npc = "256236", encounterID = 3415,
             aliases = { "The Questioner" },
             timers = {
                 { key = "spell_17620", spellNameID = 17620, ids = { 17620 }, noAuto = true, triggerOn = { 17620 }, cast = 1.5, kind = "warn" },
@@ -1588,7 +1588,7 @@ addPack({
             },
         },
         {
-            key = "alcaz_Tidemistress_Ca_zass", name = "Tidemistress Ca'zass", npc = "255997",
+            key = "alcaz_Tidemistress_Ca_zass", name = "Tidemistress Ca'zass", npc = "255997", encounterID = 3410,
             aliases = { "Tidemistress Ca'zass" },
             tip = "Move out of Blizzard. Dispel Frost Nova on anyone caught inside.",
             timers = {
@@ -1598,7 +1598,7 @@ addPack({
             },
         },
         {
-            key = "alcaz_Katerina_the_Cleaner", name = "Katerina the Cleaner", npc = "257016",
+            key = "alcaz_Katerina_the_Cleaner", name = "Katerina the Cleaner", npc = "257016", encounterID = 3418,
             aliases = { "Katerina the Cleaner" },
             tip = "Keep an eye on the player hit by Grievous Garrote and cleanse Deadly Poison.",
             timers = {
@@ -1607,7 +1607,7 @@ addPack({
             },
         },
         {
-            key = "alcaz_Blazeroar", name = "Blazeroar", npc = "255702",
+            key = "alcaz_Blazeroar", name = "Blazeroar", npc = "255702", encounterID = 3409,
             aliases = { "Blazeroar" },
             tip = "Stay out of Flamestrike. Once Blazeroar transforms, face the breath away from the group.",
             timers = {
@@ -2359,7 +2359,7 @@ addPack({
     desc = "12 bosses in Blackmaw Hold. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "blackmaw_Impaan_the_Imprisoner", name = "Impaan the Imprisoner", npc = "247206",
+            key = "blackmaw_Impaan_the_Imprisoner", name = "Impaan the Imprisoner", npc = "247206", encounterID = 3316,
             aliases = { "Impaan the Imprisoner" },
             tip = "Interrupt the imp's bolts. Save area damage for the summoned imps.",
             timers = {
@@ -2368,7 +2368,7 @@ addPack({
             },
         },
         {
-            key = "blackmaw_Bonesnout_the_Unbroken", name = "Bonesnout the Unbroken", npc = "247198",
+            key = "blackmaw_Bonesnout_the_Unbroken", name = "Bonesnout the Unbroken", npc = "247198", encounterID = 3322,
             aliases = { "Bonesnout the Unbroken" },
             tip = "Healers and ranged players can avoid Trample by staying outside melee range.",
             timers = {
@@ -2395,7 +2395,7 @@ addPack({
             },
         },
         {
-            key = "blackmaw_Withermaw", name = "Withermaw", npc = "247195",
+            key = "blackmaw_Withermaw", name = "Withermaw", npc = "247195", encounterID = 3315,
             aliases = { "Withermaw" },
             tip = "Prepare for the fear. Clear the spawns together and keep the tank healthy for Maul.",
             timers = {
@@ -2405,7 +2405,7 @@ addPack({
             },
         },
         {
-            key = "blackmaw_Elder_Shaman_Bloodmane", name = "Elder Shaman Bloodmane", npc = "247209",
+            key = "blackmaw_Elder_Shaman_Bloodmane", name = "Elder Shaman Bloodmane", npc = "247209", encounterID = 3327,
             aliases = { "Elder Shaman Bloodmane" },
             tip = "Spread out so Chain Lightning has fewer targets. Interrupt it whenever possible.",
             timers = {
@@ -2415,7 +2415,7 @@ addPack({
             },
         },
         {
-            key = "blackmaw_Blackmaw_Behemoth", name = "Blackmaw Behemoth", npc = "247207",
+            key = "blackmaw_Blackmaw_Behemoth", name = "Blackmaw Behemoth", npc = "247207", encounterID = 3323,
             aliases = { "Blackmaw Behemoth" },
             timers = {
                 { key = "spell_1245095", spellNameID = 1245095, ids = { 1245095 }, noAuto = true, triggerOn = { 1245095 }, cast = 1.5, kind = "warn" },
@@ -2425,7 +2425,7 @@ addPack({
             },
         },
         {
-            key = "blackmaw_Unbound_Spirit", name = "Unbound Spirit", npc = "247231",
+            key = "blackmaw_Unbound_Spirit", name = "Unbound Spirit", npc = "247231", encounterID = 3336,
             aliases = { "Unbound Spirit" },
             tip = "Destroy all three totems to expose the spirit. Interrupt Fireball once the shield falls.",
             timers = {
@@ -2435,7 +2435,7 @@ addPack({
             },
         },
         {
-            key = "blackmaw_Varrox_Bleakhoof", name = "Varrox Bleakhoof", npc = "247234",
+            key = "blackmaw_Varrox_Bleakhoof", name = "Varrox Bleakhoof", npc = "247234", encounterID = 3334,
             aliases = { "Varrox Bleakhoof" },
             tip = "Plan for Fear. Save a group heal for Shadow Bolt Volley.",
             timers = {
@@ -2476,7 +2476,7 @@ addPack({
     desc = "11 bosses in The Shaper's Terrace. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "shaper_Titanosaur", name = "Titanosaur", npc = "253201",
+            key = "shaper_Titanosaur", name = "Titanosaur", npc = "253201", encounterID = 3498,
             aliases = { "Titanosaur" },
             tip = "Approach the west end of the path to draw out the Titanosaur. Make room for Terrifying Roar.",
             timers = {
@@ -2495,7 +2495,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Thunderhoof", name = "Thunderhoof", npc = "261812",
+            key = "shaper_Thunderhoof", name = "Thunderhoof", npc = "261812", encounterID = 3500,
             aliases = { "Thunderhoof" },
             tip = "Spread out for Chain Lightning. Move Thunderhoof out of the cloud above the tank.",
             timers = {
@@ -2507,7 +2507,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Venomridge", name = "Venomridge", npc = "261813",
+            key = "shaper_Venomridge", name = "Venomridge", npc = "261813", encounterID = 3501,
             aliases = { "Venomridge" },
             tip = "Cleanse the poison from Poison Bolt Volley first. Tendon Rip slows the tank.",
             timers = {
@@ -2516,7 +2516,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Direhorn_Matriarch", name = "Direhorn Matriarch", npc = "262127",
+            key = "shaper_Direhorn_Matriarch", name = "Direhorn Matriarch", npc = "262127", encounterID = 3507,
             aliases = { "Direhorn Matriarch" },
             tip = "Stack at the flanks in melee range to avoid the charge and Tail Lash.",
             timers = {
@@ -2526,7 +2526,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Cinder", name = "Cinder", npc = "261974",
+            key = "shaper_Cinder", name = "Cinder", npc = "261974", encounterID = 3503,
             aliases = { "Cinder" },
             tip = "Offer 15 Red Power Crystals at the console. Watch the next player on threat during Conflagration.",
             timers = {
@@ -2536,14 +2536,14 @@ addPack({
             },
         },
         {
-            key = "shaper_King_Op", name = "King Op", npc = "261993",
+            key = "shaper_King_Op", name = "King Op", npc = "261993", encounterID = 3504,
             aliases = { "King Op" },
             timers = {
                 { key = "spell_12553", spellNameID = 12553, ids = { 12553 }, noAuto = true, triggerOn = { 12553 }, cast = 1.5, kind = "warn" },
             },
         },
         {
-            key = "shaper_Snowtalon", name = "Snowtalon", npc = "262297",
+            key = "shaper_Snowtalon", name = "Snowtalon", npc = "262297", encounterID = 3597,
             aliases = { "Snowtalon" },
             tip = "Offer 15 Blue Power Crystals at the console. Ranged players should stay clear of Frost Nova.",
             timers = {
@@ -2552,7 +2552,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Bolt", name = "Bolt", npc = "262081",
+            key = "shaper_Bolt", name = "Bolt", npc = "262081", encounterID = 3505,
             aliases = { "Bolt" },
             tip = "Offer 15 Yellow Power Crystals at the console. Spread out for Chain Lightning.",
             timers = {
@@ -2561,7 +2561,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Vitrix", name = "Vitrix", npc = "272561",
+            key = "shaper_Vitrix", name = "Vitrix", npc = "272561", encounterID = 3600,
             aliases = { "Vitrix" },
             tip = "Offer 15 Green Power Crystals at the console. Cleanse Leech Poison quickly.",
             timers = {
@@ -2570,7 +2570,7 @@ addPack({
             },
         },
         {
-            key = "shaper_Nanaya", name = "Nanaya", npc = "261809",
+            key = "shaper_Nanaya", name = "Nanaya", npc = "261809", encounterID = 3502,
             aliases = { "Nanaya" },
             tip = "Defeat Cinder, Snowtalon, Bolt and Vitrix first. Move out of Blizzard and spread for Chain Lightning.",
             timers = {
@@ -2960,7 +2960,7 @@ addPack({
     desc = "8 bosses in Upper Spire. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
-            key = "ubrs_Pyroguard_Emberseer", name = "Pyroguard Emberseer", npc = "9816",
+            key = "ubrs_Pyroguard_Emberseer", name = "Pyroguard Emberseer", npc = "9816", encounterID = 3062,
             aliases = { "Pyroguard Emberseer" },
             timers = {
                 { key = "spell_16079", spellNameID = 16079, ids = { 16079 }, noAuto = true, triggerOn = { 16079 }, cast = 1.5, kind = "warn" },
@@ -3006,7 +3006,7 @@ addPack({
             },
         },
         {
-            key = "ubrs_Warchief_Rend_Blackhand", name = "Warchief Rend Blackhand", npc = "10429",
+            key = "ubrs_Warchief_Rend_Blackhand", name = "Warchief Rend Blackhand", npc = "10429", encounterID = 3063,
             aliases = { "Warchief Rend Blackhand" },
             tip = "Move out of Whirlwind. The tank may still have Gyth when Rend dismounts.",
             timers = {
@@ -3017,7 +3017,7 @@ addPack({
             },
         },
         {
-            key = "ubrs_The_Beast", name = "The Beast", npc = "10430",
+            key = "ubrs_The_Beast", name = "The Beast", npc = "10430", encounterID = 3068,
             aliases = { "The Beast" },
             timers = {
                 { key = "spell_14100", spellNameID = 14100, ids = { 14100 }, noAuto = true, triggerOn = { 14100 }, cast = 1.5, kind = "warn" },
@@ -3029,7 +3029,7 @@ addPack({
             },
         },
         {
-            key = "ubrs_General_Drakkisath", name = "General Drakkisath", npc = "10363",
+            key = "ubrs_General_Drakkisath", name = "General Drakkisath", npc = "10363", encounterID = 3069,
             aliases = { "General Drakkisath" },
             tip = "Pull one guard away from the general. Have a second player ready to take over during Conflagration.",
             timers = {
