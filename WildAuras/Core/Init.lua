@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.16"
+WA.version = "2.1.17"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}
@@ -142,6 +142,8 @@ local function DefaultProfile()
             raidIcons = { x = -134, y = -75 },
             raidLargeIcons = { x = -134, y = 15 },
             raidCoTank = { x = -324, y = -75 },
+            raidHealerMana = { x = 620, y = 60 },
+            raidCoTankFrame = { x = 620, y = -80 },
             raidCooldowns = { x = -400, y = 64 },
             raidKick = { x = -400, y = 16 },
             raidRequests = { x = 0, y = 240 },
@@ -181,6 +183,8 @@ local function DefaultProfile()
             packBerserkBar = true,
             packReminder = true, packWarn = true, packCircle = true,
             packIcons = true, packLargeIcons = true, packCoTank = true,
+            packHealerMana = true, healerManaSelf = false, healerManaDrink = true,
+            packCoTankFrame = true, announceCC = true,
             packCooldowns = true, packKick = true, packRequests = true, packTaunt = true,
             autoCooldowns = true, autoKick = true, targetSwap = true, requestSound = true,
             kickOrder = {}, kickIndex = 1,
@@ -709,6 +713,7 @@ function WA:Init()
             { name = "pull timer", obj = WA.PullTimer },
             { name = "raid tools", obj = WA.RaidTools },
             { name = "raid extras", obj = WA.RaidExtras },
+            { name = "group tools", obj = WA.GroupTools },
             { name = "boss info", obj = WA.BossInfo },
             { name = "gear", obj = WA.Gear },
         }
