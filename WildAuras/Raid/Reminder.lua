@@ -271,11 +271,18 @@ local function RefreshRemembered()
             add(aura.spellId, aura.name, aura.expirationTime)
         end
     end
+    local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
+    local old = reminders._remembered
+    local freshHas = next(fresh.ids) ~= nil or next(fresh.names) ~= nil
+    local oldHas = old and old.ids and old.names and (next(old.ids) ~= nil or next(old.names) ~= nil)
+    if inCombat and not freshHas and oldHas then
+        -- Combat can return an empty aura list. Keep the readable scan.
+        return
+    end
     reminders._remembered = fresh
 end
 
-local function RememberedActive(ids, names)
-    local mem = reminders._remembered
+local function MemoryLive(mem, ids, names)
     if not mem then return false end
     local now = GetTime()
     local function live(v)
@@ -283,9 +290,68 @@ local function RememberedActive(ids, names)
         if type(v) == "number" and v > 0 then return v > now end
         return false
     end
-    for _, id in ipairs(ids or {}) do if live(mem.ids[id]) then return true end end
-    for name in pairs(names or {}) do if live(mem.names[name]) then return true end end
+    for _, id in ipairs(ids or {}) do if live(mem.ids and mem.ids[id]) then return true end end
+    for name in pairs(names or {}) do if live(mem.names and mem.names[name]) then return true end end
     return false
+end
+
+local function RememberedActive(ids, names)
+    return MemoryLive(reminders._remembered, ids, names) or MemoryLive(reminders._castMemory, ids, names)
+end
+
+-- Player casts are readable in combat even when aura fields are secret. Remember
+-- each reminder spell the player cast, so a buff cast in combat hides its reminder.
+local function PrewarmDurations()
+    if reminders._durationsPrimed then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    reminders._durationsPrimed = true
+    reminders._castNames = reminders._castNames or {}
+    local function prime(id)
+        U.SpellDuration(id)
+        local nm = U.SpellName(id)
+        if nm then reminders._castNames[id] = nm end
+    end
+    for _, rules in pairs(RULES) do
+        for _, rule in ipairs(rules) do
+            if rule.kind == "mark" then prime(14325) end
+            for _, def in ipairs(rule.defs or {}) do
+                for _, id in ipairs(U.ExpandSpellIds(def.spells or {})) do prime(id) end
+            end
+        end
+    end
+end
+
+local function EnsureCastMemory()
+    PrewarmDurations()
+    if reminders._castHooked or not WA.Runtime or not WA.Runtime.Hook then return end
+    reminders._castHooked = true
+    reminders._castMemory = reminders._castMemory or { ids = {}, names = {} }
+    local function remember(sid, name)
+        local dur = sid and U.SpellDuration(sid) or nil
+        local exp = true
+        if dur and dur > 0 and dur <= 86400 then exp = GetTime() + dur end
+        local mem = reminders._castMemory
+        if sid then mem.ids[sid] = exp end
+        if name then mem.names[name:lower()] = exp end
+    end
+    WA.Runtime:Hook(function(event, a1, a2, a3)
+        if event == "UNIT_SPELLCAST_SUCCEEDED" and a1 == "player" then
+            local locked = (InCombatLockdown and InCombatLockdown()) and true or false
+            if not locked and UnitAffectingCombat then
+                local ok, v = pcall(UnitAffectingCombat, "player")
+                locked = ok and U.Bool(v) == true
+            end
+            if not locked then return end
+            local sid = U.Number(a3) or U.Number(a2)
+            local name = sid and ((reminders._castNames and reminders._castNames[sid]) or U.SpellName(sid)) or nil
+            if sid or name then remember(sid, name) end
+        elseif event == "PLAYER_TARGET_CHANGED" then
+            local mem = reminders._castMemory
+            if mem and mem.names then mem.names["hunter's mark"] = nil end
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            reminders._castMemory = { ids = {}, names = {} }
+        end
+    end)
 end
 
 local function DefActive(def)
@@ -309,9 +375,8 @@ local function DefActive(def)
     end
     if RawAuraActive("player", "HELPFUL", names) then return true end
     if RememberedActive(expanded, names) then return true end
-    -- Aura fields are secret in combat. If the buff cannot be proved missing,
-    -- hide the reminder instead of showing a false warning.
-    if U.AuraFieldsSecret("player", "HELPFUL") then return true end
+    -- Aura fields can be secret in combat. If the buff is not in the readable
+    -- scan, the raw name list or the cast memory, show the reminder.
     if enchantUncertain then return true end
     return false
 end
@@ -353,7 +418,7 @@ local function HasAuraName(unit, filter, lowerName)
         end
     end
     if RawAuraActive(unit, filter, { [lowerName] = true }) then return true end
-    if U.AuraFieldsSecret(unit, filter) then return true end
+    if RememberedActive({}, { [lowerName] = true }) then return true end
     return false
 end
 
@@ -617,7 +682,6 @@ function reminders:TrackedActive(entry)
     end
     if RawAuraActive("player", "HELPFUL", names) then return true end
     if RememberedActive(expanded, names) then return true end
-    if U.AuraFieldsSecret("player", "HELPFUL") then return true end
     return false
 end
 
@@ -644,6 +708,7 @@ function reminders:SampleIcon(classToken, spec)
 end
 
 function reminders:MissingEntries(now)
+    EnsureCastMemory()
     RefreshRemembered()
     local out, seen = {}, {}
     if not self:ShouldShow() then return out end
