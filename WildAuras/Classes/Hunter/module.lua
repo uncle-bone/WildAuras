@@ -3266,6 +3266,9 @@ function module:HookDebuffMemory()
             if sid then
                 local tid = U.MatchTrackedId(sid, trackedDebuffIds())
                 local unit = "target"
+                -- Main bar buffs are in this list too. A helpful cast must fall
+                -- through to player buff memory, not stop at the target branch.
+                if tid and U.IsHarmfulSpell(tid) == false then tid = nil end
                 if not tid then tid = U.MatchTrackedId(sid, buffIds); unit = "player" end
                 if tid then
                     local now = GetTime()
@@ -3428,14 +3431,9 @@ local function UpdateSpellSlot(slot, test)
         start, dur, cdObj = 0, 0, nil
     else
         local targetAura = nil
-        if slot.groupKey == "main" then
-            local names, altIds = {}, {}
-            for _, n in ipairs(slot.lookup or {}) do names[tostring(n):lower()] = true end
-            if slot.name then names[tostring(slot.name):lower()] = true end
-            for _, sid in ipairs(slot.spells or {}) do altIds[#altIds + 1] = sid end
-            if chosen then altIds[#altIds + 1] = chosen end
-            local primary = chosen or altIds[1]
-            if primary then targetAura = module:TargetDebuff(primary, names, altIds) end
+        if slot.groupKey == "main" and chosen then
+            -- Track only the spell version shown on this slot, not every variant.
+            targetAura = module:TargetDebuff(chosen)
         end
         if targetAura and targetAura.expirationTime and targetAura.duration and targetAura.duration > 0 then
             R:SetSlotCooldown(slot, targetAura.expirationTime - targetAura.duration, targetAura.duration)
