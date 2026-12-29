@@ -199,16 +199,33 @@ end
 
 function R:SetSlotCooldownObject(slot, obj)
     if not obj or not slot.cooldown.SetCooldownFromDurationObject then return false end
-    local ok = pcall(slot.cooldown.SetCooldownFromDurationObject, slot.cooldown, obj)
-    if ok then
-        slot.cdEnd = 0
-        slot.cdStart = 0
-        slot.cdDuration = 0
-        slot.cdObject = obj
-        slot.timer:SetText("")
-        return true
+    -- The refresh runs many times a second. Set the same duration object on
+    -- the widget only once.
+    if slot._cdObjShown ~= obj then
+        local ok = pcall(slot.cooldown.SetCooldownFromDurationObject, slot.cooldown, obj)
+        if not ok then return false end
+        slot._cdObjShown = obj
+        slot._cdKey = nil
     end
-    return false
+    slot.cdEnd = 0
+    slot.cdStart = 0
+    slot.cdDuration = 0
+    slot.cdObject = obj
+    self:SetSlotTimerText(slot, "")
+    return true
+end
+
+-- One owner of the cooldown widget calls. Set start and duration on the
+-- widget only when they differ from the last call, because the refresh runs
+-- many times a second and the widget call is protected on some clients.
+function R:ApplySlotCooldown(slot, start, duration)
+    local cdKey = tostring(start) .. "|" .. tostring(duration)
+    if slot._cdKey == cdKey then return end
+    slot._cdKey = cdKey
+    slot._cdObjShown = nil
+    if slot.cooldown and slot.cooldown.SetCooldown then
+        pcall(slot.cooldown.SetCooldown, slot.cooldown, start, duration)
+    end
 end
 
 function R:SetSlotCooldown(slot, start, duration)
@@ -220,18 +237,14 @@ function R:SetSlotCooldown(slot, start, duration)
         slot.cdDuration = duration
         -- Set the countdown text first: the Cooldown widget call is protected
         -- on some clients and must not stop the timer from showing.
-        slot.timer:SetText(U.FormatDuration(slot.cdEnd - now))
-        if slot.cooldown and slot.cooldown.SetCooldown then
-            pcall(slot.cooldown.SetCooldown, slot.cooldown, start, duration)
-        end
+        self:SetSlotTimerText(slot, U.FormatDuration(slot.cdEnd - now))
+        self:ApplySlotCooldown(slot, start, duration)
     else
         slot.cdEnd = 0
         slot.cdStart = 0
         slot.cdDuration = 0
-        slot.timer:SetText("")
-        if slot.cooldown and slot.cooldown.SetCooldown then
-            pcall(slot.cooldown.SetCooldown, slot.cooldown, 0, 0)
-        end
+        self:SetSlotTimerText(slot, "")
+        self:ApplySlotCooldown(slot, 0, 0)
     end
 end
 
@@ -416,7 +429,12 @@ function R:SetSlotProcGlow(slot, on)
 end
 
 function R:SetSlotTimerText(slot, text)
-    if slot.timer:GetText() ~= text then slot.timer:SetText(text or "") end
+    text = text or ""
+    -- Keep the last text in Lua. Reading GetText on a frame that once held a
+    -- secret string returns a secret value, and comparing it can throw.
+    if slot._timerText == text then return end
+    slot._timerText = text
+    slot.timer:SetText(text)
 end
 
 -- Updaters and refresh loop ------------------------------------------------
@@ -492,13 +510,11 @@ function R:TickTimers()
                 local rem = slot.cdEnd - now
                 if rem <= 0 then
                     slot.cdEnd = 0
-                    if slot.cooldown and slot.cooldown.SetCooldown then
-                        pcall(slot.cooldown.SetCooldown, slot.cooldown, 0, 0)
-                    end
-                    slot.timer:SetText("")
+                    self:ApplySlotCooldown(slot, 0, 0)
+                    self:SetSlotTimerText(slot, "")
                     needRefresh = true
                 else
-                    slot.timer:SetText(U.FormatDuration(rem))
+                    self:SetSlotTimerText(slot, U.FormatDuration(rem))
                 end
             elseif slot.aura then
                 local exp = slot.aura.expirationTime or 0
@@ -562,12 +578,20 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         nextFullRefresh = 0
     elseif event == "PLAYER_ENTERING_WORLD" then
         U.InvalidateSpellBook()
+        if U.ResetAuraBlind then U.ResetAuraBlind() end
         nextFullRefresh = 0
         if WA.Anchors and WA.Anchors.ApplyAll then WA.Anchors:ApplyAll() end
     elseif event == "PLAYER_REGEN_ENABLED" then
         R:FlushPendingVisibility()
         if WA.Anchors and WA.Anchors.FlushPendingApply then WA.Anchors:FlushPendingApply() end
         if WA.Click then WA.Click:OnRegenEnabled() end
+        -- Combat is over: ask for auras again, and retry cooldown widget calls
+        -- that were skipped or blocked while fighting.
+        if U.ResetAuraBlind then U.ResetAuraBlind() end
+        for _, slot in ipairs(R.slots) do
+            slot._cdKey = nil
+            slot._cdObjShown = nil
+        end
         dirty = true
     end
     dirty = true
