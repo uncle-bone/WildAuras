@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.29 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.29/WildAuras-2.1.29.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.29))
+> **[Download WildAuras 2.1.30 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.30/WildAuras-2.1.30.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.30))
 
-**Latest stable release: 2.1.29 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.30 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -67,6 +67,14 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.30
+
+- **Hyjal Summit raid pack updated:** all 13 boss timelines, prewarn timers and names now follow the new Hyjal raid pack. Timings changed for Bandalar, Ancient of Decay, Sylvestris, Gharalis, the Restoration of Ala'ro, Tracker Stillwind, Council of Thorns and Nythus.
+- **Anara name changes:** Astral Bulwark is now Lunar Cascade, and the raid damage cast is Lunar Cascade (Raid Damage). The fight cycle is now 142.3 seconds.
+- **PreWarnings:** most Hyjal prewarns now start 5 seconds before the cast. Entangling Roots shows "Roots", Beseech the Mists shows "Add Spawns", and Mournful Blow shows "TANK KNOCK".
+- **Gloomlurker:** Gruesome Wail now repeats through the fight.
+- **Decay and Wild King:** the Spore Explosion timer is removed because the new pack no longer has it. Convoke the Spirits shows "Next Spirit".
 
 ## What's new in 2.1.29
 
