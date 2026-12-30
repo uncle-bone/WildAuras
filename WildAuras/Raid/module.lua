@@ -1617,7 +1617,7 @@ local function RenderPacks(page, width)
         y = y + cardH + 18
     end
 
-    y = Info(page, y, "Timers start when a boss pull starts in a supported raid or dungeon and clear when combat ends. Packs combine timelines, prewarns, callouts and cooldowns. Timers reset early when a tracked cast succeeds. Dungeon packs alert on boss casts from the journal spell list. Use /pull 10 or /wa pull 10 to share a pull countdown with your group. The pack also works with edit mode anchors.", width)
+    y = Info(page, y, "Timers start when a boss pull starts in a supported raid or dungeon and clear when combat ends. Packs combine timelines, prewarns, callouts and cooldowns. Timers reset early when a tracked cast succeeds. Dungeon packs alert on boss casts from the spell list. Use /pull 10 or /wa pull 10 to share a pull countdown with your group. The pack also works with edit mode anchors.", width)
     return y
 end
 

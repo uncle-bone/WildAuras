@@ -1,4 +1,4 @@
--- WildAuras - dungeon packs built from the Forever dungeon journal.
+-- WildAuras - dungeon packs for Forever dungeons and raids.
 -- Each boss has cast-triggered ability alerts and a pull tip. Extra alerts
 -- fill coverage from reference boss modules. Where reference boss modules give timings, abilities also get timed bars,
 -- prewarns and repeat times; the rest alert on cast.
@@ -14,7 +14,7 @@ end
 addPack({
     key = "hallofthanes", name = "Hall of Thanes", short = "Hall of Thanes", zone = 3065, map = 3065,
     aliases = { "Hall of Thanes", "Dun Morogh" },
-    desc = "4 bosses in Hall of Thanes. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "4 bosses in Hall of Thanes. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "hallofthanes_Faldrim_Anvilmar", name = "Faldrim Anvilmar", npc = "261306", encounterID = 3493,
@@ -56,7 +56,7 @@ addPack({
 addPack({
     key = "ragefire", name = "Ragefire Chasm", short = "Ragefire Chasm", zone = 389, map = 389,
     aliases = { "Ragefire Chasm", "Orgrimmar" },
-    desc = "4 bosses in Ragefire Chasm. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "4 bosses in Ragefire Chasm. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "ragefire_Oggleflint", name = "Oggleflint", npc = "11517", encounterID = 2732,
@@ -95,7 +95,7 @@ addPack({
 addPack({
     key = "lordaeron", name = "Ruins of Lordaeron", short = "Ruins of Lordaeron", zone = 2999, map = 2999,
     aliases = { "Ruins of Lordaeron", "Tirisfal Glades" },
-    desc = "7 bosses in Ruins of Lordaeron. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "7 bosses in Ruins of Lordaeron. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "lordaeron_Witherfang", name = "Witherfang", npc = "250483", encounterID = 3353,
@@ -158,7 +158,7 @@ addPack({
 addPack({
     key = "wailing", name = "Wailing Caverns", short = "Wailing Caverns", zone = 43, map = 43,
     aliases = { "Wailing Caverns", "The Barrens" },
-    desc = "9 bosses in Wailing Caverns. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "9 bosses in Wailing Caverns. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "wailing_Lady_Anacondra", name = "Lady Anacondra", npc = "3671",
@@ -249,7 +249,7 @@ addPack({
 addPack({
     key = "deadmines", name = "The Deadmines", short = "The Deadmines", zone = 36, map = 36,
     aliases = { "The Deadmines", "Westfall" },
-    desc = "9 bosses in The Deadmines. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "9 bosses in The Deadmines. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "deadmines_Rhahk_Zor", name = "Rhahk'Zor", npc = "644",
@@ -331,7 +331,7 @@ addPack({
 addPack({
     key = "shadowfang", name = "Shadowfang Keep", short = "Shadowfang Keep", zone = 33, map = 33,
     aliases = { "Shadowfang Keep", "Silverpine Forest" },
-    desc = "11 bosses in Shadowfang Keep. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "11 bosses in Shadowfang Keep. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "shadowfang_Rethilgore", name = "Rethilgore", npc = "3914", encounterID = 2748,
@@ -424,7 +424,7 @@ addPack({
 addPack({
     key = "blackfathom", name = "Blackfathom Deeps", short = "Blackfathom Deeps", zone = 48, map = 48,
     aliases = { "Blackfathom Deeps", "Ashenvale" },
-    desc = "8 bosses in Blackfathom Deeps. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "8 bosses in Blackfathom Deeps. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "blackfathom_Ghamoo_ra", name = "Ghamoo-ra", npc = "4887",
@@ -497,7 +497,7 @@ addPack({
 addPack({
     key = "excavation", name = "Excavation Site: Wetlands", short = "Excavation Site: Wetlands", zone = 2998, map = 2998,
     aliases = { "Excavation Site: Wetlands", "Wetlands" },
-    desc = "3 bosses in Excavation Site: Wetlands. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "3 bosses in Excavation Site: Wetlands. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "excavation_Saltspine", name = "Saltspine", npc = "260322", encounterID = 3480,
@@ -534,7 +534,7 @@ addPack({
 addPack({
     key = "stockade", name = "The Stockade", short = "The Stockade", zone = 34, map = 34,
     aliases = { "The Stockade", "Stormwind City" },
-    desc = "5 bosses in The Stockade. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "5 bosses in The Stockade. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "stockade_Kam_Deepfury", name = "Kam Deepfury", npc = "1666", encounterID = 2757,
@@ -582,7 +582,7 @@ addPack({
 addPack({
     key = "dalaran", name = "City of Dalaran", short = "City of Dalaran", zone = 2959, map = 2959,
     aliases = { "City of Dalaran", "Alterac Mountains" },
-    desc = "8 bosses in City of Dalaran. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "8 bosses in City of Dalaran. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dalaran_Atrexis_the_Grave_Knight", name = "Atrexis the Grave Knight", npc = "247126", encounterID = 3311,
@@ -666,7 +666,7 @@ addPack({
 addPack({
     key = "gnomeregan", name = "Gnomeregan", short = "Gnomeregan", zone = 90, map = 90,
     aliases = { "Gnomeregan", "Dun Morogh" },
-    desc = "7 bosses in Gnomeregan. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "7 bosses in Gnomeregan. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "gnomeregan_Techbot", name = "Techbot", npc = "6231",
@@ -732,7 +732,7 @@ addPack({
 addPack({
     key = "kraul", name = "Razorfen Kraul", short = "Razorfen Kraul", zone = 47, map = 47,
     aliases = { "Razorfen Kraul", "The Barrens" },
-    desc = "9 bosses in Razorfen Kraul. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "9 bosses in Razorfen Kraul. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "kraul_Aggem_Thorncurse", name = "Aggem Thorncurse", npc = "4424", encounterID = 2774,
@@ -818,7 +818,7 @@ addPack({
 addPack({
     key = "sm_graveyard", name = "Graveyard", short = "Graveyard", zone = 189, map = 189,
     aliases = { "Graveyard", "Scarlet Monastery" },
-    desc = "5 bosses in Graveyard. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "5 bosses in Graveyard. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_graveyard_Interrogator_Vishas", name = "Interrogator Vishas", npc = "3983",
@@ -869,7 +869,7 @@ addPack({
 addPack({
     key = "sm_library", name = "Library", short = "Library", zone = 189, map = 189,
     aliases = { "Library", "Scarlet Monastery" },
-    desc = "2 bosses in Library. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "2 bosses in Library. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_library_Houndmaster_Loksey", name = "Houndmaster Loksey", npc = "3974",
@@ -897,7 +897,7 @@ addPack({
 addPack({
     key = "sm_armory", name = "Armory", short = "Armory", zone = 189, map = 189,
     aliases = { "Armory", "Scarlet Monastery" },
-    desc = "1 bosses in Armory. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "1 bosses in Armory. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_armory_Herod", name = "Herod", npc = "3975",
@@ -915,7 +915,7 @@ addPack({
 addPack({
     key = "downs", name = "Razorfen Downs", short = "Razorfen Downs", zone = 129, map = 129,
     aliases = { "Razorfen Downs", "The Barrens" },
-    desc = "6 bosses in Razorfen Downs. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "6 bosses in Razorfen Downs. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "downs_Tuten_kash", name = "Tuten'kash", npc = "7355", encounterID = 2780,
@@ -982,7 +982,7 @@ addPack({
 addPack({
     key = "sm_cathedral", name = "Cathedral", short = "Cathedral", zone = 189, map = 189,
     aliases = { "Cathedral", "Scarlet Monastery" },
-    desc = "3 bosses in Cathedral. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "3 bosses in Cathedral. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sm_cathedral_High_Inquisitor_Fairbanks", name = "High Inquisitor Fairbanks", npc = "4542",
@@ -1025,7 +1025,7 @@ addPack({
 addPack({
     key = "drowned", name = "The Drowned City", short = "The Drowned City", zone = 2970, map = 2970,
     aliases = { "The Drowned City", "Stranglethorn Vale" },
-    desc = "10 bosses in The Drowned City. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "10 bosses in The Drowned City. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "drowned_Zul_Alai", name = "Zul'Alai", npc = "258905", encounterID = 3474,
@@ -1122,7 +1122,7 @@ addPack({
 addPack({
     key = "uldaman", name = "Uldaman", short = "Uldaman", zone = 70, map = 70,
     aliases = { "Uldaman", "Badlands" },
-    desc = "10 bosses in Uldaman. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "10 bosses in Uldaman. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "uldaman_Eric__The_Swift_", name = "Eric \"The Swift\"", npc = "6907",
@@ -1221,7 +1221,7 @@ addPack({
 addPack({
     key = "zulfarrak", name = "Zul'Farrak", short = "Zul'Farrak", zone = 209, map = 209,
     aliases = { "Zul'Farrak", "Tanaris" },
-    desc = "14 bosses in Zul'Farrak. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "14 bosses in Zul'Farrak. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "zulfarrak_Theka_the_Martyr", name = "Theka the Martyr", npc = "7272",
@@ -1371,7 +1371,7 @@ addPack({
 addPack({
     key = "kroldok", name = "Krol'dok Stronghold", short = "Krol'dok Stronghold", zone = 3039, map = 3039,
     aliases = { "Krol'dok Stronghold", "Riverglades" },
-    desc = "8 bosses in Krol'dok Stronghold. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "8 bosses in Krol'dok Stronghold. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "kroldok_Slavecrusher_Grox", name = "Slavecrusher Grox", npc = "258966", encounterID = 3450,
@@ -1456,7 +1456,7 @@ addPack({
 addPack({
     key = "maraudon", name = "Maraudon", short = "Maraudon", zone = 349, map = 349,
     aliases = { "Maraudon", "Desolace" },
-    desc = "11 bosses in Maraudon. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "11 bosses in Maraudon. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "maraudon_Noxxion", name = "Noxxion", npc = "13282",
@@ -1569,7 +1569,7 @@ addPack({
 addPack({
     key = "alcaz", name = "Alcaz Prison", short = "Alcaz Prison", zone = 2994, map = 2994,
     aliases = { "Alcaz Prison", "Dustwallow Marsh" },
-    desc = "5 bosses in Alcaz Prison. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "5 bosses in Alcaz Prison. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "alcaz_Overseer_Wrex", name = "Overseer Wrex", npc = "255391", encounterID = 3403,
@@ -1625,7 +1625,7 @@ addPack({
 addPack({
     key = "sunken", name = "Sunken Temple", short = "Sunken Temple", zone = 109, map = 109,
     aliases = { "Sunken Temple", "Swamp of Sorrows" },
-    desc = "11 bosses in Sunken Temple. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "11 bosses in Sunken Temple. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "sunken_Balcony_Minibosses", name = "Balcony Minibosses", npc = "5716",
@@ -1740,7 +1740,7 @@ addPack({
 addPack({
     key = "brd", name = "Blackrock Depths", short = "Blackrock Depths", zone = 230, map = 230,
     aliases = { "Blackrock Depths", "Blackrock Mountain" },
-    desc = "26 bosses in Blackrock Depths. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "26 bosses in Blackrock Depths. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "brd_Lord_Roccor", name = "Lord Roccor", npc = "9025",
@@ -1999,7 +1999,7 @@ addPack({
 addPack({
     key = "dm_east", name = "East", short = "East", zone = 429, map = 429,
     aliases = { "East", "Dire Maul" },
-    desc = "5 bosses in East. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "5 bosses in East. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dm_east_Pusillin", name = "Pusillin", npc = "14354",
@@ -2061,7 +2061,7 @@ addPack({
 addPack({
     key = "lbrs", name = "Lower Spire", short = "Lower Spire", zone = 229, map = 229,
     aliases = { "Lower Spire", "Blackrock Spire" },
-    desc = "14 bosses in Lower Spire. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "14 bosses in Lower Spire. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "lbrs_Burning_Felguard", name = "Burning Felguard", npc = "10263",
@@ -2196,7 +2196,7 @@ addPack({
 addPack({
     key = "dm_north", name = "North", short = "North", zone = 429, map = 429,
     aliases = { "North", "Dire Maul" },
-    desc = "7 bosses in North. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "7 bosses in North. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dm_north_Guard_Mol_dar", name = "Guard Mol'dar", npc = "14326",
@@ -2284,7 +2284,7 @@ addPack({
 addPack({
     key = "dm_west", name = "West", short = "West", zone = 429, map = 429,
     aliases = { "West", "Dire Maul" },
-    desc = "6 bosses in West. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "6 bosses in West. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "dm_west_Tendris_Warpwood", name = "Tendris Warpwood", npc = "11489",
@@ -2356,7 +2356,7 @@ addPack({
 addPack({
     key = "blackmaw", name = "Blackmaw Hold", short = "Blackmaw Hold", zone = 2974, map = 2974,
     aliases = { "Blackmaw Hold", "Azshara" },
-    desc = "12 bosses in Blackmaw Hold. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "12 bosses in Blackmaw Hold. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "blackmaw_Impaan_the_Imprisoner", name = "Impaan the Imprisoner", npc = "247206", encounterID = 3316,
@@ -2473,7 +2473,7 @@ addPack({
 addPack({
     key = "shaper", name = "The Shaper's Terrace", short = "The Shaper's Terrace", zone = 3001, map = 3001,
     aliases = { "The Shaper's Terrace", "Un'Goro Crater" },
-    desc = "11 bosses in The Shaper's Terrace. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "11 bosses in The Shaper's Terrace. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "shaper_Titanosaur", name = "Titanosaur", npc = "253201", encounterID = 3498,
@@ -2588,7 +2588,7 @@ addPack({
 addPack({
     key = "scholomance", name = "Scholomance", short = "Scholomance", zone = 289, map = 289,
     aliases = { "Scholomance", "Western Plaguelands" },
-    desc = "15 bosses in Scholomance. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "15 bosses in Scholomance. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "scholomance_Blood_Steward_of_Kirtonos", name = "Blood Steward of Kirtonos", npc = "14861",
@@ -2746,7 +2746,7 @@ addPack({
 addPack({
     key = "strat_live", name = "Living", short = "Living", zone = 329, map = 329,
     aliases = { "Living", "Stratholme" },
-    desc = "12 bosses in Living. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "12 bosses in Living. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "strat_live_Skul", name = "Skul", npc = "10393",
@@ -2873,7 +2873,7 @@ addPack({
 addPack({
     key = "strat_undead", name = "Undead", short = "Undead", zone = 329, map = 329,
     aliases = { "Undead", "Stratholme" },
-    desc = "8 bosses in Undead. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "8 bosses in Undead. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "strat_undead_Magistrate_Barthilas", name = "Magistrate Barthilas", npc = "10435",
@@ -2957,7 +2957,7 @@ addPack({
 addPack({
     key = "ubrs", name = "Upper Spire", short = "Upper Spire", zone = 229, map = 229,
     aliases = { "Upper Spire", "Blackrock Spire" },
-    desc = "8 bosses in Upper Spire. Boss alerts come from the journal spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
+    desc = "8 bosses in Upper Spire. Boss alerts come from the spell list and reference modules; reference modules give timings for some abilities; the rest alert on cast.",
     encounters = {
         {
             key = "ubrs_Pyroguard_Emberseer", name = "Pyroguard Emberseer", npc = "9816", encounterID = 3062,

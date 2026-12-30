@@ -2,9 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.27"
--- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
-WA.NoStandaloneOptions = true
+WA.version = "2.1.28"
 WA.SAOCore = WA.SAOCore or {}
 
 local MEDIA = "Interface\\AddOns\\WildAuras\\Media\\"
@@ -171,7 +169,6 @@ local function DefaultProfile()
                 primary = "", secondary = "", world = "", forms = {},
             },
         },
-        bis = { spec = "", picks = {}, levelPicks = {}, tooltip = true, alert = true, alertSound = true, alertLeveling = true, mode = "", onlyMissing = false },
         pull = { enabled = true, sounds = true },
         raidTools = {
             enabled = true, showBar = true, hideSolo = false,
@@ -223,7 +220,8 @@ function WA.DropChatObject(where, value)
     if kind ~= "table" and kind ~= "function" and kind ~= "userdata" and kind ~= "thread" then return false end
     if type(debugstack) == "function" then
         local ok, stack = pcall(debugstack, 3, 8)
-        local db = WildAurasUIDB
+        local root = type(WildAurasDB) == "table" and WildAurasDB
+        local db = root and root.global
         if ok and type(stack) == "string" and type(db) == "table" then
             local log = db.chatObjectLog
             if type(log) ~= "table" then log = {}; db.chatObjectLog = log end
@@ -252,6 +250,8 @@ local function ResolveCharKey()
 end
 
 local function FillProfileDefaults(profile)
+    -- The BiS Manager and the loot pages are removed: drop their old saved settings.
+    profile.bis = nil
     -- Raid Reminder used to default to Combat or boss. Move old profiles to Anywhere once.
     local oldTools = profile and profile.raidTools
     if type(oldTools) == "table" and oldTools.reminderScopeMigrated ~= true then
@@ -462,7 +462,6 @@ function WA:OnProfileChanged()
     if self.Raid and self.Raid.OnProfileChanged then self.Raid:OnProfileChanged() end
     if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
     if self.Gear and self.Gear.OnProfileChanged then self.Gear:OnProfileChanged() end
-    if self.BiS and self.BiS.OnProfileChanged then self.BiS:OnProfileChanged() end
     if self.module and self.module.enabled and self.module.RebuildSpellBars then self.module:RebuildSpellBars() end
     if self.Runtime then self.Runtime:RequestFullRefresh() end
     if self.Click then self.Click:RequestRebuild() end
@@ -494,19 +493,6 @@ function WA:IsEditMode()
     return self.editMode == true
 end
 
--- Open the WildAuras window on one of its built-in pages (Dungeon Journal, Codex, BiS Manager).
-local UI_PAGES = {
-    bis = "boss-bis", leveling = "boss-bis", bisleveling = "boss-bis",
-    codex = "boss-loot", loot = "boss-loot",
-    dungeonjournal = "boss-journal", journal = "boss-journal", dj = "boss-journal",
-}
-function WA:OpenUI(page)
-    if not WA.Options then return false end
-    local key = type(page) == "string" and (UI_PAGES[page] or page) or nil
-    if key then WA.Options:Open(key) else WA.Options:Toggle() end
-    return true
-end
-
 -- Slash commands -------------------------------------------------------------
 local function OnSlash(msg)
     local cmd = (msg or ""):match("^%s*(%S+)")
@@ -516,11 +502,9 @@ local function OnSlash(msg)
     arg1 = arg1 and arg1:lower() or ""
     arg2 = arg2 and arg2:lower() or ""
     if cmd == "" then
-        if not WA:OpenUI() and WA.Options then WA.Options:Toggle() end
+        if WA.Options then WA.Options:Toggle() end
     elseif cmd == "hud" or cmd == "settings" then
         if WA.Options then WA.Options:Toggle() end
-    elseif cmd == "ui" then
-        if not WA:OpenUI() then WA:Print("The WildAuras UI is not loaded.") end
     elseif cmd == "edit" then
         WA:ToggleEditMode()
     elseif cmd == "click" then
@@ -590,12 +574,10 @@ local function OnSlash(msg)
         if WA.module and WA.module.ToggleBuffGroup then WA.module:ToggleBuffGroup(arg1, arg2) end
     elseif cmd == "gear" then
         if WA.Gear then WA.Gear:Slash(rawArgs) else WA:Print("Gear & Trinkets is not loaded.") end
-    elseif cmd == "bis" then
-        if not WA:OpenUI("bis") and WA.BiS then WA.BiS:Slash(rawArgs) end
     elseif cmd == "debug" then
         if WA.module and WA.module.DebugInfo then WA.module:DebugInfo() else WA:Print("No module debug available.") end
     else
-        WA:Print("Commands: /wa (open UI), /wa hud (HUD & raid settings), /wa ui, /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa bis, /wa reset, /wa debug")
+        WA:Print("Commands: /wa (open settings), /wa hud (HUD & raid settings), /wa edit, /wa click on|off, /wa test, /wa maxlevel on|off, /wa vertical <bar> on|off, /wa raid on|off|test|timers|alerts|prewarns|sounds|set <1-4>, /wa rt, /wa pull <sec>, /rpull, /pull <sec>, /wbreak <min>, /wa gear, /wa reset, /wa debug")
     end
 end
 
@@ -714,7 +696,6 @@ function WA:OnProfileReset()
     end
     if self.BossInfo and self.BossInfo.OnProfileReset then self.BossInfo:OnProfileReset() end
     if self.Gear and self.Gear.OnProfileReset then self.Gear:OnProfileReset() end
-    if self.BiS and self.BiS.OnProfileReset then self.BiS:OnProfileReset() end
     if self.Options and self.Options.RefreshPage and self.Options:IsOpen() then
         self.Options:RefreshPage()
     end

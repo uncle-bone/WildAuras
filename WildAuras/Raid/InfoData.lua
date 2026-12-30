@@ -1,4 +1,4 @@
--- WildAuras - journal tips for bosses that have no tip in the timer data.
+-- WildAuras - boss tips for bosses that have no tip in the timer data.
 -- npc is keyed by NPC ID. encounter is keyed by encounter key.
 local _, WA = ...
 

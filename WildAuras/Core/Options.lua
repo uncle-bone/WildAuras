@@ -623,17 +623,11 @@ function Options:EnsureSearchIndex()
             local label = (pageDef and (pageDef.label or pageDef.title)) or entry.label or key
             local subtitle = (pageDef and pageDef.subtitle) or ""
             local lines = {}
-            -- Large library pages set searchTitleOnly so their full pages are
-            -- not rendered during a settings search.
-            if not (pageDef and pageDef.searchTitleOnly) then
+            local builtIn = key == "overview" or key == "profiles" or key == "about"
+            if builtIn or (pageDef and pageDef.render) then
                 local page = CreateFrame("Frame", nil, self.searchTrash)
                 page:SetSize(CONTENT_W, 10)
                 page:Hide()
-                local savedJournal = WA.BossInfo and WA.BossInfo.journal
-                local savedJournalHome = WA.BossInfo and WA.BossInfo.journalHome
-                local savedLootBrowser = WA.BossInfo and WA.BossInfo.lootBrowser
-                if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil; WA.BossInfo.journalHome = nil end
-                if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
                 W._capture = lines
                 local ok, err = pcall(function()
                     if key == "overview" then
@@ -642,13 +636,11 @@ function Options:EnsureSearchIndex()
                         self:RenderProfiles(page)
                     elseif key == "about" then
                         self:RenderAbout(page)
-                    elseif pageDef and pageDef.render then
+                    else
                         pageDef.render(page, CONTENT_W)
                     end
                 end)
                 W._capture = nil
-                if key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = savedJournal; WA.BossInfo.journalHome = savedJournalHome end
-                if key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = savedLootBrowser end
                 if not ok then
                     self.searchScanErrors = self.searchScanErrors or {}
                     self.searchScanErrors[#self.searchScanErrors + 1] = tostring(key) .. ": " .. tostring(err)
@@ -966,8 +958,6 @@ function Options:OpenSearchResult(target)
     self.searchResults = nil
     if self.searchPlaceholder then SetRegionShown(self.searchPlaceholder, true) end
     self:HideSearchResults()
-    if res.key == "boss-journal" and WA.BossInfo then WA.BossInfo.journal = nil end
-    if res.key == "boss-loot" and WA.BossInfo then WA.BossInfo.lootBrowser = nil end
     self:ShowPage(res.key, 0)
     self:FocusSearchResult(res)
     return true
@@ -1025,20 +1015,6 @@ function Options:SetHeader(title, subtitle, chipText, chipColor)
     end
 end
 
--- Full-area pages (the BiS Manager, Codex and Dungeon Journal) fill the content area
--- inside this one WildAuras window instead of opening a separate window.
-function Options:EnsureEmbed()
-    if self.embed then return self.embed end
-    if not self.frame then return nil end
-    local e = CreateFrame("Frame", nil, self.frame)
-    e:SetPoint("TOPLEFT", SIDEBAR_W + 22, -HEADER_H - 6)
-    e:SetPoint("BOTTOMRIGHT", -44, 18)
-    e:Hide()
-    self.embed = e
-    self.embedHosts = {}
-    return e
-end
-
 function Options:ShowPage(key, keepScrollY)
     if not self.frame then return end
     local entries = WA.Host:GetNavEntries()
@@ -1063,37 +1039,6 @@ function Options:ShowPage(key, keepScrollY)
 
     self:HideSearchResults()
     HideChildren(self.content)
-    self:EnsureEmbed()
-    local fullDef, fullMod = WA.Host:FindPage(key)
-    if fullDef and fullDef.build and not fullDef.render then
-        self:SetHeader(fullDef.title or fullDef.label, fullDef.subtitle or "", fullMod and fullMod.title and fullMod.title:upper() or nil, C.accent)
-        self.scroll:Hide()
-        self.embed:Show()
-        local host = self.embedHosts[key]
-        if not host then
-            host = CreateFrame("Frame", nil, self.embed)
-            if fullDef.lift then
-                host:SetPoint("TOPLEFT", self.embed, "TOPLEFT", 0, fullDef.lift)
-                host:SetPoint("BOTTOMRIGHT", self.embed, "BOTTOMRIGHT", 0, 0)
-            else
-                host:SetAllPoints(self.embed)
-            end
-            -- Build the page while its host is hidden, then show it. The pages refresh on their
-            -- first OnShow, so they fill in on the first click instead of needing a second visit.
-            host:Hide()
-            self.embedHosts[key] = host
-            local ok, err = pcall(fullDef.build, host)
-            if not ok then WA:Print("Could not open " .. tostring(fullDef.title or fullDef.label) .. ": " .. tostring(err)) end
-        end
-        for k, h in pairs(self.embedHosts) do
-            local show = k == key
-            if show then h:Show() else h:Hide() end
-        end
-        self.pageFrame = host
-        self:UpdateScrollbar()
-        return
-    end
-    if self.embed then self.embed:Hide() end
     self.scroll:Show()
     local page = CreateFrame("Frame", nil, self.content)
     page:SetPoint("TOPLEFT", 0, 0)

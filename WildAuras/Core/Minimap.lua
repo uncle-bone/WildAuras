@@ -23,7 +23,7 @@ end
 function Mini:OnClick(button)
     if button == "RightButton" then
         ToggleCast()
-    elseif not WA:OpenUI() and WA.Options then
+    elseif WA.Options then
         WA.Options:Toggle()
     end
 end
