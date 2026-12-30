@@ -3040,6 +3040,66 @@ end
 -- The client can make aura names, spell IDs and timers secret in combat. Keep a
 -- readable snapshot from out of combat and use cast memory to track changes.
 local AURA_SNAP_COMBOS = { { "player", "HELPFUL" }, { "player", "HARMFUL" }, { "target", "HARMFUL" }, { "target", "HELPFUL" }, { "pet", "HELPFUL" } }
+
+-- The current target's name and GUID, when the client lets addons read them.
+local function TargetIdentity()
+    local name, guid
+    if UnitName then
+        local ok, n = pcall(UnitName, "target")
+        if ok then name = U.Str(n) end
+    end
+    if UnitGUID then
+        local ok, g = pcall(UnitGUID, "target")
+        if ok then guid = U.Str(g) end
+    end
+    return name, guid
+end
+
+-- Readable target auras, kept per target GUID. In combat the client can hide
+-- target auras, so tabbing back to a target seen before restores its last
+-- readable snapshot. Expired auras drop out in the normal liveness checks.
+function module:StoreTargetSnapshot(guid, filter, snap, index)
+    if not guid or not filter then return end
+    self._targetSnaps = self._targetSnaps or {}
+    local entry = self._targetSnaps[guid]
+    local isNew = entry == nil
+    if isNew then
+        entry = {}
+        self._targetSnaps[guid] = entry
+    end
+    entry[filter] = { snap = snap, index = index }
+    entry.t = GetTime()
+    if isNew then
+        -- Keep the cache small: drop the oldest other target when it holds too many.
+        local count, dropGuid, oldestT = 0, nil, nil
+        for g, e in pairs(self._targetSnaps) do
+            count = count + 1
+            if g ~= guid then
+                local t = e.t or 0
+                if not oldestT or t < oldestT then oldestT = t; dropGuid = g end
+            end
+        end
+        if count > 64 and dropGuid then self._targetSnaps[dropGuid] = nil end
+    end
+end
+
+function module:RestoreTargetSnapshots(guid)
+    self._auraSnap = self._auraSnap or {}
+    self._snapIndex = self._snapIndex or {}
+    local entry = guid and self._targetSnaps and self._targetSnaps[guid] or nil
+    for _, filter in ipairs({ "HARMFUL", "HELPFUL" }) do
+        local key = "target|" .. filter
+        local stored = entry and entry[filter] or nil
+        if stored then
+            self._auraSnap[key] = stored.snap
+            self._snapIndex[key] = stored.index
+        else
+            self._auraSnap[key] = {}
+            self._snapIndex[key] = nil
+        end
+    end
+end
+
 function module:UpdateAuraSnapshots()
     self._auraSnap = self._auraSnap or {}
     self._spellNames = self._spellNames or {}
@@ -3057,6 +3117,7 @@ function module:UpdateAuraSnapshots()
         self._primedSpellNames = true
     end
     local hasTarget = U.HasTarget()
+    local _, targetGuid = TargetIdentity()
     local snapNow = GetTime()
     self._snapIndex = self._snapIndex or {}
     for _, pair in ipairs(AURA_SNAP_COMBOS) do
@@ -3100,6 +3161,12 @@ function module:UpdateAuraSnapshots()
             else
                 self._auraSnap[key] = snap
                 self._snapIndex[key] = { byId = byId, byName = byName }
+                -- Out of combat every read is exact. In combat an empty read can
+                -- mean the client hides target auras, so it must not wipe the
+                -- last readable snapshot of that target.
+                if unit == "target" and targetGuid and (not inCombat or #snap > 0) then
+                    self:StoreTargetSnapshot(targetGuid, filter, snap, self._snapIndex[key])
+                end
             end
         end
     end
@@ -3213,6 +3280,61 @@ local function DebuffNameMatches(lowAura, names)
     return false
 end
 
+-- Target debuff memory, kept per target GUID. In combat the client hides
+-- target auras, so a cast is the only sign that a debuff is up. Each target
+-- keeps its own timers: tabbing to another target shows that target's debuffs
+-- and the old timers come back when you tab back.
+function module:DebuffBucket(guid, create)
+    if guid then
+        self._debuffByGuid = self._debuffByGuid or {}
+        local bucket = self._debuffByGuid[guid]
+        if not bucket and create then
+            bucket = { byId = {}, byName = {} }
+            self._debuffByGuid[guid] = bucket
+        end
+        return bucket
+    end
+    if not self._debuffUnknown and create then
+        self._debuffUnknown = { byId = {}, byName = {} }
+    end
+    return self._debuffUnknown
+end
+
+function module:TargetDebuffMemory(id, nameLower, guid)
+    local specific = self:DebuffBucket(guid)
+    local mem
+    if specific then
+        mem = id and specific.byId[id] or nil
+        if not mem and nameLower then mem = specific.byName[nameLower] end
+    end
+    if not mem and self._debuffUnknown and self._debuffUnknown ~= specific then
+        mem = id and self._debuffUnknown.byId[id] or nil
+        if not mem and nameLower then mem = self._debuffUnknown.byName[nameLower] end
+    end
+    return mem
+end
+
+function module:PruneDebuffMemory(now)
+    now = now or GetTime()
+    local function prune(bucket)
+        if not bucket then return false end
+        local any = false
+        for id, mem in pairs(bucket.byId) do
+            if not mem.exp or mem.exp <= now then bucket.byId[id] = nil else any = true end
+        end
+        for nm, mem in pairs(bucket.byName) do
+            if not mem.exp or mem.exp <= now then bucket.byName[nm] = nil else any = true end
+        end
+        return any
+    end
+    if self._debuffByGuid then
+        for guid, bucket in pairs(self._debuffByGuid) do
+            if not prune(bucket) then self._debuffByGuid[guid] = nil end
+        end
+    end
+    prune(self._debuffUnknown)
+end
+
 function module:TargetDebuff(id, extraNames, altIds)
     if not U.HasTarget() then return nil end
     local now = GetTime()
@@ -3265,44 +3387,42 @@ function module:TargetDebuff(id, extraNames, altIds)
         end
     end
     -- In combat the client can hide target auras. Use the readable snapshot and cast memory.
+    -- Pick the live timer that ends last, so a fresh cast replaces an older snapshot.
+    local best
     local snap = self._auraSnap and self._auraSnap["target|HARMFUL"]
     if snap then
         for _, a in ipairs(snap) do
             if matches(a) and timed(a) then
-                return {
-                    spellId = a.spellId or id, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
-                    expirationTime = a.expirationTime, duration = a.duration,
-                    stacks = a.stacks or 1, sourceUnit = a.sourceUnit, isHelpful = a.isHelpful, synthetic = true,
-                }
+                if not best or (a.expirationTime or 0) > (best.expirationTime or 0) then
+                    best = {
+                        spellId = a.spellId or id, snapshotSpellId = a.spellId, name = a.name, icon = a.icon,
+                        expirationTime = a.expirationTime, duration = a.duration,
+                        stacks = a.stacks or 1, sourceUnit = a.sourceUnit, isHelpful = a.isHelpful, synthetic = true,
+                    }
+                end
             end
         end
     end
-    local okG, raw = pcall(UnitGUID, "target")
-    local guid = okG and U.Str(raw) or nil
+    local _, guid = TargetIdentity()
     local function fromMemory(mem, rid)
-        if not mem then return nil end
-        local same = (not mem.guid) or (guid ~= nil and mem.guid == guid)
-        if same and now < mem.exp then
+        if mem and mem.exp and now < mem.exp and (not best or mem.exp > (best.expirationTime or 0)) then
             local useId = rid or id
             return {
                 spellId = useId, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true,
                 name = (self._spellNames and self._spellNames[useId]) or U.SpellName(useId),
             }
         end
+        return nil
     end
-    if self.debuffMemory then
-        for _, rid in ipairs(ids) do
-            local found = fromMemory(self.debuffMemory[rid], rid)
-            if found then return found end
-        end
+    for _, rid in ipairs(ids) do
+        local found = fromMemory(self:TargetDebuffMemory(rid, nil, guid), rid)
+        if found then best = found end
     end
-    if self.debuffMemoryName then
-        for nm in pairs(names) do
-            local found = fromMemory(self.debuffMemoryName[nm], nil)
-            if found then return found end
-        end
+    for nm in pairs(names) do
+        local found = fromMemory(self:TargetDebuffMemory(nil, nm, guid), nil)
+        if found then best = found end
     end
-    return nil
+    return best
 end
 
 function module:SelfBuff(id, extraNames, altIds)
@@ -3399,13 +3519,15 @@ end
 function module:HookDebuffMemory()
     if self._debuffHooked then return end
     self._debuffHooked = true
-    self.debuffMemory = self.debuffMemory or {}
-    self.debuffMemoryName = self.debuffMemoryName or {}
+    self._debuffByGuid = self._debuffByGuid or {}
+    self._debuffUnknown = self._debuffUnknown or { byId = {}, byName = {} }
     self.buffMemory = self.buffMemory or {}
     self.buffMemoryName = self.buffMemoryName or {}
     self.pendingCasts = self.pendingCasts or {}
     self.castTargets = self.castTargets or {}
     self.lastCastTarget = nil
+    self.targetChangeSeq = self.targetChangeSeq or 0
+    self._targetSnaps = self._targetSnaps or {}
     R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
     R:AddEvent("UNIT_SPELLCAST_SENT")
     R:AddEvent("UNIT_AURA")
@@ -3508,7 +3630,7 @@ function module:HookDebuffMemory()
         if self._warmPos > #queue then self._warmQueue = nil end
     end
     self._prewarmEpoch = nil
-    local function startMemory(unit, id, castId, castName, harmful)
+    local function startMemory(unit, id, castId, castName, harmful, targetGuid)
         local now = GetTime()
         local dur = castId and U.SpellDuration(castId) or nil
         if not dur or dur <= 0 then dur = U.SpellDuration(id) end
@@ -3520,19 +3642,31 @@ function module:HookDebuffMemory()
             -- Only harmful spells put a debuff on the target. A self buff cast in
             -- combat must not show a countdown on the Main Bar.
             if harmful == false then return end
-            local okG, raw = pcall(UnitGUID, "target")
-            local guid = okG and U.Str(raw) or nil
+            -- The cast remembers the target it was aimed at, before the player
+            -- could tab to another target.
+            local guid = targetGuid
+            if not guid then
+                local okG, raw = pcall(UnitGUID, "target")
+                guid = okG and U.Str(raw) or nil
+            end
             if not guid and not U.HasTarget() then return end
-            local mem = { exp = now + dur, dur = dur, guid = guid }
-            module.debuffMemory[id] = mem
-            if castId and castId ~= id then module.debuffMemory[castId] = mem end
-            if nameKey then module.debuffMemoryName[nameKey] = mem end
+            local bucket = module:DebuffBucket(guid, true)
+            local mem = { exp = now + dur, dur = dur }
+            bucket.byId[id] = mem
+            if castId and castId ~= id then bucket.byId[castId] = mem end
+            if nameKey then bucket.byName[nameKey] = mem end
+            module:PruneDebuffMemory(now)
         else
             local mem = { exp = now + dur, dur = dur }
             module.buffMemory[id] = mem
             if castId and castId ~= id then module.buffMemory[castId] = mem end
             if nameKey then module.buffMemoryName[nameKey] = mem end
         end
+    end
+    local function stalePending(p)
+        -- Without a readable GUID, a target cast cannot be tied to the old
+        -- target after the player tabs away.
+        return p.unit == "target" and not p.targetGuid and (p.seq or 0) ~= (module.targetChangeSeq or 0)
     end
     local function resolvePending(unitFilter, now, maxAge)
         local list = module.pendingCasts
@@ -3541,7 +3675,9 @@ function module:HookDebuffMemory()
         for _, p in ipairs(list) do
             local age = now - p.t
             if p.unit == unitFilter and age <= maxAge then
-                startMemory(p.unit, p.id, p.castId, p.castName, p.harmful)
+                if not stalePending(p) then
+                    startMemory(p.unit, p.id, p.castId, p.castName, p.harmful, p.targetGuid)
+                end
             elseif age <= 1.5 then
                 keep[#keep + 1] = p
             end
@@ -3563,7 +3699,9 @@ function module:HookDebuffMemory()
         for _, p in ipairs(list) do
             local age = now - p.t
             if age >= 0.8 then
-                if age <= 2.0 then startMemory(p.unit, p.id, p.castId, p.castName, p.harmful) end
+                if age <= 2.0 and not stalePending(p) then
+                    startMemory(p.unit, p.id, p.castId, p.castName, p.harmful, p.targetGuid)
+                end
             else
                 keep[#keep + 1] = p
             end
@@ -3593,13 +3731,23 @@ function module:HookDebuffMemory()
             local targetName = U.Str(a2)
             local castGUID = U.Str(a3)
             local sid = U.Number(a4) or U.Number(a3)
+            -- Capture the target GUID at cast start. Tab-targeting right after a
+            -- cast must not move its debuff timer to the next target.
+            local currentName, currentGuid = TargetIdentity()
+            local onCurrentTarget = targetName == nil or currentName == nil or targetName == currentName
+            if not onCurrentTarget and targetName and currentName then
+                local prefix = currentName .. " "
+                if targetName:sub(1, #prefix) == prefix then onCurrentTarget = true end
+            end
+            local targetGuid = onCurrentTarget and currentGuid or nil
+            local seq = module.targetChangeSeq or 0
             if castGUID then
-                module.castTargets[castGUID] = { name = targetName, spellId = sid, t = now }
+                module.castTargets[castGUID] = { name = targetName, spellId = sid, t = now, guid = targetGuid, seq = seq }
                 for guid, info in pairs(module.castTargets) do
                     if now - (info.t or 0) > 5 then module.castTargets[guid] = nil end
                 end
             end
-            module.lastCastTarget = { name = targetName, spellId = sid, t = now }
+            module.lastCastTarget = { name = targetName, spellId = sid, t = now, guid = targetGuid, seq = seq }
         elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
             local cunit = U.Str(a1)
             if cunit ~= nil and cunit ~= "player" then return end
@@ -3640,20 +3788,28 @@ function module:HookDebuffMemory()
                         castTarget = module.lastCastTarget
                     end
                     local targetName = castTarget and castTarget.name or nil
+                    local targetGuid = castTarget and castTarget.guid or nil
                     -- A helpful spell cast on another player must not start a self timer.
                     if unitKey == "player" and harmful ~= true and not IsSelfOrPetTarget(targetName) then
                         tid = nil
                     end
                     if tid then
-                    local entry = { id = tid, unit = unitKey, t = now, castId = sid, castName = name, harmful = harmful }
-                    local ch = module.auraChangedAt and module.auraChangedAt[unitKey]
-                    if ch and now - ch <= 0.6 then
-                        startMemory(unitKey, tid, sid, name, harmful)
-                    else
-                        local list = module.pendingCasts
-                        list[#list + 1] = entry
-                        if #list > 8 then table.remove(list, 1) end
-                    end
+                        local entry = { id = tid, unit = unitKey, t = now, castId = sid, castName = name, harmful = harmful,
+                            targetGuid = targetGuid, seq = module.targetChangeSeq or 0 }
+                        -- The cast started before a target switch and the client
+                        -- hides GUIDs: it belongs to the old target, not this one.
+                        local movedWithoutGuid = unitKey == "target" and not targetGuid and castTarget
+                            and castTarget.seq ~= nil and castTarget.seq ~= (module.targetChangeSeq or 0)
+                        if not movedWithoutGuid then
+                            local ch = module.auraChangedAt and module.auraChangedAt[unitKey]
+                            if ch and now - ch <= 0.6 then
+                                startMemory(unitKey, tid, sid, name, harmful, targetGuid)
+                            else
+                                local list = module.pendingCasts
+                                list[#list + 1] = entry
+                                if #list > 8 then table.remove(list, 1) end
+                            end
+                        end
                     end
                 end
             end
@@ -3668,17 +3824,13 @@ function module:HookDebuffMemory()
                 checkAuraChange(u)
             end
         elseif event == "PLAYER_TARGET_CHANGED" then
-            module.debuffMemory = {}
-            module.debuffMemoryName = {}
-            module.pendingCasts = {}
-            if module._auraSnap then
-                module._auraSnap["target|HARMFUL"] = {}
-                module._auraSnap["target|HELPFUL"] = {}
-            end
-            if module._snapIndex then
-                module._snapIndex["target|HARMFUL"] = nil
-                module._snapIndex["target|HELPFUL"] = nil
-            end
+            module.targetChangeSeq = (module.targetChangeSeq or 0) + 1
+            -- Timers for other targets stay in their GUID buckets. Only the
+            -- memory saved without a readable GUID can belong to the old target.
+            module._debuffUnknown = { byId = {}, byName = {} }
+            local _, guid = TargetIdentity()
+            module:RestoreTargetSnapshots(guid)
+            module:PruneDebuffMemory(GetTime())
         end
     end)
 end
@@ -4096,6 +4248,11 @@ local function GatherCategoryAuras(cat, test)
     local secretNow = inCombatNow or U.AuraFieldsSecret(unit, filter)
     local now = GetTime()
     local hasTarget = (unit ~= "target") or U.HasTarget()
+    local targetGuid
+    if unit == "target" then
+        local _, g = TargetIdentity()
+        targetGuid = g
+    end
     for _, id in ipairs(idList) do
         local entries = map[id]
         local nmId = (module._spellNames and module._spellNames[id]) or nameOf[id]
@@ -4106,18 +4263,14 @@ local function GatherCategoryAuras(cat, test)
         end
         if not entries and secretNow then
             if unit == "target" then
-                local mem = module.debuffMemory and module.debuffMemory[id]
-                if not mem and nmId and module.debuffMemoryName then
-                    mem = module.debuffMemoryName[nmId:lower()]
-                end
-                local memOk = mem and now < mem.exp and U.HasTarget()
-                if memOk then
-                    local okG, raw = pcall(UnitGUID, "target")
-                    local guid = okG and U.Str(raw) or nil
-                    if not ((not mem.guid) or (guid ~= nil and mem.guid == guid)) then memOk = false end
-                end
-                if memOk then
+                local mem = module:TargetDebuffMemory(id, nmId and nmId:lower() or nil, targetGuid)
+                if mem and mem.exp and now < mem.exp and U.HasTarget() then
                     entries = { { spellId = id, expirationTime = mem.exp, duration = mem.dur, stacks = 1, synthetic = true, name = (module._spellNames and module._spellNames[id]) or nmId } }
+                    -- A live readable snapshot can outlast an older cast timer.
+                    local snapAura = module:GetSnapshotAura(unit, filter, id, nil)
+                    if snapAura and snapAura.expirationTime and snapAura.expirationTime > mem.exp then
+                        entries = { snapAura }
+                    end
                 end
             elseif unit == "player" then
                 -- Cast memory covers buffs cast in combat when the client hides aura data.
@@ -4286,6 +4439,17 @@ local function GatherWatchedName(name, kind, test)
         if unit ~= "target" or U.HasTarget() then
             local snap = module:GetSnapshotAura(unit, filter, nil, { [want] = true })
             if snap then out[1] = snap end
+            if unit == "target" and module.TargetDebuffMemory then
+                local _, guid = TargetIdentity()
+                local mem = module:TargetDebuffMemory(nil, want, guid)
+                if mem and mem.exp and GetTime() < mem.exp and (not snap or mem.exp > (snap.expirationTime or 0)) then
+                    local sid = U.FindSpellIdByName and U.FindSpellIdByName(name) or nil
+                    out[1] = {
+                        spellId = sid or 0, expirationTime = mem.exp, duration = mem.dur, stacks = 1,
+                        synthetic = true, name = name, icon = U.SpellTexture(sid or name),
+                    }
+                end
+            end
         end
     end
     if #out > 1 then out = { out[1] } end

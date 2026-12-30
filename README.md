@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.28 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.28/WildAuras-2.1.28.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.28))
+> **[Download WildAuras 2.1.29 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.29/WildAuras-2.1.29.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.29))
 
-**Latest stable release: 2.1.28 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.29 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -67,6 +67,13 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.29
+
+- **Target debuff timers when tab-targeting:** Main Bar debuff timers and watched target debuffs are now saved per target. Tabbing to another target shows that target's timers. Tabbing back brings the old timers back.
+- **Cast target fix:** a cast remembers the target it was started on. If you tab to another target right after a cast, its timer no longer moves to the new target.
+- **Combat aura snapshots:** in combat, when the client hides target auras, each target keeps its own last readable debuffs. Tabbing back to a target restores its readable debuffs until they expire.
+- **Watched target debuffs:** watched debuffs on Buffs & Procs use the same per-target timers. In combat, a watched debuff shows on the current target from cast memory and hides on a target without it.
 
 ## What's new in 2.1.28
 
