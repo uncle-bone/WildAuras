@@ -128,6 +128,7 @@ function FDJ.Hi(text)
 end
 
 function FDJ.PrintAs(label, text)
+    if Addon.DropChatObject and (Addon.DropChatObject("FDJ.PrintAs", label) or Addon.DropChatObject("FDJ.PrintAs", text)) then return end
     if Addon.ChatPrefix then
         local head = (label and label ~= FDJ.title and label ~= "WildAuras") and FDJ.Paint(FDJ.Colors.accent, label) .. " " or ""
         DEFAULT_CHAT_FRAME:AddMessage(Addon.ChatPrefix() .. head .. tostring(Addon.TrText(text)))

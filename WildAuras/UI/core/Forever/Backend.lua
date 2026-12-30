@@ -41,6 +41,10 @@ function Addon.ChatPrefix()
     return ("|TInterface\\AddOns\\WildAuras\\UI\\core\\textures\\UI\\chat\\chat-%s:14:14:0:0|t |cffffffffWild|r|cff%sAuras|r: "):format(key, hex)
 end
 
+-- The core layer owns the guard against table and object chat text.
+Addon.DropChatObject = type(WildAuras) == "table" and WildAuras.DropChatObject or nil
+
 function Addon.Print(message)
+    if Addon.DropChatObject and Addon.DropChatObject("Addon.Print", message) then return end
     print(Addon.ChatPrefix() .. tostring(Addon.TrText and Addon.TrText(message) or message))
 end

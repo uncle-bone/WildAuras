@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.26"
+WA.version = "2.1.27"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}
@@ -215,7 +215,32 @@ local function DefaultDB()
     }
 end
 
+-- A table or another object has no chat text: tostring() would only show
+-- "table: 0x...". Skip that line and keep a short stack in the saved
+-- variables, so a bad caller can be found.
+function WA.DropChatObject(where, value)
+    local kind = type(value)
+    if kind ~= "table" and kind ~= "function" and kind ~= "userdata" and kind ~= "thread" then return false end
+    if type(debugstack) == "function" then
+        local ok, stack = pcall(debugstack, 3, 8)
+        local db = WildAurasUIDB
+        if ok and type(stack) == "string" and type(db) == "table" then
+            local log = db.chatObjectLog
+            if type(log) ~= "table" then log = {}; db.chatObjectLog = log end
+            local stamp = tostring(where or "print")
+            if type(date) == "function" then
+                local okD, text = pcall(date, "%Y-%m-%d %H:%M:%S")
+                if okD and type(text) == "string" then stamp = text .. " " .. stamp end
+            end
+            log[#log + 1] = stamp .. ": " .. stack:sub(1, 400)
+            if #log > 5 then table.remove(log, 1) end
+        end
+    end
+    return true
+end
+
 function WA:Print(msg)
+    if WA.DropChatObject("WA:Print", msg) then return end
     DEFAULT_CHAT_FRAME:AddMessage("|cff4fb4ffWild|r|cffffffffAuras|r: " .. tostring(msg))
 end
 
