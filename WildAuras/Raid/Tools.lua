@@ -1,4 +1,4 @@
--- WildAuras - Raid Tools: marker bar, ready check, break timer, raid notes,
+-- WildAuras - Raid Tools: marker bar, break timer, raid notes,
 -- assignments, invite list and consumable checklist.
 local _, WA = ...
 local W = WA.Widgets
@@ -13,7 +13,6 @@ local tools = {
     title = "Raid Tools",
     enabled = false,
     available = true,
-    rcStatus = {},
     chunks = {},
 }
 WA.RaidTools = tools
@@ -21,7 +20,6 @@ WA.Host:RegisterModule(tools)
 
 local BAR_W, BAR_H = 484, 40
 local BREAK_W, BREAK_H = 300, 48
-local READY_W, READY_H = 340, 140
 local PANEL_W = 330
 local PREFIX = "WildAuras"
 local CHUNK = 180
@@ -61,7 +59,6 @@ local function Prof()
     if type(p.toolbar) ~= "table" then p.toolbar = {} end
     if tonumber(p.toolbar.pull) == nil then p.toolbar.pull = 10 end
     if tonumber(p.breakSeconds) == nil then p.breakSeconds = 300 end
-    if p.announceReady == nil then p.announceReady = true end
     if type(p.note) ~= "string" then p.note = "" end
     if p.noteShow == nil then p.noteShow = true end
     if type(p.assigns) ~= "table" then p.assigns = {} end
@@ -125,13 +122,6 @@ local function InRaid()
     return false
 end
 
-local function CanLead()
-    if not InGroup() then return true end
-    local ok1, l = pcall(UnitIsGroupLeader, "player")
-    local ok2, a = pcall(UnitIsGroupAssistant, "player")
-    return (ok1 and U.Bool(l) == true) or (ok2 and U.Bool(a) == true)
-end
-
 local function IsLeaderName(name)
     if not name then return false end
     if not InGroup() then return true end
@@ -144,22 +134,6 @@ local function IsLeaderName(name)
     local ok1, l = pcall(UnitIsGroupLeader, short)
     local ok2, a = pcall(UnitIsGroupAssistant, short)
     return (ok1 and U.Bool(l) == true) or (ok2 and U.Bool(a) == true)
-end
-
-local function GroupUnits()
-    local out = {}
-    local n = 0
-    if GetNumGroupMembers then
-        local ok, v = pcall(GetNumGroupMembers)
-        if ok then n = U.Number(v) or 0 end
-    end
-    if InRaid() then
-        for i = 1, n do out[#out + 1] = "raid" .. i end
-    else
-        out[#out + 1] = "player"
-        for i = 1, math.max(0, n - 1) do out[#out + 1] = "party" .. i end
-    end
-    return out
 end
 
 local function PlayInfo(name)
@@ -513,11 +487,6 @@ function tools:MenuEntries()
         end })
         return out
     end
-    local canRC = CanLead()
-    row({ text = "Ready check", tag = (not canRC) and "leader or assist" or nil, disabled = not canRC, onClick = function()
-        self:CloseMenu()
-        self:StartReadyCheck()
-    end })
     if WA.PullTimer and WA.PullTimer.active then
         local left = math.max(0, (WA.PullTimer.endsAt or 0) - GetTime())
         row({ text = "Stop the pull", tag = U.FormatTime(left), checked = true, onClick = function()
@@ -870,64 +839,6 @@ function tools:CreateBreakFrame()
     self.breakBar, self.breakTime, self.breakWho = bar, time, who
     self.breakShown = false
     WA.Anchors:SetGroupEnabled("breakTimer", false)
-end
-
-local function MakeButton(parent, text, width, onClick, tip, tipDesc, primary)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width, 26)
-    local bg = b:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(b)
-    bg:SetTexture(primary and M.btnPrimary or M.pillSoft)
-    W.Slice(bg, 10)
-    local label = W.FS(b, "bodySemi", 11.5, primary and C.white or C.text, text)
-    label:SetPoint("CENTER", 0, 0)
-    label:SetJustifyH("CENTER")
-    b.label = label
-    local hover = b:CreateTexture(nil, "HIGHLIGHT")
-    hover:SetAllPoints(b)
-    hover:SetTexture(M.white)
-    hover:SetVertexColor(1, 1, 1, 0.08)
-    b:SetScript("OnClick", function() if onClick then onClick() end end)
-    if tip then W.Tip(b, tip, tipDesc) end
-    return b
-end
-
-function tools:CreateReadyFrame()
-    if self.readyFrame then return end
-    local f = R:CreateGroupFrame("readyCheck")
-    WA.Anchors:RegisterGroup("readyCheck", f, "READY CHECK")
-    f:SetSize(READY_W, READY_H)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints(f)
-    bg:SetTexture(M.pill)
-    W.Slice(bg, 10)
-    bg:SetVertexColor(0.035, 0.05, 0.075, 0.97)
-    local accent = f:CreateTexture(nil, "ARTWORK")
-    accent:SetTexture(M.white)
-    accent:SetSize(3, 22)
-    accent:SetPoint("LEFT", 5, 0)
-    accent:SetVertexColor(C.accent[1], C.accent[2], C.accent[3], 0.9)
-    local title = W.FS(f, "bodySemi", 11, C.accent, "READY CHECK", "OUTLINE")
-    title:SetPoint("TOPLEFT", 16, -10)
-    local status = W.FS(f, "displaySemi", 17, C.white, "", "OUTLINE")
-    status:SetPoint("TOPLEFT", 16, -28)
-    local body = W.FS(f, "body", 11.5, C.dim, "")
-    body:SetPoint("TOPLEFT", 16, -56)
-    body:SetWidth(READY_W - 32)
-    body:SetHeight(54)
-    body:SetWordWrap(true)
-    body:SetJustifyH("LEFT")
-    local readyBtn = MakeButton(f, "Ready", 128, function() self:ConfirmReady(true) end, "I am ready", nil, true)
-    readyBtn:SetPoint("BOTTOMLEFT", 16, 14)
-    readyBtn:SetHeight(30)
-    local notBtn = MakeButton(f, "Not ready", 112, function() self:ConfirmReady(false) end, "I am not ready")
-    notBtn:SetPoint("LEFT", readyBtn, "RIGHT", 10, 0)
-    notBtn:SetHeight(30)
-    f:Hide()
-    self.readyFrame, self.readyStatus, self.readyBody = f, status, body
-    self.readyYes, self.readyNo = readyBtn, notBtn
-    self.readyShown = false
-    WA.Anchors:SetGroupEnabled("readyCheck", false)
 end
 
 function tools:CreateNoteFrame()
@@ -1735,7 +1646,6 @@ function tools:CreateFrames()
     self.frames = true
     self:CreateBar()
     self:CreateBreakFrame()
-    self:CreateReadyFrame()
     self:CreateNoteFrame()
     self:CreateAssignFrame()
     self:CreateCastFrame()
@@ -1770,138 +1680,6 @@ function tools:RefreshBar()
         self.bar:Hide()
     end
     WA.Anchors:SetGroupEnabled("raidTools", want)
-end
-
--- Ready check ----------------------------------------------------------------
-function tools:StartReadyCheck()
-    if not InGroup() then
-        WA:Print("You are not in a party or raid.")
-        return
-    end
-    local ok = false
-    if C_PartyInfo and C_PartyInfo.DoReadyCheck then
-        ok = pcall(C_PartyInfo.DoReadyCheck)
-    end
-    if not ok and DoReadyCheck then ok = pcall(DoReadyCheck) end
-    if not ok then
-        WA:Print("Ready check failed. Only the leader or an assistant can start one.")
-    end
-end
-
-function tools:ConfirmReady(ready)
-    local ok = false
-    if ConfirmReadyCheck then ok = pcall(ConfirmReadyCheck, ready == true) end
-    if not ok and C_PartyInfo and C_PartyInfo.ConfirmReadyCheck then
-        ok = pcall(C_PartyInfo.ConfirmReadyCheck, ready == true)
-    end
-    self.rcOwn = ready and "ready" or "notready"
-    if self.readyStatus then
-        self.readyStatus:SetText(ready and "You are ready." or "You are not ready.")
-        self.readyStatus:SetTextColor(W.Color(ready and C.green or C.red))
-    end
-    if self.readyYes then self.readyYes:Hide() end
-    if self.readyNo then self.readyNo:Hide() end
-    WA:Print(ready and "You answered ready." or "You answered not ready.")
-end
-
-function tools:OnReadyCheck()
-    local now = GetTime()
-    self.rcActive = true
-    self.rcStatus = {}
-    self.rcOwn = nil
-    self.rcSummary = nil
-    self.rcHideAt = nil
-    self.rcStart = now
-    if self.readyFrame then
-        self.readyStatus:SetText("Are you ready?")
-        self.readyStatus:SetTextColor(W.Color(C.white))
-        self.readyBody:SetText("Press Ready or Not ready. Results show when the check ends.")
-        self.readyYes:Show()
-        self.readyNo:Show()
-    end
-    PlayInfo("info")
-end
-
-function tools:FinishReadyCheck()
-    local units = GroupUnits()
-    local readyNames, notNames, waitNames = {}, {}, {}
-    for _, unit in ipairs(units) do
-        local st
-        if GetReadyCheckStatus then
-            local ok, v = pcall(GetReadyCheckStatus, unit)
-            if ok and type(v) == "string" then st = v end
-        end
-        if not st then
-            local v = self.rcStatus[unit]
-            if v == true then st = "ready" elseif v == false then st = "notready" else st = "waiting" end
-        end
-        local name = unit
-        if UnitName then
-            local ok, n = pcall(UnitName, unit)
-            if ok and type(n) == "string" and n ~= "" then name = n end
-        end
-        if st == "ready" then readyNames[#readyNames + 1] = name
-        elseif st == "notready" then notNames[#notNames + 1] = name
-        else waitNames[#waitNames + 1] = name end
-    end
-    local total = #units
-    local readyN, notN = #readyNames, #notNames
-    self.rcActive = false
-    self.rcSummary = {
-        total = total,
-        ready = readyN,
-        notReady = notN,
-        readyNames = readyNames,
-        notNames = notNames,
-        waitNames = waitNames,
-    }
-    local lines = {}
-    if notN > 0 then lines[#lines + 1] = "Not ready: " .. table.concat(notNames, ", ") end
-    if #waitNames > 0 then lines[#lines + 1] = "No answer: " .. table.concat(waitNames, ", ") end
-    if #readyNames > 0 and (notN == 0 and #waitNames == 0) then
-        lines[#lines + 1] = "Everyone is ready (" .. tostring(readyN) .. "/" .. tostring(total) .. ")."
-    end
-    if self.readyFrame then
-        self.readyStatus:SetText(tostring(readyN) .. " of " .. tostring(total) .. " ready")
-        self.readyStatus:SetTextColor(W.Color(notN == 0 and #waitNames == 0 and C.green or C.gold))
-        self.readyBody:SetText(table.concat(lines, "\n"))
-        self.readyYes:Hide()
-        self.readyNo:Hide()
-    end
-    if self.rcOwn then
-        -- keep the player's answer visible in the body when it was given
-    end
-    self.rcHideAt = GetTime() + 9
-    if Prof().announceReady then
-        local msg = "Ready check: " .. tostring(readyN) .. " of " .. tostring(total) .. " ready"
-        if notN > 0 then msg = msg .. ", " .. tostring(notN) .. " not ready: " .. table.concat(notNames, ", ") end
-        if #waitNames > 0 then msg = msg .. ", no answer: " .. table.concat(waitNames, ", ") end
-        WA:Print(msg .. ".")
-    end
-    PlayInfo((notN == 0 and #waitNames == 0) and "info" or "warn")
-end
-
-function tools:UpdateReady(now)
-    if not self.readyFrame then return end
-    local show = self.rcActive == true or (self.rcHideAt and now < self.rcHideAt)
-    if not show then
-        if self.readyShown then
-            self.readyShown = false
-            self.readyFrame:Hide()
-            WA.Anchors:SetGroupEnabled("readyCheck", false)
-        end
-        return
-    end
-    if not self.readyShown then
-        self.readyShown = true
-        self.readyFrame:Show()
-        WA.Anchors:SetGroupEnabled("readyCheck", true)
-        WA.Anchors:SetBounds("readyCheck", READY_W, READY_H)
-    end
-    if not self.rcActive and self.rcSummary then
-        local s = self.rcSummary
-        self.readyStatus:SetText(tostring(s.ready) .. " of " .. tostring(s.total) .. " ready")
-    end
 end
 
 -- Break timer ----------------------------------------------------------------
@@ -2925,7 +2703,6 @@ function tools:Update(now, elapsed)
     self._slowAcc = self._slowAcc - 0.1
     if self._slowAcc > 0.1 then self._slowAcc = 0 end
     self:UpdateBreak(now)
-    self:UpdateReady(now)
     self:UpdatePower(now)
     self:UpdateShield(now)
     self:UpdateBerserk(now)
@@ -2966,20 +2743,7 @@ end
 
 -- Events ---------------------------------------------------------------------
 function tools:OnEvent(event, a1, a2, a3, a4)
-    if event == "READY_CHECK" then
-        self:OnReadyCheck()
-    elseif event == "READY_CHECK_CONFIRM" then
-        local unit, ready = a1, a2
-        if type(unit) == "string" then
-            if type(ready) == "boolean" then
-                self.rcStatus[unit] = ready
-            elseif type(ready) == "string" then
-                self.rcStatus[unit] = (ready == "ready")
-            end
-        end
-    elseif event == "READY_CHECK_FINISHED" then
-        self:FinishReadyCheck()
-    elseif event == "CHAT_MSG_ADDON" then
+    if event == "CHAT_MSG_ADDON" then
         self:OnAddonMessage(a1, a2, a3, a4)
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         self:OnUnitCast(a1, a3)
@@ -2999,7 +2763,7 @@ function tools:TryEnable()
     self.enabled = true
     self:CreateFrames()
     for _, ev in ipairs({
-        "READY_CHECK", "READY_CHECK_CONFIRM", "READY_CHECK_FINISHED", "CHAT_MSG_ADDON",
+        "CHAT_MSG_ADDON",
         "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_INTERRUPTED", "PLAYER_TARGET_CHANGED", "UNIT_TARGET",
         "PLAYER_REGEN_ENABLED", "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
     }) do R:AddEvent(ev) end
@@ -3031,11 +2795,6 @@ function tools:SetEnabled(on)
         self:ShowNote()
     else
         if self.breakEnds then self:CancelBreak(true) end
-        if self.readyFrame and self.readyShown then
-            self.readyShown = false
-            self.readyFrame:Hide()
-            WA.Anchors:SetGroupEnabled("readyCheck", false)
-        end
     end
     self:RefreshAssign()
     WA:Print(on and "Raid Tools on." or "Raid Tools off.")
@@ -3062,10 +2821,6 @@ function tools:DisableGroup(key)
     elseif key == "breakTimer" then
         self:CancelBreak(false)
         if self.breakFrame and self.breakShown then self.breakShown = false; self.breakFrame:Hide() end
-    elseif key == "readyCheck" then
-        self.rcActive = false
-        self.rcHideAt = nil
-        if self.readyFrame and self.readyShown then self.readyShown = false; self.readyFrame:Hide() end
     elseif key == "raidNote" then
         p.noteShow = false
         self:ShowNote()
@@ -3176,8 +2931,6 @@ function tools:Slash(raw)
         self.remoteAssigns = nil
         self:RefreshAssign()
         self:BroadcastAssigns()
-    elseif sub == "rc" or sub == "ready" then
-        self:StartReadyCheck()
     elseif sub == "cd" or sub == "cooldown" then
         local id, secs = rest:match("^(%d+)%s*(%d*)$")
         if id then
@@ -3303,7 +3056,7 @@ local function RenderTools(page, width)
     width = width or 800
     local y = 2
     local p = Prof()
-    y = Heading(page, y, "Raid Tools", "Group tools for raid night", "A movable toolbar with markers, ready check, pull timer and break timer. Notes, assignments, invites and a consumable checklist live here. Everything is saved per character.", width)
+    y = Heading(page, y, "Raid Tools", "Group tools for raid night", "A movable toolbar with markers, pull timer and break timer. Notes, assignments, invites and a consumable checklist live here. Everything is saved per character.", width)
 
     local swCard = Card(page, y, 58 * 3 + 12, M.card, width)
     local rows = {
@@ -3316,18 +3069,6 @@ local function RenderTools(page, width)
         r:SetPoint("TOPLEFT", 8, -8 - (i - 1) * 58)
     end
     y = y + 58 * 3 + 12 + 12
-
-    -- Ready check
-    y = Heading(page, y, "Ready check", "Start, answer and summarise", "The panel shows Ready and Not ready buttons when a ready check starts. When it ends, the result lists every player who is not ready.", width)
-    local rcCard = Card(page, y, 64, M.card, width)
-    local rcStart = AddTextButton(rcCard, "Start ready check", 18, 16, function() tools:StartReadyCheck() end, { primary = true, width = 152 })
-    local rcToggle = W.Toggle(rcCard, { on = p.announceReady ~= false, width = 62, height = 30, onChange = function(on)
-        p.announceReady = on
-    end })
-    rcToggle:SetPoint("RIGHT", -18, 0)
-    local rcLabel = W.FS(rcCard, "bodySemi", 13, C.text, "Announce results in chat")
-    rcLabel:SetPoint("LEFT", rcCard, "LEFT", 560, 0)
-    y = y + 64 + 12
 
     -- Break timer
     y = Heading(page, y, "Break timer", "Shared break countdown", "Start a break for your group. Every WildAuras user in the group sees the break bar. Use /wbreak 5 or /wa rt break 5 for a 5 minute break.", width)
@@ -3502,7 +3243,7 @@ local function RenderTools(page, width)
     end
     y = y + conH + 12
 
-    y = Info(page, y, "Raid tool button: left-click opens the menu, right-click opens this page. Marker tab: top row places world markers (left-click place, right-click remove), bottom row marks your target, and the right column clears them. The pull timer uses the game countdown so other countdown users stay in sync. Ready check needs you to be leader or assistant. Break timer, notes and assignments sync to WildAuras users in your party or raid.", width)
+    y = Info(page, y, "Raid tool button: left-click opens the menu, right-click opens this page. Marker tab: top row places world markers (left-click place, right-click remove), bottom row marks your target, and the right column clears them. The pull timer uses the game countdown so other countdown users stay in sync. Break timer, notes and assignments sync to WildAuras users in your party or raid.", width)
     return y
 end
 
@@ -3765,7 +3506,7 @@ local function RenderReminderPage(page, width)
 end
 
 tools.pages = {
-    { key = "raid-tools", label = "Raid Tools", title = "Raid Tools", subtitle = "Markers, ready check, break timer, notes, assignments and invites.", icon = WA.Icons.check, render = RenderTools },
+    { key = "raid-tools", label = "Raid Tools", title = "Raid Tools", subtitle = "Markers, break timer, notes, assignments and invites.", icon = WA.Icons.check, render = RenderTools },
     { key = "raid-extras", label = "Raid Extras", title = "Raid Extras", subtitle = "Boss bars, reminders, warnings, circles and debuff icons.", icon = WA.Icons.bolt, render = RenderExtras },
     { key = "raid-reminder", label = "Raid Reminder", title = "Raid Reminder", subtitle = "Class self-buff reminders, scope and the editable reminder list.", icon = WA.Icons.info, render = RenderReminderPage },
 }
@@ -3774,9 +3515,9 @@ function tools:GetSummary()
     return {
         title = "RAID TOOLS",
         pack = "Group tools for raid night",
-        description = "Marker bar, ready check, break timer, shared notes, assignments, invite list and a consumable checklist. Plus boss cast, encounter power and boss shield bars.",
+        description = "Marker bar, break timer, shared notes, assignments, invite list and a consumable checklist. Plus boss cast, encounter power and boss shield bars.",
         slotSummary = "9 tools",
-        slots = "Ready check + break timer",
+        slots = "Break timer + pull timer",
         packShort = "Marker bar + notes",
         icon = M.hunter,
     }

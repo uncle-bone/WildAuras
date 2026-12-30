@@ -16,7 +16,7 @@ local GROUP_PAGES = {
     procglow = "class-overview", saowidget = "class-overview",
     bossFrames = "boss-info", bossTip = "boss-info",
     raidTimers = "raid-packs", raidAlerts = "raid-packs", raidPrewarns = "raid-packs", pullTimer = "raid-packs",
-    raidTools = "raid-tools", breakTimer = "raid-tools", readyCheck = "raid-tools", raidNote = "raid-tools", raidAssign = "raid-tools",
+    raidTools = "raid-tools", breakTimer = "raid-tools", raidNote = "raid-tools", raidAssign = "raid-tools",
     raidReminder = "raid-reminder", raidHealerMana = "raid-group", raidCoTankFrame = "raid-group",
     raidCast = "raid-extras", raidPower = "raid-extras", raidShield = "raid-extras", raidBerserk = "raid-extras",
     raidWarn = "raid-extras", raidCircle = "raid-extras", raidIcons = "raid-extras", raidLargeIcons = "raid-extras",

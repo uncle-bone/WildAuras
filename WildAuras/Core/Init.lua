@@ -2,7 +2,7 @@
 local addonName, WA = ...
 _G.WildAuras = WA
 WA.name = addonName
-WA.version = "2.1.24"
+WA.version = "2.1.25"
 -- One window only: the WildAuras options window hosts the BiS Manager, Codex and Dungeon Journal pages.
 WA.NoStandaloneOptions = true
 WA.SAOCore = WA.SAOCore or {}
@@ -129,7 +129,6 @@ local function DefaultProfile()
             pullTimer = { x = 0, y = 150 },
             raidTools = { x = 0, y = 470 },
             breakTimer = { x = 0, y = 204 },
-            readyCheck = { x = 0, y = -120 },
             raidNote = { x = 320, y = -150 },
             raidAssign = { x = -320, y = -150 },
             raidCast = { x = 300, y = 120 },
@@ -176,7 +175,7 @@ local function DefaultProfile()
         pull = { enabled = true, sounds = true },
         raidTools = {
             enabled = true, showBar = true, hideSolo = false,
-            toolbar = { pull = 10 }, breakSeconds = 300, announceReady = true,
+            toolbar = { pull = 10 }, breakSeconds = 300,
             note = "", noteShow = true, assigns = {}, assignKind = 1,
             invites = {}, consumables = {},
             packCast = true, packPower = true, packShield = true, packBerserk = true,

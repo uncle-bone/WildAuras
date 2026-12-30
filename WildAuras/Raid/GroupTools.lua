@@ -25,6 +25,13 @@ local TANK_ROW_H = 24
 local TANK_ROW_GAP = 4
 local TANK_PAD = 4
 local MAX_TANKS = 2
+local TANK_DEBUFF_MAX = 3
+local TANK_DEBUFF_SIZE = 18
+local TANK_DEBUFF_GAP = 2
+local TANK_DEBUFF_INSET = 3
+local TANK_ROW_W = TANK_W - TANK_PAD * 2
+local TANK_DEBUFF_W = TANK_DEBUFF_MAX * TANK_DEBUFF_SIZE + (TANK_DEBUFF_MAX - 1) * TANK_DEBUFF_GAP + TANK_DEBUFF_INSET + 4
+local TANK_NAME_W = TANK_ROW_W - 6 - TANK_DEBUFF_W
 local DRINK_SPELL_ID = 430
 local DRINK_ICON = "Interface\\Icons\\INV_Drink_07"
 local RIGHTEOUS_FURY = 25780
@@ -679,6 +686,44 @@ local function FindOtherTanks()
     return out
 end
 
+local function TankDebuffList(unit, now)
+    local out = {}
+    if not unit or type(U.CollectAuras) ~= "function" then return out end
+    local list = U.CollectAuras(unit, "HARMFUL")
+    for _, aura in ipairs(list) do
+        local exp = U.Number(aura.expirationTime) or 0
+        local rem = exp > 0 and (exp - now) or 0
+        if exp <= 0 or rem > 0 then
+            out[#out + 1] = {
+                order = #out + 1,
+                icon = U.TextureValue(aura.icon) or U.SpellTexture(aura.spellId) or M.hunter,
+                rem = rem,
+                exp = exp,
+                stacks = U.Number(aura.stacks) or 1,
+            }
+        end
+    end
+    table.sort(out, function(a, b)
+        local at, bt = a.exp > 0, b.exp > 0
+        if at ~= bt then return at end
+        if at and a.rem ~= b.rem then return a.rem < b.rem end
+        return a.order < b.order
+    end)
+    local res = {}
+    for i = 1, math.min(#out, TANK_DEBUFF_MAX) do res[i] = out[i] end
+    return res
+end
+
+local function SampleTankDebuffs(index)
+    if index == 1 then
+        return {
+            { icon = M.hunter, rem = 12, stacks = 1 },
+            { icon = M.hunter, rem = 5, stacks = 3 },
+        }
+    end
+    return { { icon = M.hunter, rem = 8, stacks = 1 } }
+end
+
 function groupTools:CreateCoTankFrame()
     if self.tankFrame then return end
     local f = R:CreateGroupFrame("raidCoTankFrame")
@@ -703,13 +748,35 @@ function groupTools:CreateCoTankFrame()
         bar:SetMinMaxValues(0, 100)
         bar:SetValue(0)
         bar:SetStatusBarColor(0.45, 0.6, 0.8, 0.9)
-        local name = W.FS(row, "bodySemi", 12, C.white, "", "OUTLINE")
-        name:SetPoint("CENTER", 0, 0)
-        name:SetWidth(TANK_W - TANK_PAD * 2 - 10)
+        -- The name sits on the bar so the bar fill never covers it.
+        local name = W.FS(bar, "bodySemi", 12, C.white, "", "OUTLINE")
+        name:SetPoint("LEFT", bar, "LEFT", 6, 0)
+        name:SetWidth(TANK_NAME_W)
         name:SetWordWrap(false)
-        name:SetJustifyH("CENTER")
+        name:SetJustifyH("LEFT")
+        if name.SetDrawLayer then name:SetDrawLayer("OVERLAY", 7) end
+        local debuffs = {}
+        for j = 1, TANK_DEBUFF_MAX do
+            local sf = CreateFrame("Frame", nil, bar)
+            sf:SetSize(TANK_DEBUFF_SIZE, TANK_DEBUFF_SIZE)
+            sf:SetPoint("RIGHT", bar, "RIGHT", -(TANK_DEBUFF_INSET + (TANK_DEBUFF_MAX - j) * (TANK_DEBUFF_SIZE + TANK_DEBUFF_GAP)), 0)
+            local dbg = sf:CreateTexture(nil, "BACKGROUND")
+            dbg:SetAllPoints(sf)
+            dbg:SetTexture(M.white)
+            dbg:SetVertexColor(0.03, 0.045, 0.065, 0.95)
+            local icon = sf:CreateTexture(nil, "ARTWORK")
+            icon:SetPoint("TOPLEFT", 1, -1)
+            icon:SetPoint("BOTTOMRIGHT", -1, 1)
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            local time = W.FS(sf, "displaySemi", 9, C.white, "", "OUTLINE")
+            time:SetPoint("BOTTOMRIGHT", -2, 1)
+            time:SetJustifyH("RIGHT")
+            if time.SetDrawLayer then time:SetDrawLayer("OVERLAY", 5) end
+            sf:Hide()
+            debuffs[j] = { frame = sf, icon = icon, time = time, shown = false }
+        end
         row:Hide()
-        rows[i] = { frame = row, bg = bg, bar = bar, name = name, unit = nil, sample = nil }
+        rows[i] = { frame = row, bg = bg, bar = bar, name = name, debuffs = debuffs, unit = nil, sample = nil }
     end
     f:Hide()
     self.tankFrame = f
@@ -741,6 +808,9 @@ function groupTools:ApplyTankRoster(roster, sample)
             row.unit = nil
             row.frame:SetAttribute("type1", nil)
             row.frame:SetAttribute("unit", nil)
+            for _, s in ipairs(row.debuffs or {}) do
+                if s.shown then s.frame:Hide(); s.shown = false end
+            end
             row.frame:Hide()
         end
     end
@@ -778,19 +848,44 @@ function groupTools:StyleTankRow(row, name, nameSecret, col, pct, dead, offline,
         if not text or text == "" then text = "?" end
         if offline then text = tostring(text) .. " (Offline)"
         elseif dead then text = tostring(text) .. " (Dead)" end
-        U.FitText(row.name, tostring(text), TANK_W - TANK_PAD * 2 - 10)
+        U.FitText(row.name, tostring(text), TANK_NAME_W)
     end
     local tcol = (dead or offline) and C.faint or C.white
     pcall(row.name.SetTextColor, row.name, tcol[1], tcol[2], tcol[3], 1)
 end
 
+function groupTools:UpdateTankDebuffs(row, list)
+    local slots = row.debuffs
+    if not slots then return end
+    local n = math.min(#(list or {}), TANK_DEBUFF_MAX)
+    for i, s in ipairs(slots) do
+        local e = i <= n and list[i] or nil
+        if e then
+            s.icon:SetTexture(e.icon or M.hunter)
+            local label = ""
+            if (e.stacks or 1) > 1 then
+                label = tostring(e.stacks)
+            elseif e.rem and e.rem > 0 then
+                label = U.FormatDuration(e.rem)
+            end
+            s.time:SetText(label)
+            if not s.shown then s.frame:Show(); s.shown = true end
+        elseif s.shown then
+            s.frame:Hide()
+            s.shown = false
+        end
+    end
+end
+
 function groupTools:UpdateCoTankRows()
+    local now = (type(GetTime) == "function" and GetTime()) or 0
     for i, row in ipairs(self.tankRows) do
         if row.sample then
             local cls = i == 1 and "WARRIOR" or "PALADIN"
             local name = i == 1 and "Tank One" or "Tank Two"
             local pct = i == 1 and 86 or 63
             self:StyleTankRow(row, name, false, ClassColor(cls), pct, false, false, nil)
+            self:UpdateTankDebuffs(row, SampleTankDebuffs(i))
         elseif row.unit then
             local unit = row.unit
             local name, nameSecret = UnitDisplayName(unit)
@@ -836,6 +931,7 @@ function groupTools:UpdateCoTankRows()
                 end
             end
             self:StyleTankRow(row, name, nameSecret, col, pct, dead, offline, secretBar)
+            self:UpdateTankDebuffs(row, TankDebuffList(unit, now))
         end
     end
 end
@@ -1253,7 +1349,7 @@ local function RenderGroupTools(page, width)
         { title = "Healer mana panel", desc = "Lists group healers and their mana, lowest first. Move it with the HEALER MANA anchor in edit mode.", field = "packHealerMana", on = p.packHealerMana ~= false },
         { title = "Include my own mana", desc = "Also show your own row when you are a healer.", field = "healerManaSelf", on = p.healerManaSelf == true },
         { title = "Mark drinking healers", desc = "Shows a drink icon next to healers who are drinking.", field = "healerManaDrink", on = p.healerManaDrink ~= false },
-        { title = "Co-tank frame", desc = "Shows a health bar for the other tank while you are tanking. Click a bar to target that tank. Move it with the CO-TANK FRAME anchor in edit mode.", field = "packCoTankFrame", on = p.packCoTankFrame ~= false },
+        { title = "Co-tank frame", desc = "Shows a health bar, name and debuffs for the other tank while you are tanking. Click a bar to target that tank. Move it with the CO-TANK FRAME anchor in edit mode.", field = "packCoTankFrame", on = p.packCoTankFrame ~= false },
         { title = "Announce my crowd control", desc = "Sends a short chat message with the ability and time left when you are stunned, feared, rooted, silenced, charmed, confused or possessed. Uses party, raid or battleground chat automatically.", field = "announceCC", on = p.announceCC ~= false },
     }
     local swCard = Card(page, y, #rows * rowH + 12, M.card, width)
@@ -1266,7 +1362,7 @@ local function RenderGroupTools(page, width)
         r:SetPoint("TOPLEFT", 8, -8 - (i - 1) * rowH)
     end
     y = y + #rows * rowH + 12 + 12
-    y = Info(page, y, "The healer panel lists group healers from lowest mana to highest. The co-tank frame shows while tanking and fits two other tanks; click a bar to target. Edit mode and raid test mode show samples. Chat example: I'm CC'd by Polymorph for 8s.", width)
+    y = Info(page, y, "The healer panel lists group healers from lowest mana to highest. The co-tank frame shows while tanking and fits two other tanks with up to three debuffs each; click a bar to target. Edit mode and raid test mode show samples. Chat example: I'm CC'd by Polymorph for 8s.", width)
     return y
 end
 
