@@ -79,6 +79,8 @@ local ITEM_POOL = 16
 local BUFF_GAP = 2
 local BAR_GAP = 4
 local RES_W, RES_H = 260, 34
+local COMBO_ROW_H = 14
+local COMBO_MAX_PIPS = 5
 local CAST_W, CAST_H = 260, 28
 local TARGET_CAST_W, TARGET_CAST_H = 260, 24
 local PET_W, PET_H = 288, 24
@@ -1539,6 +1541,9 @@ local function ReadCastInfo(channel)
 end
 
 local COMBO_TEXT_COLOR = { 0.98, 0.82, 0.35 }
+local COMBO_PIP_ON = { 0.98, 0.82, 0.35, 1 }
+local COMBO_PIP_OFF = { 0.10, 0.14, 0.20, 0.95 }
+local COMBO_PIP_BG = { 0.20, 0.26, 0.34, 0.95 }
 
 function module:BuildResourceBar()
     local f = self.groups.resource
@@ -1579,15 +1584,39 @@ function module:BuildResourceBar()
         end
         return lines
     end
-    local comboText = W.FS(resBar, "displaySemi", 12, COMBO_TEXT_COLOR, "", "OUTLINE")
-    comboText:SetPoint("RIGHT", resBar, "RIGHT", -6, 0)
-    comboText:SetJustifyH("RIGHT")
+    -- Combo points sit in their own row above the bars, so the power bar
+    -- toggle cannot hide them. Pips show the count and the text shows N CP.
+    local comboFrame = CreateFrame("Frame", nil, f)
+    comboFrame:SetSize(RES_W - 4, 12)
+    comboFrame:SetPoint("TOPLEFT", 2, -2)
+    if comboFrame.SetFrameLevel then comboFrame:SetFrameLevel((f:GetFrameLevel() or 1) + 6) end
+    local comboInner = CreateFrame("Frame", nil, comboFrame)
+    comboInner:SetSize(108, 12)
+    comboInner:SetPoint("CENTER", comboFrame, "CENTER", 0, 0)
+    local comboPips = {}
+    for i = 1, COMBO_MAX_PIPS do
+        local pipBg = comboInner:CreateTexture(nil, "BACKGROUND")
+        pipBg:SetTexture(M.white)
+        pipBg:SetSize(12, 12)
+        pipBg:SetPoint("LEFT", comboInner, "LEFT", (i - 1) * 14, 0)
+        pipBg:SetVertexColor(COMBO_PIP_BG[1], COMBO_PIP_BG[2], COMBO_PIP_BG[3], COMBO_PIP_BG[4])
+        local pip = comboInner:CreateTexture(nil, "ARTWORK")
+        pip:SetTexture(M.white)
+        pip:SetSize(10, 10)
+        pip:SetPoint("CENTER", pipBg, "CENTER", 0, 0)
+        pip:SetVertexColor(COMBO_PIP_OFF[1], COMBO_PIP_OFF[2], COMBO_PIP_OFF[3], COMBO_PIP_OFF[4])
+        comboPips[i] = pip
+    end
+    local comboText = W.FS(comboInner, "displaySemi", 12, COMBO_TEXT_COLOR, "", "OUTLINE")
+    comboText:SetPoint("LEFT", comboInner, "LEFT", 76, 0)
+    comboText:SetJustifyH("LEFT")
     comboText:SetWordWrap(false)
     if comboText.SetDrawLayer then comboText:SetDrawLayer("OVERLAY", 7) end
-    comboText:Hide()
+    comboFrame:Hide()
     self.resource = {
         hpBar = hpBar, hpText = hpText, resBar = resBar, resText = resText,
-        manaBar = manaBar, manaText = manaText, comboText = comboText,
+        manaBar = manaBar, manaText = manaText,
+        comboFrame = comboFrame, comboPips = comboPips, comboText = comboText,
         shiftLines = makeShiftLines(resBar), manaShiftLines = makeShiftLines(manaBar),
     }
 end
@@ -4876,6 +4905,24 @@ function module:ResourcePart(part)
     return res[part] ~= false
 end
 
+function module:ComboPointsOn()
+    if self.classToken == "ROGUE" then return true end
+    if self.classToken == "DRUID" then
+        if WA.IsEditMode and WA:IsEditMode() then return true end
+        if self.DruidFormKey then return self:DruidFormKey() == "cat" end
+    end
+    return false
+end
+
+function module:ResourceHeight(hpOn, powerOn, ptype)
+    local h = (hpOn and powerOn) and RES_H or 18
+    if powerOn and self.classToken == "DRUID" and (ptype or 0) ~= 0 then
+        h = h + DRUID_MANA_BAR_H
+    end
+    if self:ComboPointsOn() then h = h + COMBO_ROW_H end
+    return h
+end
+
 function module:SetResourcePart(part, on)
     WA.profile.resource = WA.profile.resource or {}
     WA.profile.resource[part] = on == true
@@ -5198,25 +5245,27 @@ function module:UpdateResource()
     end
     local druid = self.classToken == "DRUID"
     local showFormMana = druid and powerOn and ptype ~= 0
-    local extraH = showFormMana and DRUID_MANA_BAR_H or 0
-    local frameH = (both and RES_H or 18) + extraH
+    local comboOn = self:ComboPointsOn()
+    local comboH = comboOn and COMBO_ROW_H or 0
+    local frameH = self:ResourceHeight(hpOn, powerOn, ptype)
     self.groups.resource:SetSize(RES_W, frameH)
     if WA.Anchors and WA.Anchors.SetBounds then WA.Anchors:SetBounds("resource", RES_W, frameH, true) end
     if both then
-        r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 15)
-        r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -19); r.resBar:SetSize(barW, 13)
+        r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -(2 + comboH)); r.hpBar:SetSize(barW, 15)
+        r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -(19 + comboH)); r.resBar:SetSize(barW, 13)
     elseif hpOn then
-        r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -2); r.hpBar:SetSize(barW, 14)
+        r.hpBar:ClearAllPoints(); r.hpBar:SetPoint("TOPLEFT", 2, -(2 + comboH)); r.hpBar:SetSize(barW, 14)
     elseif powerOn then
-        r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -2); r.resBar:SetSize(barW, 14)
+        r.resBar:ClearAllPoints(); r.resBar:SetPoint("TOPLEFT", 2, -(2 + comboH)); r.resBar:SetSize(barW, 14)
     end
+    if r.comboFrame then r.comboFrame:SetShown(comboOn) end
     r.hpBar:SetShown(hpOn); r.hpText:SetShown(hpOn)
     r.resBar:SetShown(powerOn); r.resText:SetShown(powerOn)
     if r.manaBar then
         if druid then
             if showFormMana then
                 r.manaBar:ClearAllPoints()
-                r.manaBar:SetPoint("TOPLEFT", 2, -(both and 34 or 18))
+                r.manaBar:SetPoint("TOPLEFT", 2, -((both and 34 or 18) + comboH))
                 r.manaBar:SetSize(barW, 13)
             end
             r.manaBar:SetShown(showFormMana)
@@ -5292,8 +5341,7 @@ function module:UpdateResource()
     end
     local comboText = r.comboText
     if comboText then
-        local inCat = druid and self.DruidFormKey and self:DruidFormKey() == "cat"
-        if self.classToken == "ROGUE" or inCat then
+        if comboOn then
             local cp, cpSecret = CurrentComboPoints()
             if cpSecret then
                 local ok = pcall(function() comboText:SetText(tostring(cp) .. " CP") end)
@@ -5305,8 +5353,18 @@ function module:UpdateResource()
                 if U.IsSecret(current) or current ~= want then comboText:SetText(want) end
             end
             if not comboText:IsShown() then comboText:Show() end
-        elseif comboText:IsShown() then
-            comboText:Hide()
+            if not cpSecret and r.comboPips then
+                local count = math.floor(tonumber(cp) or 0)
+                if count < 0 then count = 0 end
+                if count > COMBO_MAX_PIPS then count = COMBO_MAX_PIPS end
+                if r._comboPips ~= count then
+                    r._comboPips = count
+                    for i, pip in ipairs(r.comboPips) do
+                        local c = (i <= count) and COMBO_PIP_ON or COMBO_PIP_OFF
+                        pip:SetVertexColor(c[1], c[2], c[3], c[4])
+                    end
+                end
+            end
         end
     end
 end
@@ -5476,13 +5534,6 @@ function module:UpdateAll()
 
     if GroupEnabled("resource") then
         self.groups.resource:Show()
-        local hpOn, powerOn = self:ResourcePart("health"), self:ResourcePart("power")
-        local h = (hpOn and powerOn) and RES_H or 18
-        if powerOn and self.classToken == "DRUID" and (U.Number(RawValue(UnitPowerType, "player")) or 0) ~= 0 then
-            h = h + DRUID_MANA_BAR_H
-        end
-        self.groups.resource:SetSize(RES_W, h)
-        WA.Anchors:SetBounds("resource", RES_W, h, true)
         self:UpdateResource()
     else
         self.groups.resource:Hide()
@@ -5844,7 +5895,7 @@ local function RenderOverview(page, width)
         y = y + saoH + 18
     end
 
-    y = Heading(page, y, "Resource bar", "Health and mana separately", "Show or hide the health bar and the resource bar (mana, energy, rage, focus) on their own. Druids see shapeshift lines and shifts left on the mana bar, plus a thin mana bar in forms.", width)
+    y = Heading(page, y, "Resource bar", "Health and mana separately", "Show or hide the health bar and the resource bar (mana, energy, rage, focus) on their own. Rogues and Druid Cat Form show a combo point row with five pips and an N CP label above the bars. Druids see shapeshift lines and shifts left on the mana bar, plus a thin mana bar in forms.", width)
     local partCard = Card(page, y, 64 * 2 + 12, M.card, width)
     local partHealth = W.ToggleRow(partCard, {
         width = width - 28, height = 64,
