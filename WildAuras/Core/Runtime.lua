@@ -36,9 +36,12 @@ function R:CreateGroupFrame(key)
 end
 
 -- One icon frame (slot) ------------------------------------------------------
+local nextSlotId = 0
 function R:CreateIcon(parent, opts)
     opts = opts or {}
+    nextSlotId = nextSlotId + 1
     local slot = {
+        uid = nextSlotId,
         w = opts.width or 34,
         h = opts.height or 32,
         group = opts.group,

@@ -2289,7 +2289,6 @@ function module:DruidFormKey()
         local ok, v = pcall(GetShapeshiftForm)
         if ok then idx = U.Number(v) end
     end
-    if id == 0 then return "caster" end
     if id and DRUID_FORM_IDS[id] then return DRUID_FORM_IDS[id] end
     if idx and idx > 0 then return DRUID_FORM_INDEX[idx] or "caster" end
     -- An unknown non-zero form ID must not be treated as travel form.
@@ -3875,7 +3874,10 @@ local function LayoutRow(slots, groupFrame, key, centerY)
             total = total + (vertical and slot.h or slot.w)
             if slot.h > maxH then maxH = slot.h end
             if slot.w > maxW then maxW = slot.w end
-            sig = sig .. tostring(slot.w) .. "x" .. tostring(slot.h) .. ","
+            -- Form and stance bars use separate frames that often have the same
+            -- sizes. Include the slot identity so a newly shown bar is positioned
+            -- instead of reusing another bar's cached layout.
+            sig = sig .. tostring(slot.uid or "slot") .. ":" .. tostring(slot.w) .. "x" .. tostring(slot.h) .. ","
         end
     end
     if module._layoutSig and module._layoutSig[key] == sig then return end
