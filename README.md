@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.31 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.31/WildAuras-2.1.31.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.31))
+> **[Download WildAuras 2.1.32 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.32/WildAuras-2.1.32.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.32))
 
-**Latest stable release: 2.1.31 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.32 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -68,13 +68,12 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
 
-## What's new in 2.1.31
+## What's new in 2.1.32
 
-- **Automatic tracking on Buffs & Procs:** every class now has **Class Abilities** and **Target Debuffs** categories. Class Abilities shows active player buffs from your known spells, class bars and heals. Target Debuffs shows your harmful effects on the target from your known spells and class debuff lists. New ranks and missing spell IDs work without hand-written lists, including in combat with cast memory.
-- **Demonic Brand is tracked:** Warlock Demonology Demonic Brand (1293696) now appears in Target Debuffs. The Warlock list also covers Wrack, Bane of Havoc, curses, DoTs and Demon Armor ranks.
-- **More coverage for all 9 classes:** class buffs and procs now include missing spells such as Druid Clearcasting and Eclipse, Hunter Bestial Wrath, Mage armors and Ice Barrier, Paladin Light's Vigil and Reckoning, Priest Shadowform and shields, Rogue poisons and Slice and Dice, Shaman shields and Mana Tide, and Warrior Reckless Swings. Harmful debuff lists now include bleeds, poisons, stings, shocks, DoTs and shouts. Warrior Death Wish and Reckless Swings use the correct spell IDs.
-- **Shaman target buffs:** Riptide and Earth Shield on a friendly target now show in the new automatic **Target Buffs** category.
-- **Category toggles and no duplicates:** the Buffs & Procs options page lists the new automatic categories. Hiding a fixed category still hides its auras, and automatic categories do not repeat icons that belong to fixed categories. Warrior Death Wish and Reckless Swings use the correct helpful self-buff categories.
+- **Buffs & Procs stays buffs and procs:** removed the automatic **Target Debuffs** and **Target Buffs** categories added in 2.1.31. Curses, DoTs and other target debuffs stay on Main Bar target tracking, as before. Class debuff lists are restored to their earlier state.
+- **Demonic Brand is tracked as a Warlock proc:** Warlock Buffs & Procs now has a **Demonic Brand** category for aura 1293696. It shows the timer and charges, ignores brands from other players, and uses Searing Pain cast memory in combat.
+- **Automatic Class Abilities for all 9 classes:** active player buffs and procs from known spells, class bars and heals show without hand-written lists. Missing class and proc buffs are added for all 9 classes, including Druid Clearcasting and Eclipse, Hunter Bestial Wrath, Mage armors and Ice Barrier, Paladin Light's Vigil and Reckoning, Priest Shadowform and shields, Rogue poisons and Slice and Dice, Shaman shields and Mana Tide, and Warrior Reckless Swings.
+- **Warrior fixes:** Death Wish uses spell ID 12328 and Reckless Swings uses spell ID 1329555 in helpful self-buff categories.
 
 ## What's new in 2.1.30
 

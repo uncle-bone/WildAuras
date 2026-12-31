@@ -3146,8 +3146,6 @@ function module:UpdateAuraSnapshots()
         self._primedSpellNames = true
         if self.AutoIndexFor then
             self:AutoIndexFor("player", "HELPFUL")
-            self:AutoIndexFor("target", "HARMFUL")
-            self:AutoIndexFor("target", "HELPFUL")
         end
     end
     local hasTarget = U.HasTarget()
@@ -3625,6 +3623,11 @@ function module:HookDebuffMemory()
         for _, cat in ipairs((data and data.debuffs) or {}) do
             for _, id in ipairs(cat.ids or {}) do add(id) end
         end
+        for _, cat in ipairs((data and data.buffs) or {}) do
+            if cat.unit == "target" and cat.filter == "HARMFUL" then
+                for _, id in ipairs(cat.ids or {}) do add(id) end
+            end
+        end
         for _, variant in pairs((data and data.main) or {}) do
             if type(variant) == "table" then
                 for _, def in ipairs(variant) do
@@ -3689,9 +3692,9 @@ function module:HookDebuffMemory()
         if self._warmPos > #queue then self._warmQueue = nil end
     end
     self._prewarmEpoch = nil
-    local function startMemory(unit, id, castId, castName, harmful, targetGuid)
+    local function startMemory(unit, id, castId, castName, harmful, targetGuid, durOverride)
         local now = GetTime()
-        local dur = castId and U.SpellDuration(castId) or nil
+        local dur = durOverride or (castId and U.SpellDuration(castId) or nil)
         if not dur or dur <= 0 then dur = U.SpellDuration(id) end
         if not dur or dur <= 0 or dur > 86400 then return end
         local nm = castName or U.SpellName(castId) or U.SpellName(id)
@@ -3867,6 +3870,13 @@ function module:HookDebuffMemory()
                                 local list = module.pendingCasts
                                 list[#list + 1] = entry
                                 if #list > 8 then table.remove(list, 1) end
+                            end
+                            -- Searing Pain applies the Demonic Brand proc. Remember the
+                            -- brand on the same target for combat when aura fields hide.
+                            if module.classToken == "WARLOCK" and unitKey == "target" and name
+                                and name == U.SpellName(5676)
+                                and U.FindKnownSpell(1293695, { "Demonic Brand" }) then
+                                startMemory("target", 1293696, 1293696, "Demonic Brand", true, targetGuid, 10)
                             end
                         end
                     end
@@ -4348,11 +4358,18 @@ local function GatherCategoryAuras(cat, test)
         end
         if entries then
             for _, aura in ipairs(entries) do
-                local nm = U.Str(aura.name)
-                local key = (nm or ("id:" .. tostring(aura.spellId))) .. "|" .. tostring(aura.expirationTime or 0)
-                if not seen[key] then
-                    seen[key] = true
-                    out[#out + 1] = aura
+                local allow = true
+                if cat.source == "player" and not aura.synthetic then
+                    local src = U.Str(aura.sourceUnit)
+                    if src and src ~= "player" and src ~= "pet" then allow = false end
+                end
+                if allow then
+                    local nm = U.Str(aura.name)
+                    local key = (nm or ("id:" .. tostring(aura.spellId))) .. "|" .. tostring(aura.expirationTime or 0)
+                    if not seen[key] then
+                        seen[key] = true
+                        out[#out + 1] = aura
+                    end
                 end
             end
         end
@@ -4378,9 +4395,9 @@ local function GatherCategoryAuras(cat, test)
 end
 
 -- Automatic aura matching ----------------------------------------------------
--- Class Abilities and Target Debuffs match active auras against the spellbook,
--- class bar spells, heals, class aura names and target debuff lists. New ranks
--- and missing spell IDs show up without a hand-written list.
+-- Class Abilities matches active player buffs and procs against the spellbook,
+-- class bar spells, heals and class aura names. New ranks and missing spell IDs
+-- show up without a hand-written list.
 function module:AutoSpellName(id, inCombatNow)
     local nm = self._spellNames and self._spellNames[id]
     if not nm and not inCombatNow then
@@ -4401,7 +4418,6 @@ function module:AutoIndexFor(unit, filter)
         epoch = epoch, partial = inCombatNow,
         ids = {}, idSet = {}, names = {}, nameCache = {},
         blockIds = {}, blockNames = {}, nameOf = {},
-        debuffIds = {}, debuffSet = {},
     }
     local function cleanName(name)
         if type(name) ~= "string" then return nil end
@@ -4449,20 +4465,6 @@ function module:AutoIndexFor(unit, filter)
         end
         addDefs(data.cooldown)
         for _, def in ipairs(HEAL_DEFS[self.classToken] or {}) do addDef(def) end
-        if unit == "target" then
-            for _, cat in ipairs(data.debuffs or {}) do
-                if (cat.unit or "target") == "target" and AuraFilterFor(cat) == filter then
-                    for _, id in ipairs(cat.ids or {}) do
-                        addId(id)
-                        id = tonumber(id)
-                        if id and not idx.debuffSet[id] then
-                            idx.debuffSet[id] = true
-                            idx.debuffIds[#idx.debuffIds + 1] = id
-                        end
-                    end
-                end
-            end
-        end
         -- Auras owned by fixed categories stay on those categories, so hiding
         -- a fixed category still hides its auras and the auto row does not
         -- repeat icons.
@@ -4515,21 +4517,12 @@ function module:GatherAutoAuras(cat, test)
     local now = GetTime()
     local inCombatNow = (InCombatLockdown and InCombatLockdown()) and true or false
     local secretNow = inCombatNow or U.AuraFieldsSecret(unit, filter)
-    local targetGuid
-    if unit == "target" then
-        local _, g = TargetIdentity()
-        targetGuid = g
-    end
     local function addAura(aura)
         if type(aura) ~= "table" then return end
         local sid = U.Number(aura.spellId)
         local nm = U.Str(aura.name)
         if not ((sid and idx.idSet[sid]) or self:AutoNameMatches(idx, nm)) then return end
         if self:AutoAuraBlocked(idx, sid, nm) then return end
-        if unit == "target" and not aura.synthetic then
-            local src = U.Str(aura.sourceUnit)
-            if src and src ~= "player" and src ~= "pet" then return end
-        end
         local exp = U.Number(aura.expirationTime) or 0
         if exp > 0 and exp <= now then return end
         local key = (nm or ("id:" .. tostring(sid))) .. "|" .. tostring(aura.expirationTime or 0)
@@ -4556,24 +4549,13 @@ function module:GatherAutoAuras(cat, test)
         end
         local function memoryForId(id)
             local nm = idx.nameOf[id]
-            if unit == "target" then
-                if U.HasTarget() then
-                    addMemory(id, self:TargetDebuffMemory(id, nm and nm:lower() or nil, targetGuid))
-                end
-            elseif unit == "player" then
+            if unit == "player" then
                 local mem = self.buffMemory and self.buffMemory[id]
                 if not mem and nm and self.buffMemoryName then mem = self.buffMemoryName[nm:lower()] end
                 addMemory(id, mem)
             end
         end
-        -- Try the class debuff IDs first so an aura uses its debuff ID instead
-        -- of its cast ID when both share the same name in cast memory.
-        if unit == "target" then
-            for _, id in ipairs(idx.debuffIds) do memoryForId(id) end
-        end
-        for _, id in ipairs(idx.ids) do
-            if not (unit == "target" and idx.debuffSet[id]) then memoryForId(id) end
-        end
+        for _, id in ipairs(idx.ids) do memoryForId(id) end
     end
     if #out > 1 then table.sort(out, AuraEarlier) end
     local limit = math.min(cat.max or 8, #out)

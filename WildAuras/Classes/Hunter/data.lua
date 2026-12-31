@@ -52,7 +52,6 @@ WA.HunterData = {
   buffs = {
     { key = "class", label = "Class", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 3045, 19263, 5384, 1242512, 1242688, 1317257, 6150, 1310786, 415407, 1299448, 19574, 1310726 } },
     { key = "abilities", label = "Class Abilities", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = {}, auto = "player" },
-    { key = "target_debuffs", label = "Target Debuffs", unit = "target", filter = "HARMFUL", max = 8, width = 30, height = 26, ids = {}, auto = "target" },
     { key = "consumables", label = "Consumables", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 1251986, 1135, 433, 167152, 18071, 1251932, 1251931, 1251940, 1251938, 1251948, 1251947, 1252558, 1250889, 17528, 2379, 11392, 3680, 16322 } },
     { key = "enchants", label = "Enchants", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 1248808, 1299796, 1231162, 20007 } },
     { key = "items", label = "Items", unit = "player", filter = "HELPFUL", max = 8, width = 29, height = 25, ids = { 5024, 6298, 8191, 8348, 8892, 9175, 9632, 9774, 9800, 10351, 10618, 11826, 11841, 12438, 12561, 12686, 13141, 13494, 13533, 15494, 15602, 16470, 16551, 16560, 16621, 16916, 17152, 17154, 17252, 17330, 17351, 17352, 17447, 17484, 18364, 18787, 18803, 18820, 18826, 18828, 18956, 18957, 19634, 20631, 21153, 21165, 22640, 22863, 23719, 25768, 25907, 28804, 1265304, 1297357, 1297448, 1297762, 1298231, 1299351, 1300180, 1301625, 1291908, 1302362, 23060, 1294071, 1225987, 27499, 1261483, 1299746, 1321558, 1324683, 1291797, 1293673, 1324308, 1301124, 1324315, 27775, 16939, 1292598, 28758, 1300140, 1302707, 27784, 1294065, 1293700, 1293345, 1294058, 22850, 1294243, 11657, 1291782, 18264, 26121 } },
@@ -62,7 +61,7 @@ WA.HunterData = {
     { key = "pet_buffs", label = "Pet Buffs", unit = "pet", filter = "HELPFUL", max = 3, width = 29, height = 25, ids = { 19574, 19615, 1310612 } },
   },
   debuffs = {
-    { key = "debuffs", label = "Hunter Debuffs", unit = "target", filter = "HARMFUL", max = 8, width = 30, height = 26, ids = { 1978, 14268, 14309, 13810, 14327, 24394, 19503, 20910, 14301, 14315, 5116, 25295, 1310536, 13549, 13550, 13551, 13552, 13553, 13554, 13555, 1130, 14323, 14324, 14325, 1310726, 1310786 } },
+    { key = "debuffs", label = "Hunter Debuffs", unit = "target", filter = "HARMFUL", max = 8, width = 30, height = 26, ids = { 1978, 14268, 14309, 13810, 14327, 24394, 19503, 20910, 14301, 14315, 5116, 25295, 1310536 } },
   },
 }
 return WA.HunterData
