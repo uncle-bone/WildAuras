@@ -3108,6 +3108,35 @@ function module:UpdateAuraSnapshots()
     local inCombat = (InCombatLockdown and InCombatLockdown()) and true or false
     if not self._primedSpellNames and not inCombat then
         for _, cat in ipairs((data and data.buffs) or {}) do
+            if not cat.auto then
+                for _, id in ipairs(U.ExpandSpellIds(cat.ids or {})) do
+                    local nm = U.SpellName(id)
+                    if nm then self._spellNames[id] = nm end
+                    U.SpellTexture(id)
+                end
+            end
+        end
+        -- Prime spell names for class bars, cooldowns and target debuff lists so
+        -- automatic aura matching can work in combat without tooltip calls.
+        for _, variant in pairs((data and data.main) or {}) do
+            if type(variant) == "table" then
+                for _, def in ipairs(variant) do
+                    for _, id in ipairs(def.spells or {}) do
+                        local nm = U.SpellName(id)
+                        if nm then self._spellNames[id] = nm end
+                        U.SpellTexture(id)
+                    end
+                end
+            end
+        end
+        for _, def in ipairs((data and data.cooldown) or {}) do
+            for _, id in ipairs(def.spells or {}) do
+                local nm = U.SpellName(id)
+                if nm then self._spellNames[id] = nm end
+                U.SpellTexture(id)
+            end
+        end
+        for _, cat in ipairs((data and data.debuffs) or {}) do
             for _, id in ipairs(U.ExpandSpellIds(cat.ids or {})) do
                 local nm = U.SpellName(id)
                 if nm then self._spellNames[id] = nm end
@@ -3115,6 +3144,11 @@ function module:UpdateAuraSnapshots()
             end
         end
         self._primedSpellNames = true
+        if self.AutoIndexFor then
+            self:AutoIndexFor("player", "HELPFUL")
+            self:AutoIndexFor("target", "HARMFUL")
+            self:AutoIndexFor("target", "HELPFUL")
+        end
     end
     local hasTarget = U.HasTarget()
     local _, targetGuid = TargetIdentity()
@@ -3533,32 +3567,54 @@ function module:HookDebuffMemory()
     R:AddEvent("UNIT_AURA")
     local buffIdsCache, buffIdsCacheClass
     local function trackedBuffIds()
-        if buffIdsCache and buffIdsCacheClass == module.classToken then return buffIdsCache end
-        local out = {}
+        local cacheKey = tostring(module.classToken or "") .. ":" .. tostring(U.SpellBookEpoch and U.SpellBookEpoch() or 0) .. ":" .. tostring(module._barGen or 0)
+        if buffIdsCache and buffIdsCacheClass == cacheKey then return buffIdsCache end
+        local out, seen = {}, {}
+        local function add(id)
+            id = tonumber(id)
+            if id and not seen[id] then seen[id] = true; out[#out + 1] = id end
+        end
         for _, cat in ipairs(data.buffs or {}) do
-            if (cat.unit or "player") == "player" then
-                for _, id in ipairs(cat.ids or {}) do out[#out + 1] = id end
+            if not cat.auto and (cat.unit or "player") == "player" then
+                for _, id in ipairs(cat.ids or {}) do add(id) end
             end
         end
-        local healSeen = {}
-        local function addHeal(id)
-            id = tonumber(id)
-            if id and not healSeen[id] then healSeen[id] = true; out[#out + 1] = id end
+        local autoIdx = module.AutoIndexFor and module:AutoIndexFor("player", "HELPFUL")
+        if autoIdx then
+            -- Add automatic player buff candidates that are not already target
+            -- debuff candidates. Shared main-bar IDs keep their existing cast
+            -- classification through U.IsHarmfulSpell.
+            local harmful = {}
+            for id in pairs(MAIN_DEBUFF_IDS) do harmful[id] = true end
+            for _, cat in ipairs(data.debuffs or {}) do
+                for _, id in ipairs(cat.ids or {}) do id = tonumber(id); if id then harmful[id] = true end end
+            end
+            for _, variant in pairs(data.main or {}) do
+                if type(variant) == "table" then
+                    for _, def in ipairs(variant) do
+                        for _, id in ipairs(def.spells or {}) do id = tonumber(id); if id then harmful[id] = true end end
+                    end
+                end
+            end
+            for _, id in ipairs(autoIdx.ids or {}) do
+                id = tonumber(id)
+                if id and not harmful[id] then add(id) end
+            end
         end
         for _, def in ipairs(HEAL_DEFS[module.classToken] or {}) do
-            for _, id in ipairs(def.spells or {}) do addHeal(id) end
+            for _, id in ipairs(def.spells or {}) do add(id) end
         end
         for _, slot in ipairs(module.healSlots or {}) do
-            for _, id in ipairs(slot.spells or {}) do addHeal(id) end
+            for _, id in ipairs(slot.spells or {}) do add(id) end
         end
-        buffIdsCache, buffIdsCacheClass = out, module.classToken
+        buffIdsCache, buffIdsCacheClass = out, cacheKey
         return out
     end
     -- Every main bar spell can put a debuff on the target, not only the class
     -- pack debuff list. Track harmful casts and readable target auras by ID and name.
     local trackedCache, trackedCacheKey
     local function trackedDebuffIds()
-        local cacheKey = tostring(U.SpellBookEpoch and U.SpellBookEpoch() or 0) .. ":" .. tostring(module._barGen or 0)
+        local cacheKey = tostring(module.classToken or "") .. ":" .. tostring(U.SpellBookEpoch and U.SpellBookEpoch() or 0) .. ":" .. tostring(module._barGen or 0)
         if trackedCache and trackedCacheKey == cacheKey then return trackedCache end
         local out, seen = {}, {}
         local function add(id)
@@ -3566,6 +3622,9 @@ function module:HookDebuffMemory()
             if id and not seen[id] then seen[id] = true; out[#out + 1] = id end
         end
         for id in pairs(MAIN_DEBUFF_IDS) do add(id) end
+        for _, cat in ipairs((data and data.debuffs) or {}) do
+            for _, id in ipairs(cat.ids or {}) do add(id) end
+        end
         for _, variant in pairs((data and data.main) or {}) do
             if type(variant) == "table" then
                 for _, def in ipairs(variant) do
@@ -4318,6 +4377,224 @@ local function GatherCategoryAuras(cat, test)
     return result
 end
 
+-- Automatic aura matching ----------------------------------------------------
+-- Class Abilities and Target Debuffs match active auras against the spellbook,
+-- class bar spells, heals, class aura names and target debuff lists. New ranks
+-- and missing spell IDs show up without a hand-written list.
+function module:AutoSpellName(id, inCombatNow)
+    local nm = self._spellNames and self._spellNames[id]
+    if not nm and not inCombatNow then
+        nm = U.SpellName(id)
+        if nm and self._spellNames then self._spellNames[id] = nm end
+    end
+    return nm
+end
+
+function module:AutoIndexFor(unit, filter)
+    local epoch = U.SpellBookEpoch()
+    local inCombatNow = (InCombatLockdown and InCombatLockdown()) and true or false
+    local cacheKey = tostring(self.classToken or "?") .. "|" .. tostring(unit) .. "|" .. tostring(filter)
+    self._autoIndex = self._autoIndex or {}
+    local cached = self._autoIndex[cacheKey]
+    if cached and cached.epoch == epoch and (not cached.partial or inCombatNow) then return cached end
+    local idx = {
+        epoch = epoch, partial = inCombatNow,
+        ids = {}, idSet = {}, names = {}, nameCache = {},
+        blockIds = {}, blockNames = {}, nameOf = {},
+        debuffIds = {}, debuffSet = {},
+    }
+    local function cleanName(name)
+        if type(name) ~= "string" then return nil end
+        name = name:gsub("^%s+", ""):gsub("%s+$", "")
+        return name ~= "" and name or nil
+    end
+    local function addName(name)
+        name = cleanName(name)
+        if name then idx.names[name:lower()] = true end
+    end
+    local function addId(id)
+        id = tonumber(id)
+        if not id or id <= 0 or id ~= math.floor(id) or idx.idSet[id] then return end
+        idx.idSet[id] = true
+        idx.ids[#idx.ids + 1] = id
+        local nm = self:AutoSpellName(id, inCombatNow)
+        if nm then
+            idx.nameOf[id] = nm
+            addName(nm)
+        end
+    end
+    local function addDef(def)
+        if type(def) ~= "table" then return end
+        for _, id in ipairs(def.spells or {}) do addId(id) end
+        for _, nm in ipairs(def.lookup or {}) do addName(nm) end
+        if type(def.name) == "string" then addName((def.name:gsub("%s*%[.-%]%s*$", ""))) end
+    end
+    local function addDefs(defs)
+        for _, def in ipairs(defs or {}) do addDef(def) end
+    end
+    -- Known spells in the spellbook.
+    if not inCombatNow and U.SpellbookList then
+        for _, e in ipairs(U.SpellbookList() or {}) do
+            if e.id then addId(e.id) end
+            addName(e.name)
+        end
+    end
+    if data then
+        if type(data.main) == "table" then
+            local any = false
+            for _, v in pairs(data.main) do
+                if type(v) == "table" then any = true; addDefs(v) end
+            end
+            if not any then addDefs(data.main) end
+        end
+        addDefs(data.cooldown)
+        for _, def in ipairs(HEAL_DEFS[self.classToken] or {}) do addDef(def) end
+        if unit == "target" then
+            for _, cat in ipairs(data.debuffs or {}) do
+                if (cat.unit or "target") == "target" and AuraFilterFor(cat) == filter then
+                    for _, id in ipairs(cat.ids or {}) do
+                        addId(id)
+                        id = tonumber(id)
+                        if id and not idx.debuffSet[id] then
+                            idx.debuffSet[id] = true
+                            idx.debuffIds[#idx.debuffIds + 1] = id
+                        end
+                    end
+                end
+            end
+        end
+        -- Auras owned by fixed categories stay on those categories, so hiding
+        -- a fixed category still hides its auras and the auto row does not
+        -- repeat icons.
+        for _, cat in ipairs(data.buffs or {}) do
+            if not cat.auto and (cat.unit or "player") == unit and AuraFilterFor(cat) == filter then
+                for _, id in ipairs(cat.ids or {}) do
+                    id = tonumber(id)
+                    if id then idx.blockIds[id] = true end
+                end
+                for _, id in ipairs(cat.ids or {}) do
+                    local nm = self._spellNames and self._spellNames[id]
+                    if type(nm) == "string" and nm ~= "" then idx.blockNames[nm:lower()] = true end
+                end
+            end
+        end
+    end
+    self._autoIndex[cacheKey] = idx
+    return idx
+end
+
+function module:AutoNameMatches(idx, nm)
+    if type(nm) ~= "string" or nm == "" then return false end
+    local low = nm:lower()
+    local hit = idx.nameCache[low]
+    if hit ~= nil then return hit end
+    hit = idx.names[low] == true
+    if not hit then
+        for cand in pairs(idx.names) do
+            if #low > #cand and low:sub(1, #cand) == cand then
+                local ch = low:sub(#cand + 1, #cand + 1)
+                if ch == " " or ch == "(" or ch == ":" then hit = true; break end
+            end
+        end
+    end
+    idx.nameCache[low] = hit
+    return hit
+end
+
+function module:AutoAuraBlocked(idx, spellId, name)
+    if spellId and idx.blockIds[spellId] then return true end
+    if type(name) == "string" and idx.blockNames[name:lower()] then return true end
+    return false
+end
+
+function module:GatherAutoAuras(cat, test)
+    local unit = cat.unit or "player"
+    local filter = AuraFilterFor(cat)
+    local idx = self:AutoIndexFor(unit, filter)
+    local out, seen = {}, {}
+    local now = GetTime()
+    local inCombatNow = (InCombatLockdown and InCombatLockdown()) and true or false
+    local secretNow = inCombatNow or U.AuraFieldsSecret(unit, filter)
+    local targetGuid
+    if unit == "target" then
+        local _, g = TargetIdentity()
+        targetGuid = g
+    end
+    local function addAura(aura)
+        if type(aura) ~= "table" then return end
+        local sid = U.Number(aura.spellId)
+        local nm = U.Str(aura.name)
+        if not ((sid and idx.idSet[sid]) or self:AutoNameMatches(idx, nm)) then return end
+        if self:AutoAuraBlocked(idx, sid, nm) then return end
+        if unit == "target" and not aura.synthetic then
+            local src = U.Str(aura.sourceUnit)
+            if src and src ~= "player" and src ~= "pet" then return end
+        end
+        local exp = U.Number(aura.expirationTime) or 0
+        if exp > 0 and exp <= now then return end
+        local key = (nm or ("id:" .. tostring(sid))) .. "|" .. tostring(aura.expirationTime or 0)
+        if not seen[key] then
+            seen[key] = true
+            out[#out + 1] = aura
+        end
+    end
+    -- Readable auras.
+    local map = U.GetAuraMap(unit, filter)
+    for _, entries in pairs(map) do
+        for _, aura in ipairs(entries) do addAura(aura) end
+    end
+    -- Combat snapshot and cast/target memory when aura fields are secret.
+    if secretNow then
+        local snap = self._auraSnap and self._auraSnap[unit .. "|" .. filter]
+        if snap then for _, aura in ipairs(snap) do addAura(aura) end end
+        local function addMemory(id, mem)
+            if not mem or not mem.exp or now >= mem.exp then return end
+            local nm = idx.nameOf[id] or (self._spellNames and self._spellNames[id])
+            local dur = mem.dur or 0
+            if dur <= 0 then dur = math.max(0.1, mem.exp - now) end
+            addAura({ spellId = id, expirationTime = mem.exp, duration = dur, stacks = 1, synthetic = true, name = nm })
+        end
+        local function memoryForId(id)
+            local nm = idx.nameOf[id]
+            if unit == "target" then
+                if U.HasTarget() then
+                    addMemory(id, self:TargetDebuffMemory(id, nm and nm:lower() or nil, targetGuid))
+                end
+            elseif unit == "player" then
+                local mem = self.buffMemory and self.buffMemory[id]
+                if not mem and nm and self.buffMemoryName then mem = self.buffMemoryName[nm:lower()] end
+                addMemory(id, mem)
+            end
+        end
+        -- Try the class debuff IDs first so an aura uses its debuff ID instead
+        -- of its cast ID when both share the same name in cast memory.
+        if unit == "target" then
+            for _, id in ipairs(idx.debuffIds) do memoryForId(id) end
+        end
+        for _, id in ipairs(idx.ids) do
+            if not (unit == "target" and idx.debuffSet[id]) then memoryForId(id) end
+        end
+    end
+    if #out > 1 then table.sort(out, AuraEarlier) end
+    local limit = math.min(cat.max or 8, #out)
+    local result = {}
+    for i = 1, limit do result[i] = out[i] end
+    if test and #result == 0 then
+        for _, id in ipairs(idx.ids) do
+            result[#result + 1] = {
+                spellId = id,
+                icon = U.SpellTexture(id),
+                duration = 15,
+                expirationTime = now + 6 + #result * 2,
+                stacks = #result,
+                name = idx.nameOf[id] or U.SpellName(id),
+            }
+            if #result >= 2 then break end
+        end
+    end
+    return result
+end
+
 local function DisplayAuraSlot(slot, aura, test)
     if not aura then
         R:SetSlotVisible(slot, false)
@@ -4540,7 +4817,8 @@ function module:UpdateBuffs(test)
     local catList = (data and data.buffs) or {}
     for _, cat in ipairs(catList) do
         if not hiddenCats[cat.key] then
-            for _, aura in ipairs(GatherCategoryAuras(cat, test)) do
+            local auras = cat.auto and self:GatherAutoAuras(cat, test) or GatherCategoryAuras(cat, test)
+            for _, aura in ipairs(auras) do
                 if not AuraBlocked(aura, hiddenAuras) then
                     local key = U.Str(aura.name) or ("id:" .. tostring(aura.spellId))
                     if not seen[key] then
@@ -4644,7 +4922,7 @@ local function GetProcAuras(test)
         local epoch = U.SpellBookEpoch()
         local secretNow = (InCombatLockdown and InCombatLockdown()) or U.AuraFieldsSecret("player", "HELPFUL")
         for ci, cat in ipairs(data.buffs) do
-            if ci <= 2 and (cat.unit or "player") == "player" then
+            if ci <= 2 and not cat.auto and (cat.unit or "player") == "player" and cat.ids then
                 local ids
                 if cat._expanded and cat._expandedEpoch == epoch then
                     ids = cat._expanded
@@ -5863,7 +6141,7 @@ function module:GetSummary()
     local slotCount = #(self:ActiveMainList() or {}) + #(self.cooldownSlots or {}) + #(self.healSlots or {}) + #(self.aspectSlots or {}) + #(self.rangedSlots or {})
     local auraCount = 0
     if not self.generic then
-        for _, cat in ipairs(data.buffs) do auraCount = auraCount + #cat.ids end
+        for _, cat in ipairs(data.buffs) do auraCount = auraCount + #(cat.ids or {}) end
     end
     return {
         title = string.upper(self.title or "Hunter"),
@@ -6234,10 +6512,16 @@ local function RenderLayout(page, width)
         local buffRowH = 58
         local buffCard = Card(page, y, buffRowH * #buffDefs + 12, M.card, width)
         for i, cat in ipairs(buffDefs) do
+            local desc
+            if cat.auto then
+                desc = (cat.auto == "target" and "Target debuffs" or "Player buffs") .. "  ·  automatic from known spells  ·  up to " .. (cat.max or 8) .. " icons"
+            else
+                desc = (cat.unit == "pet" and "Pet auras" or (cat.unit == "target" and "Target auras" or "Player buff auras")) .. "  ·  " .. #(cat.ids or {}) .. " tracked IDs  ·  up to " .. (cat.max or 8) .. " icons"
+            end
             local row = W.ToggleRow(buffCard, {
                 width = width - 28, height = buffRowH,
                 title = cat.label,
-                desc = (cat.unit == "pet" and "Pet auras" or "Player buff auras") .. "  ·  " .. #cat.ids .. " tracked IDs  ·  up to " .. (cat.max or 8) .. " icons",
+                desc = desc,
                 on = module:IsBuffCategoryEnabled(cat.key),
                 onChange = function(on) module:SetBuffCategory(cat.key, on) end,
             })

@@ -1,8 +1,8 @@
 # WildAuras
 
-> **[Download WildAuras 2.1.30 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.30/WildAuras-2.1.30.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.30))
+> **[Download WildAuras 2.1.31 - Latest Stable](https://github.com/uncle-bone/WildAuras/releases/download/v2.1.31/WildAuras-2.1.31.zip)** ([release notes](https://github.com/uncle-bone/WildAuras/releases/tag/v2.1.31))
 
-**Latest stable release: 2.1.30 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
+**Latest stable release: 2.1.31 for World of Warcraft: Forever (interface 16001).** The package contains one install folder, `WildAuras`.
 
 WildAuras is a class HUD add-on for World of Warcraft: Forever. It shows your class abilities, cooldowns, buffs, resources and cast bars near your character. Class packs and class bars cover all 9 classes. It also has Raid Reminder, raid markers, raid timers, raid tools, settings import and export, a Boss Info page, Gear & Trinkets with equipment sets, a trinket bar and automatic swaps, plus a bundled Spell Activation Overlay.
 
@@ -67,6 +67,14 @@ Install the `WildAuras` folder from the ZIP into your `Interface/AddOns` folder.
 - Addon folder: [WildAuras/](WildAuras/)
 - WildSpark: https://github.com/uncle-bone/WildSpark
 - WildFPS: https://github.com/uncle-bone/WildFPS
+
+## What's new in 2.1.31
+
+- **Automatic tracking on Buffs & Procs:** every class now has **Class Abilities** and **Target Debuffs** categories. Class Abilities shows active player buffs from your known spells, class bars and heals. Target Debuffs shows your harmful effects on the target from your known spells and class debuff lists. New ranks and missing spell IDs work without hand-written lists, including in combat with cast memory.
+- **Demonic Brand is tracked:** Warlock Demonology Demonic Brand (1293696) now appears in Target Debuffs. The Warlock list also covers Wrack, Bane of Havoc, curses, DoTs and Demon Armor ranks.
+- **More coverage for all 9 classes:** class buffs and procs now include missing spells such as Druid Clearcasting and Eclipse, Hunter Bestial Wrath, Mage armors and Ice Barrier, Paladin Light's Vigil and Reckoning, Priest Shadowform and shields, Rogue poisons and Slice and Dice, Shaman shields and Mana Tide, and Warrior Reckless Swings. Harmful debuff lists now include bleeds, poisons, stings, shocks, DoTs and shouts. Warrior Death Wish and Reckless Swings use the correct spell IDs.
+- **Shaman target buffs:** Riptide and Earth Shield on a friendly target now show in the new automatic **Target Buffs** category.
+- **Category toggles and no duplicates:** the Buffs & Procs options page lists the new automatic categories. Hiding a fixed category still hides its auras, and automatic categories do not repeat icons that belong to fixed categories. Warrior Death Wish and Reckless Swings use the correct helpful self-buff categories.
 
 ## What's new in 2.1.30
 
