@@ -3055,7 +3055,91 @@ local function TargetIdentity()
     return name, guid
 end
 
--- Readable target auras, kept per target GUID. In combat the client can hide
+-- In instances the client makes enemy names and GUIDs secret. Use the target's
+-- nameplate frame as a stable key there. The frame is a plain UI object that
+-- stays the same for one mob while its nameplate is visible.
+function module:TargetPlateKey(frame)
+    if frame == nil or U.IsSecret(frame) then return nil end
+    if issecrettable and issecrettable(frame) then return nil end
+    self._targetPlateKeys = self._targetPlateKeys or setmetatable({}, { __mode = "k" })
+    local plateKeys = self._targetPlateKeys
+    local ok, key = pcall(rawget, plateKeys, frame)
+    if not ok then return nil end
+    if key then return key end
+    local id = (self._nextTargetPlateKey or 0) + 1
+    key = "p:" .. tostring(id)
+    local saved = pcall(rawset, plateKeys, frame, key)
+    if not saved then return nil end
+    self._nextTargetPlateKey = id
+    return key
+end
+
+-- A stable key for the current target: GUID first, then nameplate frame, then
+-- name. The nameplate separates same-name mobs when names are readable but
+-- GUIDs are not. It keeps each target's debuff timers apart when tabbing.
+local function CurrentTargetKey(name, guid)
+    if guid then return "g:" .. guid end
+    if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+        local ok, frame = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+        if ok and frame ~= nil then
+            local key = module:TargetPlateKey(frame)
+            if key then return key end
+        end
+    end
+    if name then return "n:" .. name end
+    return nil
+end
+
+-- A nameplate frame goes back to the client's pool when its unit is removed.
+-- Drop its saved timers so a recycled frame does not keep another mob's auras.
+function module:ReleaseTargetPlate(frame)
+    if frame == nil or not self._targetPlateKeys then return end
+    local ok, key = pcall(rawget, self._targetPlateKeys, frame)
+    if not ok or not key then return end
+    local currentKey = CurrentTargetKey(TargetIdentity())
+    pcall(rawset, self._targetPlateKeys, frame, nil)
+    if self._targetSnaps then self._targetSnaps[key] = nil end
+    if self._debuffByGuid then self._debuffByGuid[key] = nil end
+    if currentKey == key then
+        if self._auraSnap then
+            self._auraSnap["target|HARMFUL"] = {}
+            self._auraSnap["target|HELPFUL"] = {}
+        end
+        if self._snapIndex then
+            self._snapIndex["target|HARMFUL"] = nil
+            self._snapIndex["target|HELPFUL"] = nil
+        end
+    end
+end
+
+-- Remember which frame belongs to each nameplate token. The removal event can
+-- arrive after the client has already detached the frame from the token.
+function module:RememberTargetPlate(unitToken)
+    if not unitToken then return end
+    local frame
+    if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+        local ok, live = pcall(C_NamePlate.GetNamePlateForUnit, unitToken)
+        if ok then frame = live end
+    end
+    if frame == nil then return end
+    self._targetPlateFrames = self._targetPlateFrames or {}
+    self._targetPlateFrames[unitToken] = frame
+    -- A pooled frame can still hold an old unit's key if no removal cleanup ran.
+    self:ReleaseTargetPlate(frame)
+end
+
+function module:ReleaseTargetPlateToken(unitToken)
+    if not unitToken then return end
+    local frame = self._targetPlateFrames and self._targetPlateFrames[unitToken] or nil
+    if C_NamePlate and C_NamePlate.GetNamePlateForUnit then
+        local ok, live = pcall(C_NamePlate.GetNamePlateForUnit, unitToken)
+        if ok and live ~= nil then frame = live end
+    end
+    if self._targetPlateFrames then self._targetPlateFrames[unitToken] = nil end
+    if frame ~= nil then self:ReleaseTargetPlate(frame) end
+end
+
+-- Readable target auras, kept per target key. In combat the client can hide
 -- target auras, so tabbing back to a target seen before restores its last
 -- readable snapshot. Expired auras drop out in the normal liveness checks.
 function module:StoreTargetSnapshot(guid, filter, snap, index)
@@ -3149,7 +3233,7 @@ function module:UpdateAuraSnapshots()
         end
     end
     local hasTarget = U.HasTarget()
-    local _, targetGuid = TargetIdentity()
+    local targetKey = CurrentTargetKey(TargetIdentity())
     local snapNow = GetTime()
     self._snapIndex = self._snapIndex or {}
     for _, pair in ipairs(AURA_SNAP_COMBOS) do
@@ -3196,8 +3280,8 @@ function module:UpdateAuraSnapshots()
                 -- Out of combat every read is exact. In combat an empty read can
                 -- mean the client hides target auras, so it must not wipe the
                 -- last readable snapshot of that target.
-                if unit == "target" and targetGuid and (not inCombat or #snap > 0) then
-                    self:StoreTargetSnapshot(targetGuid, filter, snap, self._snapIndex[key])
+                if unit == "target" and targetKey and (not inCombat or #snap > 0) then
+                    self:StoreTargetSnapshot(targetKey, filter, snap, self._snapIndex[key])
                 end
             end
         end
@@ -3312,7 +3396,7 @@ local function DebuffNameMatches(lowAura, names)
     return false
 end
 
--- Target debuff memory, kept per target GUID. In combat the client hides
+-- Target debuff memory, kept per target key. In combat the client hides
 -- target auras, so a cast is the only sign that a debuff is up. Each target
 -- keeps its own timers: tabbing to another target shows that target's debuffs
 -- and the old timers come back when you tab back.
@@ -3435,7 +3519,7 @@ function module:TargetDebuff(id, extraNames, altIds)
             end
         end
     end
-    local _, guid = TargetIdentity()
+    local targetKey = CurrentTargetKey(TargetIdentity())
     local function fromMemory(mem, rid)
         if mem and mem.exp and now < mem.exp and (not best or mem.exp > (best.expirationTime or 0)) then
             local useId = rid or id
@@ -3447,11 +3531,11 @@ function module:TargetDebuff(id, extraNames, altIds)
         return nil
     end
     for _, rid in ipairs(ids) do
-        local found = fromMemory(self:TargetDebuffMemory(rid, nil, guid), rid)
+        local found = fromMemory(self:TargetDebuffMemory(rid, nil, targetKey), rid)
         if found then best = found end
     end
     for nm in pairs(names) do
-        local found = fromMemory(self:TargetDebuffMemory(nil, nm, guid), nil)
+        local found = fromMemory(self:TargetDebuffMemory(nil, nm, targetKey), nil)
         if found then best = found end
     end
     return best
@@ -3560,9 +3644,12 @@ function module:HookDebuffMemory()
     self.lastCastTarget = nil
     self.targetChangeSeq = self.targetChangeSeq or 0
     self._targetSnaps = self._targetSnaps or {}
+    self._targetPlateFrames = self._targetPlateFrames or {}
     R:AddEvent("UNIT_SPELLCAST_SUCCEEDED")
     R:AddEvent("UNIT_SPELLCAST_SENT")
     R:AddEvent("UNIT_AURA")
+    R:AddEvent("NAME_PLATE_UNIT_ADDED")
+    R:AddEvent("NAME_PLATE_UNIT_REMOVED")
     local buffIdsCache, buffIdsCacheClass
     local function trackedBuffIds()
         local cacheKey = tostring(module.classToken or "") .. ":" .. tostring(U.SpellBookEpoch and U.SpellBookEpoch() or 0) .. ":" .. tostring(module._barGen or 0)
@@ -3704,13 +3791,9 @@ function module:HookDebuffMemory()
             -- Only harmful spells put a debuff on the target. A self buff cast in
             -- combat must not show a countdown on the Main Bar.
             if harmful == false then return end
-            -- The cast remembers the target it was aimed at, before the player
-            -- could tab to another target.
+            -- The cast remembers the target key it was aimed at, before the
+            -- player could tab to another target.
             local guid = targetGuid
-            if not guid then
-                local okG, raw = pcall(UnitGUID, "target")
-                guid = okG and U.Str(raw) or nil
-            end
             if not guid and not U.HasTarget() then return end
             local bucket = module:DebuffBucket(guid, true)
             local mem = { exp = now + dur, dur = dur }
@@ -3796,12 +3879,13 @@ function module:HookDebuffMemory()
             -- Capture the target GUID at cast start. Tab-targeting right after a
             -- cast must not move its debuff timer to the next target.
             local currentName, currentGuid = TargetIdentity()
+            local currentKey = CurrentTargetKey(currentName, currentGuid)
             local onCurrentTarget = targetName == nil or currentName == nil or targetName == currentName
             if not onCurrentTarget and targetName and currentName then
                 local prefix = currentName .. " "
                 if targetName:sub(1, #prefix) == prefix then onCurrentTarget = true end
             end
-            local targetGuid = onCurrentTarget and currentGuid or nil
+            local targetGuid = onCurrentTarget and currentKey or nil
             local seq = module.targetChangeSeq or 0
             if castGUID then
                 module.castTargets[castGUID] = { name = targetName, spellId = sid, t = now, guid = targetGuid, seq = seq }
@@ -3892,13 +3976,17 @@ function module:HookDebuffMemory()
             elseif u == "target" or u == "player" then
                 checkAuraChange(u)
             end
+        elseif event == "NAME_PLATE_UNIT_ADDED" then
+            module:RememberTargetPlate(U.Str(a1))
+        elseif event == "NAME_PLATE_UNIT_REMOVED" then
+            module:ReleaseTargetPlateToken(U.Str(a1))
         elseif event == "PLAYER_TARGET_CHANGED" then
             module.targetChangeSeq = (module.targetChangeSeq or 0) + 1
             -- Timers for other targets stay in their GUID buckets. Only the
             -- memory saved without a readable GUID can belong to the old target.
             module._debuffUnknown = { byId = {}, byName = {} }
-            local _, guid = TargetIdentity()
-            module:RestoreTargetSnapshots(guid)
+            local targetKey = CurrentTargetKey(TargetIdentity())
+            module:RestoreTargetSnapshots(targetKey)
             module:PruneDebuffMemory(GetTime())
         end
     end)
@@ -4319,8 +4407,7 @@ local function GatherCategoryAuras(cat, test)
     local hasTarget = (unit ~= "target") or U.HasTarget()
     local targetGuid
     if unit == "target" then
-        local _, g = TargetIdentity()
-        targetGuid = g
+        targetGuid = CurrentTargetKey(TargetIdentity())
     end
     for _, id in ipairs(idList) do
         local entries = map[id]
@@ -4699,8 +4786,8 @@ local function GatherWatchedName(name, kind, test)
             local snap = module:GetSnapshotAura(unit, filter, nil, { [want] = true })
             if snap then out[1] = snap end
             if unit == "target" and module.TargetDebuffMemory then
-                local _, guid = TargetIdentity()
-                local mem = module:TargetDebuffMemory(nil, want, guid)
+                local targetKey = CurrentTargetKey(TargetIdentity())
+                local mem = module:TargetDebuffMemory(nil, want, targetKey)
                 if mem and mem.exp and GetTime() < mem.exp and (not snap or mem.exp > (snap.expirationTime or 0)) then
                     local sid = U.FindSpellIdByName and U.FindSpellIdByName(name) or nil
                     out[1] = {
